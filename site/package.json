@@ -1,0 +1,6 @@
+{
+  "name": "@agent-hacker/site",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@agent-hacker/core": "*" }
+}

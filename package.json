@@ -1,0 +1,15 @@
+{
+  "name": "agent-hacker-v2",
+  "private": true,
+  "type": "module",
+  "workspaces": ["core", "api", "site"],
+  "scripts": {
+    "typecheck": "tsc -b",
+    "test": "npm test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "tsx": "^4.19.0",
+    "@types/node": "^22.0.0"
+  }
+}

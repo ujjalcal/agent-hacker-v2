@@ -1,0 +1,11 @@
+name = "agent-hacker-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# D1 database. Create it with `npx wrangler d1 create agent-hacker` and put the
+# returned id here (step 2). Apply the schema with
+# `npx wrangler d1 execute agent-hacker --file=schema.sql`.
+[[d1_databases]]
+binding = "DB"
+database_name = "agent-hacker"
+database_id = "REPLACE_IN_STEP_2"
