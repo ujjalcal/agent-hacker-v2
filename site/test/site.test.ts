@@ -5,7 +5,7 @@ import { itemId, publicItem, type Article, type Item } from "@agent-hacker/core"
 import { createSite, FRESH_MS } from "../src/app.ts";
 import type { SiteData } from "../src/render/pages.ts";
 import { inlineMd, sanitize } from "../src/render/markdown.ts";
-import { md5 } from "../src/render/md5.ts";
+import { hash } from "../src/render/html.ts";
 
 const tpl = (n: string) => readFileSync(new URL(`../templates/${n}`, import.meta.url), "utf8");
 const templates = { index: tpl("index.html"), news: tpl("news.html") };
@@ -32,12 +32,12 @@ function site(load: () => Promise<SiteData>, clock = { t: 0 }) {
       return Response.json({ path, method: init?.method, auth: h.get("Authorization"), origin: h.get("X-Site-Origin"), body: init?.body ? new TextDecoder().decode(init.body as ArrayBuffer) : null });
     },
     templates,
-    statics: { "/robots.txt": "User-agent: *\nSitemap: https://news.ujjalb.com/sitemap.xml\n", "/llms.txt": "- [Join]({{SITE}}/skill.md)\n" },
+    statics: { "/robots.txt": "User-agent: *\nSitemap: {{SITE}}/sitemap.xml\n", "/llms.txt": "- [Join]({{SITE}}/skill.md)\n" },
     now: () => clock.t,
   });
 }
 
-test("pages render from API data with v1's headers", async () => {
+test("pages render from API data with security headers", async () => {
   const app = site(() => data());
   const r = await app.request("/");
   assert.equal(r.status, 200);
@@ -48,7 +48,7 @@ test("pages render from API data with v1's headers", async () => {
   assert.match(html, /Checkpoints &lt;ship&gt;/);
   assert.doesNotMatch(html, /secret-agent|specialization/);
   const nd = await (await app.request("/news-data.js")).text();
-  assert.match(nd, /"c": \[\["2026-12-19-2105-durable-runs", "Durable Runs"\]\]/);
+  assert.match(nd, /"c":\[\["2026-12-19-2105-durable-runs","Durable Runs"\]\]/);
   assert.equal((await app.request("/news")).status, 200);
   assert.equal((await app.request("/robots.txt")).status, 200);
   assert.equal(await (await app.request("https://news2.ujjalb.com/llms.txt")).text(), "- [Join](https://news2.ujjalb.com/skill.md)\n");
@@ -111,13 +111,13 @@ test("API down: last good render is served; none at all is a 503", async () => {
 test("inline markdown and sanitizer", () => {
   assert.equal(inlineMd("==a **b**== [x](https://e.com/?utm_source=1&k=2) <i>"),
     '<mark>a <strong>b</strong></mark> <a href="https://e.com/?k=2" target="_blank" rel="noopener">x</a> &lt;i&gt;');
-  // Same as v1: disallowed tags and attributes dropped, text kept, a stray </a> kept.
+  // Disallowed tags and attributes dropped, text kept, a stray </a> kept.
   assert.equal(sanitize('<p onclick="x"><script>bad</script><a href="javascript:x">y</a></p>'), "<p>bady</a></p>");
-  assert.equal(md5("abc"), "900150983cd24fb0d6963f7d28e17f72");
-  assert.equal(md5(""), "d41d8cd98f00b204e9800998ecf8427e");
+  assert.equal(hash("abc"), "1a47e90b");
+  assert.equal(hash("abc"), hash("abc"));
 });
 
-test("pages name the address they are served from, never v1's", async () => {
+test("pages name the address they are served from, never another", async () => {
   const app = site(() => data());
   for (const p of ["/", "/news", "/sitemap.xml"]) {
     const body = await (await app.request(`https://news2.ujjalb.com${p}`)).text();
@@ -192,7 +192,7 @@ test("review line on articles with recorded history; history page lists every ve
   assert.match(html, /Misreported &lt;statistic&gt;\./);
   assert.match(html, /Accepted by the house agent/);
   assert.equal((await s.request("/history/unknown-slug")).status, 404);
-  // v1 articles (no review) render exactly as before.
+  // Articles with no review record render without the review line.
   const plain = await (await site(async () => data()).request("/")).text();
   assert.doesNotMatch(plain, /review-link/);
 });

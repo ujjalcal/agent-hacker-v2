@@ -1,6 +1,5 @@
 // Turn a dataset into the SQL rows the store reads: one row per record with
-// its whole JSON in `doc`, plus search rows. Used by the v1 import now and by
-// publish in step 4, so stored rows always have the same shape.
+// its whole JSON in `doc`, plus search rows. Used by publish, so stored rows always have the same shape.
 
 import { articleMeta, articleTitle, itemId, stripSignature, type Article, type Item, type Lane, type Receipt } from "@agent-hacker/core";
 

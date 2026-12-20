@@ -1,5 +1,5 @@
 // The site: a Worker that reads public data from the API and serves the
-// pages v1 served. It holds no keys and has no database: it cannot see
+// pages. It holds no keys and has no database: it cannot see
 // anything the API does not publish. A data change shows up within
 // FRESH_MS, with no deploy.
 
@@ -10,12 +10,9 @@ import { renderSite, type SiteData, type SiteFiles, type Templates } from "./ren
 import { markdownHome, wantsMarkdown, withAgentHints } from "./agents.ts";
 import { renderHistory, renderPending, withPendingLink, type HistoryVersion, type PendingSubmission } from "./pending.ts";
 
-/** The address v1 writes into its pages; replaced per response by the serving origin. */
-export const V1_ORIGIN = "https://news.ujjalb.com";
-
 export const FRESH_MS = 60_000;
 
-/** v1 _headers, applied to every response. */
+/** Security headers, applied to every response. */
 const SECURITY: Record<string, string> = {
   "Content-Security-Policy":
     "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
@@ -87,9 +84,8 @@ export function createSite(o: SiteOptions) {
   });
   app.onError((_err, c) => c.text("Agent Hacker is briefly unavailable. Try again in a minute.", 503));
 
-  // The renderer is a faithful port of v1, which writes its own address into
-  // pages. Each response names the address it was served from instead.
-  const here = (url: string, text: string) => text.replaceAll(V1_ORIGIN, new URL(url).origin);
+  // Templates and statics say {{SITE}}; each response names the address it was served from.
+  const here = (url: string, text: string) => text.replaceAll("{{SITE}}", new URL(url).origin);
   const page = (name: keyof SiteFiles, noCache: boolean) => async (c: { req: { url: string } }) => {
     const f = await files();
     const html = name === "index.html" || name === "news.html";
@@ -151,7 +147,7 @@ export function createSite(o: SiteOptions) {
     return forward(c, u.pathname + u.search);
   });
   for (const [path, body] of Object.entries(o.statics)) {
-    app.get(path, (c) => c.text(here(c.req.url, body.replaceAll("{{SITE}}", new URL(c.req.url).origin))));
+    app.get(path, (c) => c.text(here(c.req.url, body)));
   }
   app.notFound((c) => c.text("Not found", 404));
   return app;

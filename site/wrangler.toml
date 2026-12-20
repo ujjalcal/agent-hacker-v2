@@ -10,4 +10,3 @@ routes = [{ pattern = "news2.ujjalb.com", custom_domain = true }]
 binding = "API"
 service = "agent-hacker-api"
 
-# v1 continues at news.ujjalb.com; do not switch that domain until step 4.

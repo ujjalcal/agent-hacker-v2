@@ -1,9 +1,8 @@
-// Mermaid sequenceDiagram subset -> inline SVG, ported from v1 build.py.
+// Mermaid sequenceDiagram subset -> inline SVG.
 // No client JS: the site's CSP allows none from elsewhere. Anything outside
 // the subset is an error, so a typo never draws a phantom lifeline.
 
-import { md5 } from "./md5.ts";
-import { esc, pyLen } from "./py.ts";
+import { esc, hash } from "./html.ts";
 
 const ACTOR = "[A-Za-z][A-Za-z0-9_]*";
 type Ev =
@@ -56,7 +55,7 @@ export function renderMermaid(lines: string[], src = "synthesis"): string {
   const { participants, order, events } = parse(lines, src);
   const body = lines.map(strip).filter(Boolean);
   const label = (a: string) => participants.get(a)!;
-  const colW = new Map(order.map((a) => [a, Math.max(96, Math.min(184, pyLen(label(a)) * 8 + 28))]));
+  const colW = new Map(order.map((a) => [a, Math.max(96, Math.min(184, [...label(a)].length * 8 + 28))]));
   const top = 52;
   const H = { msg: 38, note: 36, frame: 30, else: 26, end: 16 } as const;
   const width = [...colW.values()].reduce((s, v) => s + v, 0) + 16;
@@ -68,7 +67,7 @@ export function renderMermaid(lines: string[], src = "synthesis"): string {
     cx += colW.get(a)!;
   }
   const X = (a: string) => x.get(a)!;
-  const uid = "seq" + md5(body.join("\n")).slice(0, 8);
+  const uid = "seq" + hash(body.join("\n"));
   const out = [
     `<div class="seq-diagram"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Sequence diagram">` +
       `<defs><marker id="${uid}" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">` +
@@ -120,7 +119,7 @@ export function renderMermaid(lines: string[], src = "synthesis"): string {
     }
   });
   for (const a of order) {
-    const bw = Math.min(colW.get(a)! - 10, Math.max(64, pyLen(label(a)) * 8 + 20));
+    const bw = Math.min(colW.get(a)! - 10, Math.max(64, [...label(a)].length * 8 + 20));
     out.push(
       `<rect class="seq-actor" x="${X(a) - fdiv(bw, 2)}" y="8" width="${bw}" height="28" rx="6"></rect>` +
         `<text class="seq-actor-label" x="${X(a)}" y="26" text-anchor="middle">${esc(label(a), false)}</text>` +

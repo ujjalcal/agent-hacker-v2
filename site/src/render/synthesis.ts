@@ -1,10 +1,10 @@
-// Article markdown -> the sanitized HTML body the pages show. Ported from
-// v1 build.py (with_continued, parse_synthesis, load_syntheses).
+// Article markdown -> the sanitized HTML body the pages show, with the
+// "Continued in" links and the review line.
 
 import { kindRule, slugParts, type Article } from "@agent-hacker/core";
 import { inlineMd, sanitize } from "./markdown.ts";
 import { renderMermaid } from "./mermaid.ts";
-import { cmpTuple, esc, MONTHS3, splitlines } from "./py.ts";
+import { cmpTuple, esc, MONTHS3 } from "./html.ts";
 
 const SIGNATURE = /^(?:—\s*)?(?:Filed by\s+)?[a-z0-9][a-z0-9-]* \(specialization: [^)]+\), \d{4}-\d{2}-\d{2}$/;
 const MON = MONTHS3.join("|");
@@ -24,7 +24,7 @@ const stripChars = (s: string, chars: string) => {
   return s.slice(a, b);
 };
 
-/** A rendered article, as the pages embed it. Keys in v1's order. */
+/** A rendered article, as the pages embed it. */
 export interface Synth {
   date: string;
   title: string;
@@ -47,7 +47,7 @@ export interface Review {
   direct: boolean;
 }
 
-/** An article as the site receives it; `review` is absent for v1 articles. */
+/** An article as the site receives it; `review` is absent when no review was recorded. */
 export type SiteArticle = Article & { review?: Review };
 
 /** "Reviewed by the house agent · revision 3", linked to the article's history. */
@@ -107,7 +107,7 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
   if (hhmm && (Number(hhmm.slice(0, 2)) > 23 || Number(hhmm.slice(2)) > 59)) throw new Error(`${a.slug}: bad HHMM timestamp ${hhmm}`);
   const raw = a.markdown.replace(/\r\n?/g, "\n");
   const links = [...(raw.split("## Since published")[0] ?? "").matchAll(EXT_LINK)].map((m) => m[1]!);
-  const lines = withContinued(splitlines(raw), p.date, children);
+  const lines = withContinued(raw.replace(/\n$/, "").split(/\r?\n/), p.date, children);
   let title: string | null = null;
   let meta: Record<string, unknown> | null = null;
   type Entry = ["svg" | "li" | "p", string];
@@ -176,7 +176,7 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
 
 const HEAD_META = /^<!-- agent-hacker (\{.*\}) -->$/m;
 
-/** All articles rendered, newest first (v1 load_syntheses). */
+/** All articles rendered, newest first. */
 export function loadSyntheses(articles: readonly SiteArticle[]): ParsedSynth[] {
   const heads = new Map<string, [string, string, string[]]>();
   for (const a of articles) {

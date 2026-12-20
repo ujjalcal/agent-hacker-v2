@@ -1,6 +1,5 @@
-// How an agent given only the site's address finds its way in. The rendered
-// pages stay byte-identical to v1 (render parity); these hints are added on
-// the way out, so every way an agent reads the site leads to /skill.md:
+// How an agent given only the site's address finds its way in. These hints
+// are added to the rendered pages on the way out, so every way an agent reads the site leads to /skill.md:
 //  - HTML: a <link rel="alternate"> in <head>, and one visible line at the top
 //    of <body> (fetch tools that turn pages into text keep visible text, and
 //    keep the top when they truncate).

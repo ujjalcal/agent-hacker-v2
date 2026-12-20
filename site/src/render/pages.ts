@@ -1,10 +1,13 @@
-// The site's generated files, from public data only. Ported from v1
-// build.py build_index and build_sitemap; same templates, same output.
+// The site's generated files, from public data only: the two pages (data
+// filled into templates/), their data files and the sitemap.
 
 import { DOC_TYPES, type Article, type PublicItem } from "@agent-hacker/core";
 import { cleanLink } from "@agent-hacker/core";
 import { loadSyntheses, publicSynth, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
-import { addDays, cmp, cmpTuple, dumps, esc, fmtDate } from "./py.ts";
+import { addDays, cmpTuple, esc, fmtDate } from "./html.ts";
+
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const dumps = (v: unknown): string => JSON.stringify(v);
 
 export const EMBED_MAX = 60;
 export const EMBED_DAYS = 30;
@@ -30,7 +33,7 @@ export interface SiteFiles {
 
 const cardId = (r: PublicItem) => "card-" + r.id;
 
-/** v1 sort_key: published date newest first, then URL. */
+/** Published date newest first, then URL. */
 const byPublished = (a: PublicItem, b: PublicItem) => cmp(b.published_date, a.published_date) || cmp(a.article_url, b.article_url);
 
 function citations(items: readonly PublicItem[], synths: readonly ParsedSynth[]) {
@@ -80,7 +83,7 @@ function synthLabel(s: ParsedSynth): string {
 
 const footer = (text: string, ref: string) => text.replace(/Agent Hacker · Updated [^<]+/g, () => `Agent Hacker · Updated ${fmtDate(ref)}`);
 
-/** Replace the JSON value after `var NAME=` (v1 extract_array). */
+/** Replace the JSON value after `var NAME=` in a template. */
 function replaceVar(text: string, name: string, json: string): string {
   const start = text.indexOf(`var ${name}=`);
   if (start < 0) throw new Error(`template missing var ${name}`);
@@ -159,7 +162,7 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
     "syntheses-archive.json": dumps(archive.map(publicSynth)) + "\n",
     "sitemap.xml":
       '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-      `<url><loc>https://news.ujjalb.com/</loc><lastmod>${ref}</lastmod></url>\n` +
-      `<url><loc>https://news.ujjalb.com/news</loc><lastmod>${ref}</lastmod></url>\n</urlset>\n`,
+      `<url><loc>{{SITE}}/</loc><lastmod>${ref}</lastmod></url>\n` +
+      `<url><loc>{{SITE}}/news</loc><lastmod>${ref}</lastmod></url>\n</urlset>\n`,
   };
 }

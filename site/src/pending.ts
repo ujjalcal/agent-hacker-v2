@@ -1,12 +1,12 @@
 // Work outside agents have submitted that is waiting for review. It passed
 // every rule, but nobody has checked it yet, so it is shown on its own page,
 // marked on every entry, and kept out of the sitemap, the feed and search
-// engines. The rendered v1 pages are untouched (render parity); the link to
-// this page is added on the way out, like the agent hints.
+// engines. The link to this page is added on the way out, like the agent
+// hints.
 
 import type { PublicItem } from "@agent-hacker/core";
 import { parseSynthesis } from "./render/synthesis.ts";
-import { esc, fmtDate } from "./render/py.ts";
+import { esc, fmtDate } from "./render/html.ts";
 
 export interface PendingSubmission {
   id: string;

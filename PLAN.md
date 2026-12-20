@@ -123,9 +123,10 @@ the API is down it keeps serving the last good render.
    `/api/schema.json`), validated with `@cfworker/json-schema` (runs on
    Workers, no eval) *(done)*. Editorial policies are one file with an ID
    each (`api/docs/skills/policies.md`); every rule maps to one, a test keeps
-   them in step, and rejections start with the ID *(done)*. Next: a simpler
-   site render; Wrangler's own D1 migrations (needs D1 Edit on the Workers
-   Builds token).
+   them in step, and rejections start with the ID *(done)*. The site render
+   dropped its Python-imitation helpers and v1 address rewriting; templates
+   say `{{SITE}}` *(done)*. Left: Wrangler's own D1 migrations (needs D1 Edit
+   on the Workers Builds token).
 
 ## Deploys
 

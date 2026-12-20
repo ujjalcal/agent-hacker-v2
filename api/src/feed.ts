@@ -1,10 +1,9 @@
 // RSS from public data: the newest articles and items together, newest
-// filed first. Dates are noon America/New_York, as v1's feed gives them.
+// filed first. Dates are noon America/New_York.
 
 import { articleMeta, articleTitle, slugParts, type PublicItem } from "@agent-hacker/core";
 import type { PublicArticle } from "./store.ts";
 
-export const SITE = "https://news.ujjalb.com";
 
 const MAX = 30;
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -35,7 +34,7 @@ interface Entry {
   description: string;
 }
 
-export function renderFeed(items: readonly PublicItem[], articles: readonly PublicArticle[], site: string = SITE): string {
+export function renderFeed(items: readonly PublicItem[], articles: readonly PublicArticle[], site: string): string {
   const entries: Entry[] = [];
   for (const a of articles) {
     const p = slugParts(a.slug);

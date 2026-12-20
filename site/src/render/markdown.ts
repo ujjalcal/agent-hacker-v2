@@ -1,6 +1,6 @@
-// Inline markdown and the HTML sanitizer, ported from v1 build.py.
+// Inline markdown and the HTML sanitizer.
 
-import { esc } from "./py.ts";
+import { esc } from "./html.ts";
 
 /** build.py clean_url (link cleaning for rendered bodies). */
 export function cleanUrl(u: string): string {
@@ -105,7 +105,7 @@ const ATTR = /([^\s=>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
 
 /**
  * build.py sanitize. The input is HTML the renderer itself produced; this
- * is the same allowlist pass v1 runs, so anything outside it is dropped.
+ * is an allowlist pass, so anything outside it is dropped.
  */
 export function sanitize(body: string): string {
   const out: string[] = [];

@@ -493,7 +493,7 @@ export function createApp(o: AppOptions) {
   });
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
-  // Same routes under /api, as the site proxies them (news.ujjalb.com/api/...).
+  // Same routes under /api, as the site proxies them (<site>/api/...).
   const root = new Hono<Env>();
   root.route("/api", app);
   root.route("/", app);
