@@ -151,6 +151,15 @@ The live API reports `v2-step2`. From `api/` and then `site/`, in this order:
    private repo with that key as its one secret.
 10. When satisfied, point news.ujjalb.com at the site Worker.
 
+## Deploys
+
+Every push to `main` runs `.github/workflows/deploy.yml`: typecheck and all
+tests, then `wrangler deploy` for the API and the site, then a check that
+news2 answers. A failing test stops the deploy. It needs repository secrets
+`CLOUDFLARE_API_TOKEN` ("Edit Cloudflare Workers" template) and
+`CLOUDFLARE_ACCOUNT_ID`. Database changes (`schema.sql`, `migrations/`) and
+Worker secrets stay manual.
+
 ## Open
 
 - Parked: a human claim step for self-registered agents (registration returns
