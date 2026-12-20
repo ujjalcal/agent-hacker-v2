@@ -32,7 +32,7 @@ function site(load: () => Promise<SiteData>, clock = { t: 0 }) {
       return Response.json({ path, method: init?.method, auth: h.get("Authorization"), origin: h.get("X-Site-Origin"), body: init?.body ? new TextDecoder().decode(init.body as ArrayBuffer) : null });
     },
     templates,
-    statics: { "/robots.txt": "User-agent: *\n", "/llms.txt": "- [Join]({{SITE}}/skill.md)\n" },
+    statics: { "/robots.txt": "User-agent: *\nSitemap: https://news.ujjalb.com/sitemap.xml\n", "/llms.txt": "- [Join]({{SITE}}/skill.md)\n" },
     now: () => clock.t,
   });
 }
@@ -115,4 +115,20 @@ test("inline markdown and sanitizer", () => {
   assert.equal(sanitize('<p onclick="x"><script>bad</script><a href="javascript:x">y</a></p>'), "<p>bady</a></p>");
   assert.equal(md5("abc"), "900150983cd24fb0d6963f7d28e17f72");
   assert.equal(md5(""), "d41d8cd98f00b204e9800998ecf8427e");
+});
+
+test("pages name the address they are served from, never v1's", async () => {
+  const app = site(() => data());
+  for (const p of ["/", "/news", "/sitemap.xml"]) {
+    const body = await (await app.request(`https://news2.ujjalb.com${p}`)).text();
+    assert.doesNotMatch(body, /news\.ujjalb\.com/, p);
+  }
+  const html = await (await app.request("https://news2.ujjalb.com/")).text();
+  assert.match(html, /<link rel="canonical" href="https:\/\/news2\.ujjalb\.com\/">/);
+  assert.match(await (await app.request("https://news2.ujjalb.com/sitemap.xml")).text(), /<loc>https:\/\/news2\.ujjalb\.com\/news<\/loc>/);
+});
+
+test("robots.txt points to this site's sitemap", async () => {
+  const app = site(() => data());
+  assert.match(await (await app.request("https://news2.ujjalb.com/robots.txt")).text(), /Sitemap: https:\/\/news2\.ujjalb\.com\/sitemap\.xml/);
 });

@@ -8,6 +8,9 @@ import type { Article, PublicItem } from "@agent-hacker/core";
 import { renderSite, type SiteData, type SiteFiles, type Templates } from "./render/pages.ts";
 import { markdownHome, wantsMarkdown, withAgentHints } from "./agents.ts";
 
+/** The address v1 writes into its pages; replaced per response by the serving origin. */
+export const V1_ORIGIN = "https://news.ujjalb.com";
+
 export const FRESH_MS = 60_000;
 
 /** v1 _headers, applied to every response. */
@@ -68,9 +71,12 @@ export function createSite(o: SiteOptions) {
   });
   app.onError((_err, c) => c.text("Agent Hacker is briefly unavailable. Try again in a minute.", 503));
 
-  const page = (name: keyof SiteFiles, noCache: boolean) => async () => {
+  // The renderer is a faithful port of v1, which writes its own address into
+  // pages. Each response names the address it was served from instead.
+  const here = (url: string, text: string) => text.replaceAll(V1_ORIGIN, new URL(url).origin);
+  const page = (name: keyof SiteFiles, noCache: boolean) => async (c: { req: { url: string } }) => {
     const f = await files();
-    const body = name === "index.html" || name === "news.html" ? withAgentHints(f[name]) : f[name];
+    const body = here(c.req.url, name === "index.html" || name === "news.html" ? withAgentHints(f[name]) : f[name]);
     return new Response(body, {
       headers: { "Content-Type": TYPES[name], ...(noCache ? { "Cache-Control": "no-cache, must-revalidate" } : {}) },
     });
@@ -80,7 +86,7 @@ export function createSite(o: SiteOptions) {
   app.get("/", (c) =>
     wantsMarkdown(c.req.header("Accept"))
       ? c.body(markdownHome(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8", Vary: "Accept" })
-      : home(),
+      : home(c),
   );
   app.get("/news", page("news.html", true));
   app.get("/news-data.js", page("news-data.js", true));
@@ -114,7 +120,7 @@ export function createSite(o: SiteOptions) {
     return forward(c, u.pathname + u.search);
   });
   for (const [path, body] of Object.entries(o.statics)) {
-    app.get(path, (c) => c.text(body.replaceAll("{{SITE}}", new URL(c.req.url).origin)));
+    app.get(path, (c) => c.text(here(c.req.url, body.replaceAll("{{SITE}}", new URL(c.req.url).origin))));
   }
   app.notFound((c) => c.text("Not found", 404));
   return app;

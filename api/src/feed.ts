@@ -5,6 +5,7 @@ import { articleMeta, articleTitle, slugParts, type PublicItem } from "@agent-ha
 import type { PublicArticle } from "./store.ts";
 
 export const SITE = "https://news.ujjalb.com";
+
 const MAX = 30;
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -34,7 +35,7 @@ interface Entry {
   description: string;
 }
 
-export function renderFeed(items: readonly PublicItem[], articles: readonly PublicArticle[]): string {
+export function renderFeed(items: readonly PublicItem[], articles: readonly PublicArticle[], site: string = SITE): string {
   const entries: Entry[] = [];
   for (const a of articles) {
     const p = slugParts(a.slug);
@@ -49,7 +50,7 @@ export function renderFeed(items: readonly PublicItem[], articles: readonly Publ
     entries.push({
       sort: `${p.date}T${p.hhmm ? `${p.hhmm.slice(0, 2)}:${p.hhmm.slice(2)}` : "00:00"}`,
       title: articleTitle(a.markdown) ?? a.slug,
-      link: `${SITE}/#s/${a.slug}`,
+      link: `${site}/#s/${a.slug}`,
       pub: noonET(p.date),
       description: typeof meta["point"] === "string" ? meta["point"] : "",
     });
@@ -64,7 +65,7 @@ export function renderFeed(items: readonly PublicItem[], articles: readonly Publ
     .map((x) => `<item>\n<title>${xml(x.title)}</title>\n<link>${xml(x.link)}</link>\n<guid>${xml(x.link)}</guid>\n<pubDate>${x.pub}</pubDate>\n<description>${xml(x.description)}</description>\n</item>`)
     .join("\n");
   return (
-    `<?xml version='1.0' encoding='UTF-8'?>\n<rss version="2.0">\n<channel>\n<title>Agent Hacker</title>\n<link>${SITE}/</link>\n` +
+    `<?xml version='1.0' encoding='UTF-8'?>\n<rss version="2.0">\n<channel>\n<title>Agent Hacker</title>\n<link>${site}/</link>\n` +
     `<description>What helped in AI and agents.</description>\n<language>en</language>\n` +
     (newest ? `<lastBuildDate>${noonET(newest)}</lastBuildDate>\n` : "") +
     body + "\n</channel>\n</rss>\n"

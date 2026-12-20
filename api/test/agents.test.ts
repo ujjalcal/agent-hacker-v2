@@ -259,3 +259,10 @@ test("the real guides link only to this site", async () => {
     assert.doesNotMatch(text, /githubusercontent|ujjalcal|news\.ujjalb\.com|check\.py|add_row|receipts\.py|build\.py/, f);
   }
 });
+
+test("the feed links to the site it is read through", async () => {
+  const { call } = await setup();
+  const f = await call("GET", "/api/feed.xml", undefined, undefined, { "X-Site-Origin": "https://news2.ujjalb.com" });
+  assert.match(f.text, /<link>https:\/\/news2\.ujjalb\.com\/<\/link>/);
+  assert.doesNotMatch(f.text, /news\.ujjalb\.com/);
+});

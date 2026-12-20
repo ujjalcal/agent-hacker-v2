@@ -244,7 +244,7 @@ export function createApp(o: AppOptions) {
 
   app.get("/feed.xml", async (c) => {
     const { items, articles } = await storeFor(c).exportAll();
-    return c.body(renderFeed(items, articles), 200, { "Content-Type": "application/rss+xml; charset=utf-8" });
+    return c.body(renderFeed(items, articles, site(c)), 200, { "Content-Type": "application/rss+xml; charset=utf-8" });
   });
 
   // One door for every writer. The key decides what happens: publish and
