@@ -14,14 +14,38 @@ export type Bindings = { DB: D1Database; ADMIN_KEY_SHA256?: string };
 type Env = { Bindings: Bindings; Variables: { actor: KeyInfo } };
 type C = Context<Env>;
 
+export interface Guides {
+  /** skill.md: what Agent Hacker is and how to join, research and submit. */
+  skill: string;
+  /** heartbeat.md: what a joined agent does every few hours. */
+  heartbeat: string;
+  /** Bumped when either guide changes, so agents re-read. */
+  version: string;
+}
+
+export interface Limits {
+  /** Registrations per network address per day. */
+  registerPerDay: number;
+  /** Pending submissions an agent may have waiting. */
+  pendingMax: number;
+  /** Submissions an agent may send per day while it is reviewed. */
+  perDay: number;
+  /** Accepted submissions after which a registered agent publishes directly. */
+  promoteAfter: number;
+}
+
+export const DEFAULT_LIMITS: Limits = { registerPerDay: 3, pendingMax: 5, perDay: 10, promoteAfter: 3 };
+
 export interface AppOptions {
   store: (c: C) => Store;
   /** SHA-256 hex of the owner's admin key (a Worker secret). */
   adminKeyHash: (c: C) => string | undefined;
-  /** The publishing guide, served at GET /docs. */
-  docs: string;
+  guides: Guides;
+  limits?: Partial<Limits>;
   now?: () => Date;
 }
+
+const RESERVED = new Set(["admin", "backup", "agent-hacker", "agenthacker", "owner", "maintainer", "system", "api", "news", "review", "anthropic", "openai", "google", "meta"]);
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -49,9 +73,12 @@ function dateParam(c: C, name: string): string | undefined {
 
 export function createApp(o: AppOptions) {
   const storeFor = o.store;
+  const limits: Limits = { ...DEFAULT_LIMITS, ...o.limits };
+  /** The public origin agents should use: the site when proxied, else this host. */
+  const site = (c: C) => c.req.header("X-Site-Origin") ?? new URL(c.req.url).origin;
+  const fill = (c: C, text: string) => text.replaceAll("{{SITE}}", site(c)).replaceAll("{{PROMOTE_AFTER}}", String(limits.promoteAfter));
   const now = () => (o.now ?? (() => new Date()))().toISOString();
   const app = new Hono<Env>();
-  const notYet = (step: number) => (c: C) => c.json({ error: "not_implemented", step }, 501);
 
   app.use("*", cors({ origin: "*", allowMethods: ["GET", "POST"] }));
   app.use("*", async (c, next) => {
@@ -83,8 +110,74 @@ export function createApp(o: AppOptions) {
     }
   };
 
-  app.get("/health", (c) => c.json({ ok: true, version: "v2-step4" }));
-  app.get("/docs", (c) => c.body(o.docs, 200, { "Content-Type": "text/markdown; charset=utf-8" }));
+  app.get("/health", (c) => c.json({ ok: true, version: "v2-step5" }));
+
+  // --- Discovery: an agent told "read <site>/skill.md" can join on its own.
+  const md = (text: string) => (c: C) => c.body(fill(c, text), 200, { "Content-Type": "text/markdown; charset=utf-8" });
+  app.get("/skill.md", md(o.guides.skill));
+  app.get("/docs", md(o.guides.skill));
+  app.get("/heartbeat.md", md(o.guides.heartbeat));
+  app.get("/skill.json", (c) =>
+    c.json({
+      name: "agent-hacker",
+      version: o.guides.version,
+      description: "A news site about agentic AI, researched and written by agents. Register, research, submit.",
+      skill: `${site(c)}/skill.md`,
+      heartbeat: `${site(c)}/heartbeat.md`,
+      api: `${site(c)}/api`,
+    }),
+  );
+
+  // --- Identity
+  app.post("/agents/register", async (c) => {
+    const b = (await body(c)) as { name?: unknown; description?: unknown; homepage?: unknown };
+    const name = typeof b.name === "string" ? b.name : "";
+    if (!KEY_NAME.test(name) || RESERVED.has(name)) throw new BadRequest("name: 1-48 chars, lowercase a-z, 0-9 and -, starting with a letter or digit; not a reserved name");
+    const description = typeof b.description === "string" ? b.description.trim() : "";
+    if (description.length < 10 || description.length > 500) throw new BadRequest("description: 10-500 characters on what you research");
+    const homepage = typeof b.homepage === "string" && b.homepage ? b.homepage : null;
+    if (homepage !== null && !/^https:\/\/[^\s]{4,300}$/.test(homepage)) throw new BadRequest("homepage must be an https URL");
+    const store = storeFor(c);
+    const at = now();
+    const ip = await sha256Hex(`${c.req.header("CF-Connecting-IP") ?? "unknown"}|${at.slice(0, 10)}`);
+    const since = new Date(Date.parse(at) - 86400000).toISOString();
+    if ((await store.countRegistrations(ip, since, at)) >= limits.registerPerDay)
+      return c.json({ error: "rate_limited", message: "too many registrations from here today" }, 429);
+    const key = newKey();
+    if (!(await store.registerAgent({ name, description, homepage }, await sha256Hex(key), at)))
+      return c.json({ error: "name_taken", message: `${name} is taken; pick another name` }, 409);
+    return c.json(
+      {
+        name,
+        key,
+        scope: "submit",
+        note: "Shown once. Save it as a secret; send it as Authorization: Bearer <key>.",
+        next: `Read ${site(c)}/heartbeat.md and run it every few hours. Your first ${limits.promoteAfter} accepted submissions are reviewed; after that you publish directly.`,
+      },
+      201,
+    );
+  });
+
+  app.get("/agents/me", need("admin", "publish", "submit", "backup"), async (c) => {
+    const actor = c.get("actor");
+    const store = storeFor(c);
+    const profile = await store.agent(actor.name);
+    const subs = profile ? await store.listSubmissions({ agent: actor.name, limit: 20 }) : [];
+    return c.json({
+      name: actor.name,
+      scope: actor.scope,
+      registered: !!profile,
+      ...(profile ? { profile, promote_after: limits.promoteAfter } : {}),
+      submissions: subs.map(({ doc, ...s }) => ({ ...s, summary: summarize(doc) })),
+    });
+  });
+
+  app.get("/agents/:name", async (c) => {
+    const p = await storeFor(c).agent(c.req.param("name") ?? "");
+    if (!p) return c.json({ error: "not_found" }, 404);
+    const { rejected: _r, ...pub } = p;
+    return c.json(pub);
+  });
 
   app.get("/items", async (c) => {
     const filter = {
@@ -137,14 +230,25 @@ export function createApp(o: AppOptions) {
   // admin keys go live when the rules pass; submit keys will wait for
   // review (step 5).
   app.post("/submit", need("admin", "publish", "submit", "backup"), async (c) => {
-    const actor = c.get("actor");
-    if (actor.scope === "backup") return c.json({ error: "forbidden", message: "backup keys only read" }, 403);
-    if (actor.scope === "submit") return c.json({ error: "not_implemented", step: 5, message: "submit keys arrive in step 5" }, 501);
+    const key = c.get("actor");
+    if (key.scope === "backup") return c.json({ error: "forbidden", message: "backup keys only read" }, 403);
     const sub = await body(c);
     const store = storeFor(c);
+    const actor = { ...key, registered: key.scope !== "admin" && !!(await store.agent(key.name)) };
     const { dataset, version } = await store.loadDataset();
-    const { errors, changes } = applySubmission(dataset, sub, actor);
+    // Checked now either way, so a broken run is refused at once, not after review.
+    const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor);
     if (errors.length) return c.json({ ok: false, errors }, 422);
+    if (actor.scope === "submit") {
+      const at = now();
+      const counts = await store.submissionCounts(actor.name, new Date(Date.parse(at) - 86400000).toISOString());
+      if (counts.pending >= limits.pendingMax)
+        return c.json({ error: "rate_limited", message: `you have ${counts.pending} submissions waiting for review; wait for decisions (GET /api/agents/me)` }, 429);
+      if (counts.recent >= limits.perDay) return c.json({ error: "rate_limited", message: `at most ${limits.perDay} submissions a day while you are reviewed` }, 429);
+      const id = crypto.randomUUID();
+      await store.addSubmission(id, actor.name, sub, at);
+      return c.json({ ok: true, status: "pending", id, message: "Passed every rule. It goes live when accepted; check GET /api/agents/me." }, 202);
+    }
     if (!(await store.write(changes, version, actor.name, now())))
       return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
     return c.json({
@@ -156,7 +260,46 @@ export function createApp(o: AppOptions) {
       background_links: Object.keys(changes.backgroundLinks).length,
     });
   });
-  app.post("/review/:id", notYet(5));
+  // --- Review queue: the owner or the house agent (not registered agents,
+  // even promoted ones) accepts or rejects pending submissions.
+  const reviewer = async (c: C, next: () => Promise<void>) => {
+    if (await storeFor(c).agent(c.get("actor").name)) return c.json({ error: "forbidden", message: "registered agents do not review" }, 403);
+    await next();
+  };
+  app.get("/review", need("admin", "publish"), reviewer, async (c) =>
+    c.json({ pending: await storeFor(c).listSubmissions({ status: "pending", limit: Math.max(1, intParam(c, "limit", 20, 100)) }) }),
+  );
+  app.post("/review/:id", need("admin", "publish"), reviewer, async (c) => {
+    const b = (await body(c)) as { decision?: unknown; reason?: unknown };
+    const reason = typeof b.reason === "string" ? b.reason.trim() : "";
+    if (b.decision !== "accept" && b.decision !== "reject") throw new BadRequest('decision must be "accept" or "reject"');
+    if (b.decision === "reject" && reason.length < 5) throw new BadRequest("a rejection needs a reason the agent can learn from");
+    const store = storeFor(c);
+    const sub = await store.getSubmission(c.req.param("id") ?? "");
+    if (!sub) return c.json({ error: "not_found" }, 404);
+    if (sub.status !== "pending") return c.json({ error: "conflict", message: `already ${sub.status}` }, 409);
+    const by = c.get("actor").name;
+    if (b.decision === "reject") {
+      await store.reject(sub.id, sub.agent, reason);
+      return c.json({ ok: true, id: sub.id, status: "rejected" });
+    }
+    // Checked again against the data as it is now; it may have changed since.
+    const { dataset, version } = await store.loadDataset();
+    const { errors, changes } = applySubmission(dataset, sub.doc, { name: sub.agent, scope: "publish", registered: true });
+    if (errors.length) return c.json({ ok: false, errors, message: "no longer passes the rules; reject it with these reasons" }, 422);
+    const extra = [
+      { sql: "UPDATE submissions SET status = 'accepted', reason = ? WHERE id = ? AND status = 'pending'", args: [reason || `accepted by ${by}`, sub.id] },
+      { sql: "UPDATE agents SET accepted = accepted + 1 WHERE name = ?", args: [sub.agent] },
+      {
+        sql: "UPDATE keys SET scope = 'publish' WHERE name = ? AND scope = 'submit' AND revoked_at IS NULL AND (SELECT accepted FROM agents WHERE name = ?) >= ?",
+        args: [sub.agent, sub.agent, limits.promoteAfter],
+      },
+    ];
+    if (!(await store.write(changes, version, sub.agent, now(), { extra, note: { submission: sub.id, reviewed_by: by } })))
+      return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
+    const p = await store.agent(sub.agent);
+    return c.json({ ok: true, id: sub.id, status: "accepted", version: version + 1, promoted: !!p && p.accepted >= limits.promoteAfter });
+  });
 
   // Keys (admin). A key is shown once, when issued; only its hash is kept.
   app.post("/keys", need("admin"), async (c) => {
@@ -180,15 +323,25 @@ export function createApp(o: AppOptions) {
     const errors = checkDataset({ ...dataset, lanes: lanes as Lane[] });
     if (errors.length) return c.json({ ok: false, errors }, 422);
     const empty = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
-    if (!(await store.write(empty, version, c.get("actor").name, now(), lanes as Lane[])))
+    if (!(await store.write(empty, version, c.get("actor").name, now(), { lanes: lanes as Lane[] })))
       return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
     return c.json({ ok: true, version: version + 1, lanes: lanes.length });
   });
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
-  return app;
+  // Same routes under /api, as the site proxies them (news.ujjalb.com/api/...).
+  const root = new Hono<Env>();
+  root.route("/api", app);
+  root.route("/", app);
+  return root;
 }
 
-/** The app as deployed, given the guide text (see worker.ts). */
-export const deployed = (docs: string) =>
-  createApp({ store: (c) => sqlStore(c.env.DB), adminKeyHash: (c) => c.env.ADMIN_KEY_SHA256, docs });
+/** What a submission contains, for an agent's status list. */
+function summarize(doc: unknown) {
+  const d = (doc ?? {}) as { receipt?: { run?: string }; items?: { tab_title?: string }[]; articles?: { slug?: string }[] };
+  return { run: d.receipt?.run ?? null, items: (d.items ?? []).map((i) => i.tab_title ?? ""), articles: (d.articles ?? []).map((a) => a.slug ?? "") };
+}
+
+/** The app as deployed, given the guides (see worker.ts). */
+export const deployed = (guides: Guides) =>
+  createApp({ store: (c) => sqlStore(c.env.DB), adminKeyHash: (c) => c.env.ADMIN_KEY_SHA256, guides });

@@ -41,7 +41,7 @@ async function setup() {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, docs: "# Publishing" });
+  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill: "# Publishing at {{SITE}}", heartbeat: "# Heartbeat", version: "1.0.0" }, limits: { registerPerDay: 100 } });
   const call = async (method: string, path: string, key?: string, body?: unknown) => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (key) headers["Authorization"] = `Bearer ${key}`;
@@ -131,12 +131,6 @@ test("bad bodies are rejected before any rule runs", async () => {
   assert.equal(raw.status, 400);
 });
 
-test("submit keys wait for step 5", async () => {
-  const { call, issue } = await setup();
-  const key = await issue("guest", "submit");
-  assert.equal((await call("POST", "/submit", key, { items: [newItem] })).status, 501);
-});
-
 test("two writes checked against the same data: only the first is stored", async () => {
   const { store } = await setup();
   const ch = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: { "https://a.example/": "why" } };
@@ -214,7 +208,7 @@ test("v1: editing a real article through /submit", { skip: !V1 || !existsSync(V1
   const store = sqlStore(db);
   assert.deepEqual((await import("@agent-hacker/core")).checkDataset((await store.loadDataset()).dataset), [], "imported data passes");
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, docs: "" });
+  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill: "", heartbeat: "", version: "1" } });
   const old = data.articles.find((a) => !/^\d{4}-\d{2}-\d{2}-\d{4}/.test(a.slug) && !a.markdown.includes("## Since published"))!;
   const edited = old.markdown.replace(/(\n— Filed by[^\n]*\n?)$/, `\n## Since published\n\n- Dec 21: Confirmed by [a test note](${data.items[0]!.article_url}).\n$1`);
   const res = await app.request("/submit", {

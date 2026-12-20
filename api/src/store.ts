@@ -76,7 +76,46 @@ export interface Store {
    * Store checked changes as write number `version + 1`, in one transaction.
    * Returns false if another write took that number first; nothing is stored.
    */
-  write(changes: Changes, version: number, actor: string, at: string, lanes?: Lane[]): Promise<boolean>;
+  write(changes: Changes, version: number, actor: string, at: string, opts?: WriteOptions): Promise<boolean>;
+
+  // --- registered agents and the review queue (step 5)
+  /** Create an agent and its submit key together. False if the name is taken. */
+  registerAgent(a: { name: string; description: string; homepage: string | null }, keyHash: string, at: string): Promise<boolean>;
+  /** Registrations from this (hashed) address since `since`; logs this one. */
+  countRegistrations(ipHash: string, since: string, at: string): Promise<number>;
+  agent(name: string): Promise<AgentProfile | null>;
+  addSubmission(id: string, agent: string, doc: unknown, at: string): Promise<void>;
+  /** Pending count for an agent, and how many it sent since `since`. */
+  submissionCounts(agent: string, since: string): Promise<{ pending: number; recent: number }>;
+  listSubmissions(f: { status?: string; agent?: string; limit: number }): Promise<SubmissionRow[]>;
+  getSubmission(id: string): Promise<SubmissionRow | null>;
+  reject(id: string, agent: string, reason: string): Promise<void>;
+}
+
+export interface WriteOptions {
+  lanes?: Lane[];
+  /** Extra statements for the same transaction. */
+  extra?: Row[];
+  /** Extra fields for the write log. */
+  note?: Record<string, unknown>;
+}
+
+export interface AgentProfile {
+  name: string;
+  description: string;
+  homepage: string | null;
+  created_at: string;
+  accepted: number;
+  rejected: number;
+}
+
+export interface SubmissionRow {
+  id: string;
+  agent: string;
+  status: "pending" | "accepted" | "rejected";
+  created_at: string;
+  doc: unknown;
+  reason: string | null;
 }
 
 export interface KeyInfo {
@@ -202,16 +241,93 @@ export function sqlStore(db: SqlDb): Store {
       return before?.n ?? 0;
     },
 
+    async registerAgent(a, keyHash, at) {
+      const taken = await db
+        .prepare("SELECT (SELECT count(*) FROM agents WHERE name = ?) + (SELECT count(*) FROM keys WHERE name = ?) AS n")
+        .bind(a.name, a.name)
+        .first<{ n: number }>();
+      if (taken && taken.n > 0) return false;
+      try {
+        await db.batch([
+          db.prepare("INSERT INTO agents (name, description, homepage, created_at) VALUES (?, ?, ?, ?)").bind(a.name, a.description, a.homepage, at),
+          db.prepare("INSERT INTO keys (key_hash, name, scope, created_at) VALUES (?, ?, 'submit', ?)").bind(keyHash, a.name, at),
+        ]);
+        return true;
+      } catch (err) {
+        if (/UNIQUE|PRIMARY KEY|constraint/i.test(String(err))) return false;
+        throw err;
+      }
+    },
+
+    async countRegistrations(ipHash, since, at) {
+      const r = await db.prepare("SELECT count(*) AS n FROM register_log WHERE ip_hash = ? AND at >= ?").bind(ipHash, since).first<{ n: number }>();
+      await db.prepare("INSERT INTO register_log (ip_hash, at) VALUES (?, ?)").bind(ipHash, at).run();
+      return r?.n ?? 0;
+    },
+
+    async agent(name) {
+      return db
+        .prepare("SELECT name, description, homepage, created_at, accepted, rejected FROM agents WHERE name = ?")
+        .bind(name)
+        .first<AgentProfile>();
+    },
+
+    async addSubmission(id, agent, doc, at) {
+      await db
+        .prepare("INSERT INTO submissions (id, agent, status, created_at, doc) VALUES (?, ?, 'pending', ?, ?)")
+        .bind(id, agent, at, JSON.stringify(doc))
+        .run();
+    },
+
+    async submissionCounts(agent, since) {
+      const r = await db
+        .prepare(
+          "SELECT (SELECT count(*) FROM submissions WHERE agent = ? AND status = 'pending') AS pending, (SELECT count(*) FROM submissions WHERE agent = ? AND created_at >= ?) AS recent",
+        )
+        .bind(agent, agent, since)
+        .first<{ pending: number; recent: number }>();
+      return { pending: r?.pending ?? 0, recent: r?.recent ?? 0 };
+    },
+
+    async listSubmissions(f) {
+      const where: string[] = [];
+      const args: unknown[] = [];
+      if (f.status) (where.push("status = ?"), args.push(f.status));
+      if (f.agent) (where.push("agent = ?"), args.push(f.agent));
+      const w = where.length ? ` WHERE ${where.join(" AND ")}` : "";
+      const rows = await db
+        .prepare(`SELECT id, agent, status, created_at, doc, reason FROM submissions${w} ORDER BY created_at ${f.status === "pending" ? "ASC" : "DESC"} LIMIT ?`)
+        .bind(...args, f.limit)
+        .all<SubmissionRow & { doc: string }>();
+      return rows.results.map((r) => ({ ...r, doc: JSON.parse(r.doc) as unknown }));
+    },
+
+    async getSubmission(id) {
+      const r = await db
+        .prepare("SELECT id, agent, status, created_at, doc, reason FROM submissions WHERE id = ?")
+        .bind(id)
+        .first<SubmissionRow & { doc: string }>();
+      return r ? { ...r, doc: JSON.parse(r.doc) as unknown } : null;
+    },
+
+    async reject(id, agent, reason) {
+      await db.batch([
+        db.prepare("UPDATE submissions SET status = 'rejected', reason = ? WHERE id = ? AND status = 'pending'").bind(reason, id),
+        db.prepare("UPDATE agents SET rejected = rejected + 1 WHERE name = ?").bind(agent),
+      ]);
+    },
+
     async backupAll() {
       const all = async (sql: string) => (await db.prepare(sql).all<Record<string, unknown>>()).results;
       const docs = (rows: Record<string, unknown>[]) => rows.map((r) => JSON.parse(String(r["doc"])) as unknown);
-      const [items, articles, receipts, config, writes, submissions] = await Promise.all([
+      const [items, articles, receipts, config, writes, submissions, agents] = await Promise.all([
         all("SELECT doc FROM items ORDER BY published_date DESC, article_url"),
         all("SELECT doc FROM articles ORDER BY slug"),
         all("SELECT doc FROM receipts ORDER BY run"),
         all("SELECT key, doc FROM config ORDER BY key"),
         all("SELECT version, at, actor, summary FROM writes ORDER BY version"),
         all("SELECT id, agent, status, created_at, doc, reason FROM submissions ORDER BY created_at"),
+        all("SELECT name, description, homepage, created_at, accepted, rejected FROM agents ORDER BY name"),
       ]);
       return {
         items: docs(items),
@@ -220,6 +336,7 @@ export function sqlStore(db: SqlDb): Store {
         config: Object.fromEntries(config.map((r) => [r["key"], JSON.parse(String(r["doc"]))])),
         writes: writes.map((w) => ({ ...w, summary: JSON.parse(String(w["summary"])) })),
         submissions: submissions.map((x) => ({ ...x, doc: JSON.parse(String(x["doc"])) })),
+        agents,
       };
     },
 
@@ -245,7 +362,8 @@ export function sqlStore(db: SqlDb): Store {
       return { dataset, version: ver?.v ?? 0 };
     },
 
-    async write(ch, version, actor, at, lanes) {
+    async write(ch, version, actor, at, opts = {}) {
+      const { lanes, extra = [], note = {} } = opts;
       const rows: Row[] = [];
       const summary = {
         items: { added: ch.added.items.map((i) => i.article_url), updated: ch.updated.items.map((i) => i.article_url) },
@@ -253,6 +371,7 @@ export function sqlStore(db: SqlDb): Store {
         receipt: ch.receipt?.name ?? null,
         background_links: Object.keys(ch.backgroundLinks),
         lanes: lanes ? lanes.length : null,
+        ...note,
       };
       // Claim the version first: if taken, the whole batch fails and rolls back.
       rows.push({ sql: "INSERT INTO writes (version, at, actor, summary) VALUES (?, ?, ?, ?)", args: [version + 1, at, actor, JSON.stringify(summary)] });
@@ -281,6 +400,7 @@ export function sqlStore(db: SqlDb): Store {
         });
       }
       if (lanes) rows.push({ sql: "INSERT INTO config (key, doc) VALUES ('lanes', ?) ON CONFLICT(key) DO UPDATE SET doc = excluded.doc", args: [JSON.stringify(lanes)] });
+      rows.push(...extra);
       try {
         await db.batch(rows.map((r): SqlStmt => db.prepare(r.sql).bind(...r.args)));
         return true;

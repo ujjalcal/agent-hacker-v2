@@ -26,7 +26,11 @@ async function data(title = "Durable Runs"): Promise<SiteData> {
 function site(load: () => Promise<SiteData>, clock = { t: 0 }) {
   return createSite({
     loadData: load,
-    api: async () => new Response("<rss/>", { headers: { "Content-Type": "application/rss+xml" } }),
+    api: async (path: string, init?: RequestInit) => {
+      if (path === "/feed.xml") return new Response("<rss/>", { headers: { "Content-Type": "application/rss+xml" } });
+      const h = new Headers(init?.headers);
+      return Response.json({ path, method: init?.method, auth: h.get("Authorization"), origin: h.get("X-Site-Origin"), body: init?.body ? new TextDecoder().decode(init.body as ArrayBuffer) : null });
+    },
     templates,
     statics: { "/robots.txt": "User-agent: *\n" },
     now: () => clock.t,
@@ -50,6 +54,16 @@ test("pages render from API data with v1's headers", async () => {
   assert.equal((await app.request("/feed.xml")).headers.get("content-type"), "application/rss+xml");
   assert.equal((await app.request("/index.html")).headers.get("location"), "/");
   assert.equal((await app.request("/data/catalog.json")).status, 404);
+});
+
+test("agent guides and /api/* pass through to the API, with the site's origin", async () => {
+  const app = site(() => data());
+  const g = await (await app.request("https://news1.ujjalb.com/skill.md")).json() as any;
+  assert.deepEqual([g.path, g.origin], ["/skill.md", "https://news1.ujjalb.com"]);
+  const r = await app.request("https://news1.ujjalb.com/api/submit?x=1", { method: "POST", headers: { Authorization: "Bearer ah_k", "Content-Type": "application/json" }, body: '{"a":1}' });
+  const j = await r.json() as any;
+  assert.deepEqual([j.path, j.method, j.auth, j.body], ["/api/submit?x=1", "POST", "Bearer ah_k", '{"a":1}']);
+  assert.match(r.headers.get("content-security-policy")!, /default-src 'none'/);
 });
 
 test("data changes show up after FRESH_MS without a deploy", async () => {

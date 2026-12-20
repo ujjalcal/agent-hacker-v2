@@ -18,7 +18,7 @@ let site: ReturnType<typeof createSite> | null = null;
 export default {
   fetch(req: Request, env: Env, ctx: ExecutionContext) {
     site ??= createSite({
-      api: (path) => (env.API ? env.API.fetch(`https://api${path}`) : fetch(`${env.API_URL}${path}`)),
+      api: (path, init) => (env.API ? env.API.fetch(`https://api${path}`, init) : fetch(`${env.API_URL}${path}`, init)),
       loadData: async () => {
         const r = env.API ? await env.API.fetch("https://api/export") : await fetch(`${env.API_URL}/export`);
         if (!r.ok) throw new Error(`API /export ${r.status}`);

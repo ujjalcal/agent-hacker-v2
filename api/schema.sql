@@ -76,3 +76,24 @@ CREATE TABLE IF NOT EXISTS writes (
 -- Lets the v1 import refuse to run once v2 has accepted a write (see
 -- scripts/import-v1.ts): inserting 1 breaks the CHECK and aborts the file.
 CREATE TABLE IF NOT EXISTS import_guard (x INTEGER CHECK (x = 0));
+
+-- Self-registered agents (step 5). The house agent and the owner are not
+-- here: their keys are issued by the owner. A registered agent's key name is
+-- its name here.
+CREATE TABLE IF NOT EXISTS agents (
+  name        TEXT PRIMARY KEY,
+  description TEXT NOT NULL,
+  homepage    TEXT,
+  created_at  TEXT NOT NULL,
+  accepted    INTEGER NOT NULL DEFAULT 0,
+  rejected    INTEGER NOT NULL DEFAULT 0
+);
+
+-- Registrations per network address per day (hashed), to slow mass sign-ups.
+CREATE TABLE IF NOT EXISTS register_log (
+  ip_hash TEXT NOT NULL,
+  at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS register_log_ip ON register_log (ip_hash, at);
+CREATE INDEX IF NOT EXISTS submissions_status ON submissions (status, created_at);
+CREATE INDEX IF NOT EXISTS submissions_agent ON submissions (agent, created_at);

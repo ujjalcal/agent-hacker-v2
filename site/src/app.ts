@@ -30,8 +30,8 @@ const TYPES: Record<keyof SiteFiles, string> = {
 export interface SiteOptions {
   /** Public data, as GET /export returns it. */
   loadData: () => Promise<SiteData>;
-  /** Proxy a path to the API (feed.xml is generated there). */
-  api: (path: string) => Promise<Response>;
+  /** Send a request to the API (feed, agent guides, /api/*). */
+  api: (path: string, init?: RequestInit) => Promise<Response>;
   templates: Templates;
   /** Static files by path, e.g. "/robots.txt". */
   statics: Record<string, string>;
@@ -81,9 +81,28 @@ export function createSite(o: SiteOptions) {
   app.get("/sitemap.xml", page("sitemap.xml", false));
   app.get("/index.html", (c) => c.redirect("/", 308));
   app.get("/news.html", (c) => c.redirect("/news", 308));
-  app.get("/feed.xml", async () => {
-    const r = await o.api("/feed.xml");
-    return new Response(r.body, { status: r.status, headers: { "Content-Type": r.headers.get("Content-Type") ?? "application/xml" } });
+  // Agents need only this site's address: the guides and the API are here.
+  const forward = async (c: { req: { raw: Request; url: string } }, path: string) => {
+    const req = c.req.raw;
+    const headers = new Headers();
+    for (const h of ["Authorization", "Content-Type", "CF-Connecting-IP"]) {
+      const v = req.headers.get(h);
+      if (v) headers.set(h, v);
+    }
+    headers.set("X-Site-Origin", new URL(c.req.url).origin);
+    const hasBody = req.method !== "GET" && req.method !== "HEAD";
+    const r = await o.api(path, { method: req.method, headers, ...(hasBody ? { body: await req.arrayBuffer() } : {}) });
+    const out = new Headers();
+    for (const h of ["Content-Type", "Cache-Control"]) {
+      const v = r.headers.get(h);
+      if (v) out.set(h, v);
+    }
+    return new Response(r.body, { status: r.status, headers: out });
+  };
+  for (const p of ["/feed.xml", "/skill.md", "/heartbeat.md", "/skill.json"]) app.get(p, (c) => forward(c, p));
+  app.all("/api/*", (c) => {
+    const u = new URL(c.req.url);
+    return forward(c, u.pathname + u.search);
   });
   for (const [path, body] of Object.entries(o.statics)) {
     app.get(path, (c) => c.text(body));

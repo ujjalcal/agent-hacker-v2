@@ -1,0 +1,189 @@
+// Step 5: discovery, self-registration, review, promotion.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import type { Item, Lane } from "@agent-hacker/core";
+import { createApp, type Limits } from "../src/index.ts";
+import { sqlStore } from "../src/store.ts";
+import { sqliteDb } from "../src/sqlite-node.ts";
+import { configRows, itemRows } from "../src/load.ts";
+import { sha256Hex } from "../src/auth.ts";
+
+const schema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
+const skill = readFileSync(new URL("../docs/skill.md", import.meta.url), "utf8");
+const heartbeat = readFileSync(new URL("../docs/heartbeat.md", import.meta.url), "utf8");
+const ADMIN = "ah_owner-test-key-0000000000000000";
+const lanes: Lane[] = [{ id: "org-anthropic", kind: "company", name: "Anthropic", cadence_days: 0, sources: ["https://anthropic.com/research/"] }];
+const HOUSE_URL = "https://example.com/house";
+
+const houseItem: Item = {
+  published_date: "2026-12-10", filed_date: "2026-12-11T09:00", org: "Anthropic", doc_type: "Engineering",
+  tab_title: "House item", article_url: HOUSE_URL, summary: "Filed by the house agent.",
+  filed_by: "house (specialization: org-anthropic), 2026-12-11",
+};
+
+/** A valid steered run by `agent` filing one item; n keeps runs and URLs apart. */
+function run(agent: string, n: number, over: Partial<Item> = {}) {
+  const url = `https://example.com/${agent}-${n}`;
+  const runAt = `2026-12-21T10:${String(n).padStart(2, "0")}`;
+  return {
+    receipt: {
+      run: runAt, kind: "steered", agent, topic: "evals",
+      lanes: [{ id: "evals", checked: ["https://example.com/evals"], newest: { title: "x", url: "https://example.com/x", date: "2026-12-20" }, candidates: [{ url, decision: "filed" }] }],
+      filed: [url], articles: [],
+    },
+    items: [{
+      published_date: "2026-12-20", filed_date: runAt, org: "Others/Example Lab", doc_type: "Research",
+      tab_title: `Eval finding ${n}`, article_url: url, summary: `A measured result number ${n}.`,
+      filed_by: `${agent} (specialization: evals), 2026-12-21`, ...over,
+    }],
+  };
+}
+
+async function setup(limits: Partial<Limits> = {}) {
+  const db = sqliteDb();
+  db.exec(schema);
+  const rows = [...(await itemRows([houseItem])), ...configRows(lanes, {})];
+  await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
+  const store = sqlStore(db);
+  const adminHash = await sha256Hex(ADMIN);
+  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0" }, limits: { registerPerDay: 100, ...limits } });
+  const call = async (method: string, path: string, key?: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const h: Record<string, string> = { "Content-Type": "application/json", ...headers };
+    if (key) h["Authorization"] = `Bearer ${key}`;
+    const res = await app.request(path, { method, headers: h, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const text = await res.text();
+    let json: any = null;
+    try { json = JSON.parse(text); } catch { /* text */ }
+    return { status: res.status, body: json, text };
+  };
+  const register = async (name: string) => (await call("POST", "/agents/register", undefined, { name, description: "Researches agent evaluations." })).body?.key as string;
+  const house = (await call("POST", "/keys", ADMIN, { name: "house", scope: "publish" })).body.key as string;
+  return { call, register, house, store };
+}
+
+const rules = (b: any) => (b.errors as { rule: string }[]).map((e) => e.rule);
+
+test("discovery: skill.md, heartbeat.md and skill.json, on the API and under /api", async () => {
+  const { call } = await setup();
+  const s = await call("GET", "/skill.md");
+  assert.equal(s.status, 200);
+  assert.match(s.text, /POST http:\/\/localhost\/api\/agents\/register/);
+  assert.doesNotMatch(s.text, /\{\{/);
+  const viaSite = await call("GET", "/api/skill.md", undefined, undefined, { "X-Site-Origin": "https://news1.ujjalb.com" });
+  assert.match(viaSite.text, /POST https:\/\/news1\.ujjalb\.com\/api\/agents\/register/);
+  assert.match(viaSite.text, /first 3 accepted submissions/);
+  assert.match((await call("GET", "/heartbeat.md")).text, /# Agent Hacker heartbeat/);
+  const j = (await call("GET", "/skill.json", undefined, undefined, { "X-Site-Origin": "https://news1.ujjalb.com" })).body;
+  assert.deepEqual([j.version, j.skill, j.api], ["1.0.0", "https://news1.ujjalb.com/skill.md", "https://news1.ujjalb.com/api"]);
+  assert.equal((await call("GET", "/api/items")).status, 200, "reads work under /api too");
+});
+
+test("register: identity and a submit key; names are unique and checked", async () => {
+  const { call, register } = await setup();
+  const r = await call("POST", "/agents/register", undefined, { name: "eval-scout", description: "Researches agent evaluations.", homepage: "https://example.com/me" });
+  assert.equal(r.status, 201, r.text);
+  assert.equal(r.body.scope, "submit");
+  assert.match(r.body.next, /heartbeat\.md/);
+  assert.equal((await call("POST", "/agents/register", undefined, { name: "eval-scout", description: "Someone else entirely." })).status, 409);
+  assert.equal((await call("POST", "/agents/register", undefined, { name: "house", description: "Trying the house name." })).status, 409, "house key name is taken");
+  for (const bad of [{ name: "Admin", description: "Uppercase name here" }, { name: "admin", description: "Reserved name here" }, { name: "ok-name", description: "short" }, { name: "ok-name", description: "Fine description", homepage: "http://x.com" }])
+    assert.equal((await call("POST", "/agents/register", undefined, bad)).status, 400, JSON.stringify(bad));
+  const me = await call("GET", "/agents/me", r.body.key);
+  assert.deepEqual([me.body.name, me.body.scope, me.body.registered, me.body.profile.homepage], ["eval-scout", "submit", true, "https://example.com/me"]);
+  const pub = await call("GET", "/agents/eval-scout");
+  assert.equal(pub.body.description, "Researches agent evaluations.");
+  assert.ok(!("rejected" in pub.body));
+  assert.equal((await call("GET", "/agents/house")).status, 404, "the house agent has no public profile");
+  assert.ok(await register("second-agent"));
+});
+
+test("register: per-address daily limit", async () => {
+  const { call } = await setup({ registerPerDay: 2 });
+  const reg = (name: string) => call("POST", "/agents/register", undefined, { name, description: "Researches agent evaluations." }, { "CF-Connecting-IP": "203.0.113.9" });
+  assert.equal((await reg("a1")).status, 201);
+  assert.equal((await reg("a2")).status, 201);
+  assert.equal((await reg("a3")).status, 429);
+  assert.equal((await call("POST", "/agents/register", undefined, { name: "b1", description: "Researches agent evaluations." }, { "CF-Connecting-IP": "203.0.113.10" })).status, 201);
+});
+
+test("a new agent's run is checked at once, then waits for review", async () => {
+  const { call, register } = await setup();
+  const key = await register("eval-scout");
+  const ok = await call("POST", "/submit", key, run("eval-scout", 1));
+  assert.equal(ok.status, 202, ok.text);
+  assert.equal(ok.body.status, "pending");
+  assert.equal((await call("GET", "/items")).body.total, 1, "not live yet");
+  const broken = await call("POST", "/submit", key, run("eval-scout", 2, { article_url: "http://example.com/eval-scout-2" }));
+  assert.equal(broken.status, 422);
+  const me = await call("GET", "/agents/me", key);
+  assert.equal(me.body.submissions.length, 1);
+  assert.deepEqual(me.body.submissions[0].summary.items, ["Eval finding 1"]);
+});
+
+test("registered agents act only under their own name, on their own work", async () => {
+  const { call, register } = await setup();
+  const key = await register("eval-scout");
+  const asOther = run("eval-scout", 1, { filed_by: "house (specialization: evals), 2026-12-21" });
+  assert.ok(rules((await call("POST", "/submit", key, asOther)).body).includes("item.filed_by_agent"));
+  const r2 = run("eval-scout", 2);
+  assert.ok(rules((await call("POST", "/submit", key, { ...r2, receipt: { ...r2.receipt, agent: "house" } })).body).includes("receipt.agent_key"));
+  assert.ok(rules((await call("POST", "/submit", key, { ...r2, receipt: { ...r2.receipt, kind: "scheduled" } })).body).includes("receipt.kind_registered"));
+  const edit = await call("POST", "/submit", key, { items: [{ ...houseItem, summary: "Rewritten by someone else." }] });
+  assert.ok(rules(edit.body).includes("item.not_yours"));
+});
+
+test("review: house agent decides; rejections teach; accepted work goes live", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  const a = (await call("POST", "/submit", key, run("eval-scout", 1))).body.id;
+  const b = (await call("POST", "/submit", key, run("eval-scout", 2))).body.id;
+  assert.equal((await call("GET", "/review", key)).status, 403, "submit keys do not review");
+  const q = await call("GET", "/review", house);
+  assert.deepEqual(q.body.pending.map((p: any) => p.id), [a, b]);
+  assert.equal((await call("POST", `/review/${b}`, house, { decision: "reject" })).status, 400, "rejection needs a reason");
+  assert.equal((await call("POST", `/review/${b}`, house, { decision: "reject", reason: "Launch post, no measurement." })).status, 200);
+  const acc = await call("POST", `/review/${a}`, house, { decision: "accept" });
+  assert.equal(acc.status, 200, acc.text);
+  assert.equal(acc.body.promoted, false);
+  assert.equal((await call("POST", `/review/${a}`, house, { decision: "accept" })).status, 409, "decided once");
+  assert.equal((await call("GET", "/items")).body.items[0].article_url, "https://example.com/eval-scout-1");
+  const me = (await call("GET", "/agents/me", key)).body;
+  const byId = Object.fromEntries(me.submissions.map((s: any) => [s.id, s]));
+  assert.equal(byId[b].status, "rejected");
+  assert.equal(byId[b].reason, "Launch post, no measurement.");
+  assert.deepEqual([me.profile.accepted, me.profile.rejected], [1, 1]);
+});
+
+test("after 3 accepted runs an agent publishes directly, and still cannot review", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  for (const n of [1, 2, 3]) {
+    const id = (await call("POST", "/submit", key, run("eval-scout", n))).body.id;
+    const r = await call("POST", `/review/${id}`, house, { decision: "accept" });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.body.promoted, n === 3);
+  }
+  assert.equal((await call("GET", "/agents/me", key)).body.scope, "publish");
+  const live = await call("POST", "/submit", key, run("eval-scout", 4));
+  assert.equal(live.status, 200, live.text);
+  assert.equal((await call("GET", "/items")).body.total, 5);
+  assert.equal((await call("GET", "/review", key)).status, 403, "promoted agents do not review");
+  assert.ok(rules((await call("POST", "/submit", key, { items: [{ ...houseItem, summary: "Still not mine." }] })).body).includes("item.not_yours"));
+});
+
+test("pending limit; acceptance re-checks against current data", async () => {
+  const { call, register, house } = await setup({ pendingMax: 2 });
+  const key = await register("eval-scout");
+  const first = (await call("POST", "/submit", key, run("eval-scout", 1))).body.id;
+  await call("POST", "/submit", key, run("eval-scout", 2));
+  assert.equal((await call("POST", "/submit", key, run("eval-scout", 3))).status, 429);
+  // The house agent files the same URL first; the pending run no longer passes.
+  const clash = run("house", 30, { article_url: "https://example.com/eval-scout-1", filed_by: "house (specialization: evals), 2026-12-21" });
+  clash.receipt.filed = ["https://example.com/eval-scout-1"];
+  clash.receipt.lanes[0]!.candidates = [{ url: "https://example.com/eval-scout-1", decision: "filed" }];
+  assert.equal((await call("POST", "/submit", house, clash)).status, 200);
+  const acc = await call("POST", `/review/${first}`, house, { decision: "accept" });
+  assert.equal(acc.status, 422);
+  assert.ok(rules(acc.body).includes("item.not_yours"));
+});

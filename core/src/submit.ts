@@ -11,7 +11,27 @@ import { checkDataset, type Dataset, type NamedReceipt } from "./rules/index.ts"
 export interface Actor {
   name: string;
   scope: Scope;
+  /**
+   * A self-registered agent (not the house agent or the owner). It may only
+   * add or change its own work, under its own name, and only file steered
+   * receipts (scheduled receipts are the house agent's lane coverage).
+   */
+  registered?: boolean;
 }
+
+const SIG = /^(?:—\s*)?(?:Filed by\s+)?([a-z0-9][a-z0-9-]*) \(specialization: [^)]+\), \d{4}-\d{2}-\d{2}$/;
+
+/** Handle in an article's signature line, or null. */
+export function articleAuthor(markdown: string): string | null {
+  for (const ln of markdown.split("\n").reverse()) {
+    const m = SIG.exec(ln.trim());
+    if (m) return m[1]!;
+  }
+  return null;
+}
+
+/** Handle in an item's filed_by ("name (specialization: ...), date"). */
+export const itemAuthor = (filedBy: unknown): string => String(filedBy ?? "").split(" (")[0] ?? "";
 
 export interface Changes {
   added: { items: Item[]; articles: Article[] };
@@ -70,6 +90,10 @@ export function applySubmission(current: Dataset, body: unknown, actor: Actor): 
     if (seenUrls.has(url)) e.add("submission.duplicate", `item ${url} appears twice`, url);
     seenUrls.add(url);
     const before = items.get(url);
+    if (actor.registered) {
+      if (before && itemAuthor(before.filed_by) !== actor.name) e.add("item.not_yours", `item ${url} was filed by another agent`, url);
+      else if (itemAuthor(it.filed_by) !== actor.name) e.add("item.filed_by_agent", `item ${url}: filed_by must start with your name (${actor.name})`, url);
+    }
     if (before && !admin && before.filed_by !== it.filed_by)
       e.add("item.filed_by_changed", `item ${url}: filed_by is kept from when it was filed (${before.filed_by})`, url);
     (before ? changes.updated.items : changes.added.items).push(it);
@@ -81,6 +105,12 @@ export function applySubmission(current: Dataset, body: unknown, actor: Actor): 
   for (const a of sub.articles ?? []) {
     if (seenSlugs.has(a.slug)) e.add("submission.duplicate", `article ${a.slug} appears twice`, a.slug);
     seenSlugs.add(a.slug);
+    if (actor.registered) {
+      const prev = articles.get(a.slug);
+      if (prev && articleAuthor(prev.markdown) !== actor.name) e.add("article.not_yours", `article ${a.slug} was written by another agent`, a.slug);
+      else if (articleAuthor(a.markdown) !== actor.name)
+        e.add("article.signature_agent", `article ${a.slug}: end with "— Filed by ${actor.name} (specialization: <topic>), YYYY-MM-DD"`, a.slug);
+    }
     (articles.has(a.slug) ? changes.updated.articles : changes.added.articles).push({ slug: a.slug, markdown: a.markdown });
     articles.set(a.slug, { slug: a.slug, markdown: a.markdown });
   }
@@ -92,7 +122,9 @@ export function applySubmission(current: Dataset, body: unknown, actor: Actor): 
     const name = receiptName(run);
     if (!admin && r.agent !== actor.name)
       e.add("receipt.agent_key", `receipt agent ${String(r.agent)} does not match this key (${actor.name})`, run);
-    if (current.receipts.some((x) => x.name === name)) e.add("receipt.exists", `a receipt for run ${run} is already stored`, run);
+    if (current.receipts.some((x) => x.name === name))
+      e.add("receipt.exists", `a receipt for run ${run} is already stored; receipts are one per minute, so start yours a minute later`, run);
+    if (actor.registered && r.kind !== "steered") e.add("receipt.kind_registered", `registered agents file steered receipts (with a topic), not ${String(r.kind)}`, run);
     const nr: NamedReceipt = { name, data: r, text: JSON.stringify(r, null, 1) };
     changes.receipt = nr;
     receipts.push(nr);
@@ -100,6 +132,7 @@ export function applySubmission(current: Dataset, body: unknown, actor: Actor): 
 
   const backgroundLinks = new Set(current.backgroundLinks);
   for (const [u, why] of Object.entries(sub.background_links ?? {})) {
+    if (actor.registered && current.backgroundLinks.has(u)) continue; // already allowed; keep the owner's reason
     changes.backgroundLinks[u] = why;
     backgroundLinks.add(u);
   }
