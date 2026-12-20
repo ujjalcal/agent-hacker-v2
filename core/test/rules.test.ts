@@ -1,24 +1,42 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validateBundle, ITEM_FIELDS, DOC_TYPES } from "../src/index.ts";
+import { checkDataset, cleanUrl, canonicalCatalogText, type Item } from "../src/index.ts";
 
-test("validation refuses everything until the rules are ported", () => {
-  const errors = validateBundle(
-    {
-      receipt: { run: "2026-12-20T10:00", kind: "weekly", agent: "test", lanes: [], filed: [], articles: [] },
-      items: [],
-      articles: [],
-    },
-    { existingUrls: new Set(), existingSlugs: new Set() },
-  );
-  assert.equal(errors.length, 1);
-  assert.equal(errors[0]?.rule, "rules.not_implemented");
+const item = (over: Partial<Item> = {}): Item => ({
+  published_date: "2026-12-18",
+  filed_date: "2026-12-19T10:00",
+  org: "Anthropic",
+  doc_type: "Engineering",
+  tab_title: "A Clear Headline Here",
+  article_url: "https://example.com/post",
+  summary: "A summary.",
+  filed_by: "lattu (specialization: lab watch test), 2026-12-19",
+  ...over,
 });
 
-test("item fields and doc types match v1", () => {
-  assert.deepEqual(
-    [...ITEM_FIELDS],
-    ["published_date", "filed_date", "org", "doc_type", "tab_title", "article_url", "summary", "filed_by"],
-  );
-  assert.equal(DOC_TYPES.length, 9);
+const run = (items: Item[]) =>
+  checkDataset({ items, articles: [], receipts: [], lanes: [], backgroundLinks: new Set() }).map((e) => e.rule);
+
+test("a clean item passes", () => {
+  assert.deepEqual(run([item()]), []);
+});
+
+test("item rules fire", () => {
+  assert.ok(run([item({ article_url: "http://example.com/x" })]).includes("item.https"));
+  assert.ok(run([item({ article_url: "https://example.com/x?utm_source=a" })]).includes("item.tracking"));
+  assert.ok(run([item({ org: "Others" })]).includes("item.org_bare"));
+  assert.ok(run([item({ published_date: "2024-01-01" })]).includes("item.twelve_months"));
+  assert.ok(run([item(), item()]).includes("item.duplicate_url"));
+  assert.ok(run([item({ summary: "x".repeat(601) })]).includes("item.summary_length"));
+});
+
+test("cleanUrl matches v1 add_row", () => {
+  assert.equal(cleanUrl("https://arxiv.org/pdf/2602.20569v2.pdf"), "https://arxiv.org/abs/2602.20569");
+  assert.equal(cleanUrl("https://a.com/p?utm_source=x&id=10.1371/j&ref=y"), "https://a.com/p?id=10.1371/j");
+});
+
+test("catalog text is sorted newest first with 2-space indent", () => {
+  const t = canonicalCatalogText([item({ published_date: "2026-12-01", article_url: "https://a.com/1" }), item({ article_url: "https://a.com/2" })]);
+  assert.ok(t.indexOf("https://a.com/2") < t.indexOf("https://a.com/1"));
+  assert.ok(t.startsWith('[\n  {\n    "published_date"'));
 });

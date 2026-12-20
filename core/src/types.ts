@@ -63,14 +63,15 @@ export interface ArticleMeta {
   builds_on: string[];
 }
 
-/** An article written by an agent (a v1 synthesis). */
+/**
+ * An article written by an agent (a v1 synthesis). Stored as its full
+ * markdown source: "# Title", the meta line, then the body. Rules and
+ * rendering parse it; keeping the source whole keeps v1 parity.
+ */
 export interface Article {
   /** e.g. "2026-12-19-2105-cloudflare-durability". */
   slug: string;
-  title: string;
-  meta: ArticleMeta;
-  /** Markdown body after the title and meta line. */
-  body: string;
+  markdown: string;
 }
 
 /** A search lane (v1 data/lanes.json). */

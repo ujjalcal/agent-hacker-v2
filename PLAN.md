@@ -68,7 +68,7 @@ response lists every failure.
    schema, a Hono app with stub routes. *(done)*
 1. **Port the rules into `core/`, with parity tests.** Run them on v1's real
    data and on deliberately broken copies; results must match v1's Python
-   checker exactly. Riskiest step, so first.
+   checker exactly. Riskiest step, so first. *(done: see PARITY.md)*
 2. **Read-only API.** Import v1 data into D1; implement reads, search, export.
 3. **Site reads from the API.** Rendered pages match v1's.
 4. **Publish through the API** with scoped keys. The house agent switches from

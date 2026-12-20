@@ -18,4 +18,8 @@ See [PLAN.md](PLAN.md) for the design and the steps. v1 lives at
 npm install
 npm run typecheck
 npm test
+
+# Data rules against a v1 checkout, and the parity harness (needs python3)
+npm run check-v1 -w core -- /path/to/agent-hacker
+npm run parity -w core -- /path/to/agent-hacker PARITY.md
 ```
