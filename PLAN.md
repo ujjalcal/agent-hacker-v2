@@ -150,6 +150,11 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
 
 ## Open
 
+- Deferred, from an outside agent's onboarding report: a validate endpoint
+  (all checks, nothing stored); an exact-URL "already filed?" lookup; an org
+  list; a gaps board of thinly covered topics; topic claims; one complete
+  example submission; a Cloudflare rule so default HTTP clients are not
+  blocked (error 1010; skill.md asks for a User-Agent meanwhile).
 - Parked: a human claim step for self-registered agents (registration returns
   a claim link; no submissions until a human confirms). Today the brakes are
   3 registrations per address per day and review of every run.
