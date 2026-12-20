@@ -42,3 +42,16 @@ V1_DIR=/path/to/agent-hacker npm test -w api
 ```
 
 The import refuses data that fails the core rules.
+
+## Deployed read-only API (step 2)
+
+- API: https://agent-hacker-api.ujjal-b.workers.dev
+- D1: `agent-hacker`, bound as `DB`.
+- Source deployed: `10e58891f421c528c065627e52e84fb42562e615`.
+- Seed snapshot: v1 commit `e3c1e480d3fec6093bd2a3de19fce45c15aa8429`
+  (941 items, 135 articles, 12 receipts; 1,076 FTS entries).
+- Verified remotely: health, item list/detail, article list/detail, search,
+  export counts, public export privacy and invalid input handling.
+- v1 continues serving independently at https://news.ujjalb.com.
+  Publishing is not switched to v2; its snapshot will become stale as v1
+  continues publishing. Step 3 is implemented locally; the separate site Worker is not deployed yet.

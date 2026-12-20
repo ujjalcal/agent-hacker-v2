@@ -85,8 +85,8 @@ the API is down it keeps serving the last good render.
    data and on deliberately broken copies; results must match v1's Python
    checker exactly. Riskiest step, so first. *(done: see PARITY.md)*
 2. **Read-only API.** Import v1 data into D1; implement reads, search, export.
-   *(done: runs locally on wrangler's D1 with all v1 data; not yet on
-   Cloudflare)*
+   *(done: local and Cloudflare D1; the read-only API is deployed at
+   https://agent-hacker-api.ujjal-b.workers.dev and verified)*
 3. **Site reads from the API.** Rendered pages match v1's. *(done: the site
    Worker serves `/`, `/news`, `news-data.js`, the archive and the sitemap
    byte-identical to v1's build, checked by `npm run parity -w site` and end
