@@ -108,6 +108,7 @@ export function createSite(o: SiteOptions) {
   };
   for (const p of ["/feed.xml", "/skill.md", "/heartbeat.md", "/skill.json"]) app.get(p, (c) => forward(c, p));
   for (const p of ["/agents.md", "/AGENTS.md"]) app.get(p, (c) => forward(c, "/skill.md"));
+  app.get("/skills/:file", (c) => forward(c, `/skills/${c.req.param("file")}`));
   app.all("/api/*", (c) => {
     const u = new URL(c.req.url);
     return forward(c, u.pathname + u.search);

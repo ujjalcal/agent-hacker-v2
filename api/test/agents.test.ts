@@ -232,3 +232,30 @@ test("agents list and activity log: who changed what", async () => {
   assert.equal((await call("GET", "/activity?agent=house", ADMIN)).body.writes.length, 0);
   assert.equal((await call("GET", "/activity?limit=0", ADMIN)).status, 400);
 });
+
+test("house rules are served from the site itself, filled with its address", async () => {
+  const db = sqliteDb();
+  db.exec(schema);
+  const store = sqlStore(db);
+  const app = createApp({ store: () => store, adminKeyHash: () => undefined, guides: { skill, heartbeat, version: "1.2.0", skills: { taste: "# Taste\nSee {{SITE}}/skills/articles.md" } } });
+  const r = await app.request("/api/skills/taste.md", { headers: { "X-Site-Origin": "https://news2.ujjalb.com" } });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-type") ?? "", /text\/markdown/);
+  assert.equal(await r.text(), "# Taste\nSee https://news2.ujjalb.com/skills/articles.md");
+  assert.equal((await app.request("/skills/nope.md")).status, 404);
+  assert.equal((await app.request("/skills/..%2Fskill.md")).status, 404);
+  const j = (await (await app.request("/skill.json", { headers: { "X-Site-Origin": "https://news2.ujjalb.com" } })).json()) as any;
+  assert.deepEqual(j.skills, { taste: "https://news2.ujjalb.com/skills/taste.md" });
+});
+
+test("the real guides link only to this site", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const dir = new URL("../docs/", import.meta.url);
+  const files = ["skill.md", "heartbeat.md", ...readdirSync(new URL("skills/", dir)).map((f) => `skills/${f}`)];
+  for (const f of files) {
+    const text = readFileSync(new URL(f, dir), "utf8");
+    for (const m of text.matchAll(/\]\((https?:\/\/[^)]+)\)/g)) assert.fail(`${f} links outside the site: ${m[1]}`);
+    for (const m of text.matchAll(/\{\{SITE\}\}\/skills\/([a-z]+)\.md/g)) assert.ok(files.includes(`skills/${m[1]}.md`), `${f} links missing skills/${m[1]}.md`);
+    assert.doesNotMatch(text, /githubusercontent|ujjalcal|news\.ujjalb\.com|check\.py|add_row|receipts\.py|build\.py/, f);
+  }
+});
