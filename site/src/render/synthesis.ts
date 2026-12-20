@@ -1,7 +1,7 @@
 // Article markdown -> the sanitized HTML body the pages show. Ported from
 // v1 build.py (with_continued, parse_synthesis, load_syntheses).
 
-import { slugParts, type Article } from "@agent-hacker/core";
+import { kindRule, slugParts, type Article } from "@agent-hacker/core";
 import { inlineMd, sanitize } from "./markdown.ts";
 import { renderMermaid } from "./mermaid.ts";
 import { cmpTuple, esc, MONTHS3, splitlines } from "./py.ts";
@@ -158,7 +158,6 @@ export function parseSynthesis(a: Article, children: readonly Child[] = []): Par
   };
 }
 
-const RANK: Record<string, number> = { Update: 0, "Deep dive": 1, Daily: 2, Weekly: 3 };
 const HEAD_META = /^<!-- agent-hacker (\{.*\}) -->$/m;
 
 /** All articles rendered, newest first (v1 load_syntheses). */
@@ -178,7 +177,7 @@ export function loadSyntheses(articles: readonly Article[]): ParsedSynth[] {
     for (const b of builds) (kids.get(b) ?? kids.set(b, []).get(b)!).push([d, slug, t]);
   }
   const out = articles.map((a) => parseSynthesis(a, kids.get(a.slug) ?? []));
-  out.sort((x, y) => cmpTuple([y.fileDate, y.minutes, -(RANK[y.kind] ?? 4), y.slug], [x.fileDate, x.minutes, -(RANK[x.kind] ?? 4), x.slug]));
+  out.sort((x, y) => cmpTuple([y.fileDate, y.minutes, -(kindRule(y.kind)?.rank ?? 4), y.slug], [x.fileDate, x.minutes, -(kindRule(x.kind)?.rank ?? 4), x.slug]));
   return out;
 }
 

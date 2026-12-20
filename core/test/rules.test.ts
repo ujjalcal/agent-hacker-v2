@@ -40,3 +40,26 @@ test("catalog text is sorted newest first with 2-space indent", () => {
   assert.ok(t.indexOf("https://a.com/2") < t.indexOf("https://a.com/1"));
   assert.ok(t.startsWith('[\n  {\n    "published_date"'));
 });
+
+test("every article kind has one rule entry, and the kind table drives the rules", async () => {
+  const { ARTICLE_KINDS, KIND_RULES, checkArticles, Errors } = await import("../src/index.ts");
+  assert.deepEqual(Object.keys(KIND_RULES).sort(), [...ARTICLE_KINDS].sort());
+  const ranks = Object.values(KIND_RULES).map((r) => r.rank);
+  assert.equal(new Set(ranks).size, ranks.length);
+  const art = (slug: string, kind: string, meta = "Based on 0 items") => ({
+    slug,
+    markdown: `# Two Words\n<!-- agent-hacker ${JSON.stringify({ kind, date: "x", point: "A point.", meta, builds_on: [] })} -->\n\nBody.\n`,
+  });
+  const rules = (a: ReturnType<typeof art>) => {
+    const e = new Errors();
+    checkArticles([a], [], new Set(), e);
+    return e.list;
+  };
+  assert.ok(!rules(art("2026-12-20-1200", "Update")).some((x) => x.rule.startsWith("article.kind")));
+  assert.ok(rules(art("2026-12-20-1200", "Deep dive")).some((x) => x.rule === "article.kind_shape"));
+  assert.ok(!rules(art("2026-12-20-1200-topic", "Deep dive")).some((x) => x.rule.startsWith("article.kind")));
+  const unknown = rules(art("2026-12-20-1200", "Monthly")).find((x) => x.rule === "article.kind");
+  assert.ok(unknown?.message.endsWith("not Update/Deep dive/Weekly/Daily"));
+  assert.ok(rules(art("2026-12-20-weekly", "Weekly")).some((x) => x.rule === "article.meta_count_shape"));
+  assert.ok(!rules(art("2026-12-20-weekly", "Weekly", "Based on 0 cited items · 3 filed that week")).some((x) => x.rule.startsWith("article.meta")));
+});

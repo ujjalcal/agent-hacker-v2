@@ -13,6 +13,7 @@ export { canonicalCatalogText, checkItems, compareItems } from "./items.ts";
 export { articleMeta, articleTitle, checkArticles, citedUrls, evidenceLinks, slugParts } from "./articles.ts";
 export { checkReceipts, dueLanes, RECEIPT_CUTOFF, type NamedReceipt } from "./receipts.ts";
 export { scanPrivacy } from "./privacy.ts";
+export { KIND_RULES, kindRule, type KindRule } from "./kinds.ts";
 export { cleanLink, cleanUrl } from "./urls.ts";
 
 /** Everything the data rules look at: the whole dataset after a change. */

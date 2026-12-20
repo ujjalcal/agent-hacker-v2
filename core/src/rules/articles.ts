@@ -2,14 +2,14 @@
 // kept as their full markdown source, exactly as v1 files hold them, so the
 // rules read the same text v1 reads.
 
-import type { Article, Item } from "../types.ts";
+import { ARTICLE_KINDS, type Article, type Item } from "../types.ts";
+import { kindRule } from "./kinds.ts";
 import type { Errors } from "./errors.ts";
 import { cleanLink } from "./urls.ts";
 import { pyRepr, pySlice, pySplit } from "./py.ts";
 
 const SLUG = /^(\d{4}-\d{2}-\d{2})(?:-(\d{4}))?(?:-(.+))?$/;
 const META = /<!-- agent-hacker (\{.*\}) -->/;
-const KINDS = ["Update", "Deep dive", "Weekly", "Daily"];
 const SP_BULLET =
   /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}: (Continued in|Confirmed by|Contradicted by|Corrected:|Revised at the editor's request:)/;
 const EXT_LINK = /\]\((https:\/\/[^)\s]+)\)/g;
@@ -119,17 +119,12 @@ export function checkArticles(
     const kind = meta.kind;
     const topic = parts.topic;
     if ("order" in meta) e.add("article.order_field", `${name}: legacy order field removed; sort is date+HHMM+kind`, a.slug);
-    if (typeof kind !== "string" || !KINDS.includes(kind)) {
+    const rule = kindRule(kind);
+    if (!rule) {
       const k = typeof kind === "string" ? pyRepr(kind) : kind === undefined ? "None" : JSON.stringify(kind);
-      e.add("article.kind", `${name}: kind ${k} not Update/Deep dive/Weekly/Daily`, a.slug);
-    } else if (kind === "Update" && (!parts.hhmm || topic)) {
-      e.add("article.kind_shape", `${name}: Update must be -HHMM with no topic`, a.slug);
-    } else if (kind === "Deep dive" && !topic) {
-      e.add("article.kind_shape", `${name}: Deep dive must carry a -TOPIC suffix`, a.slug);
-    } else if (kind === "Weekly" && parts.hhmm) {
-      e.add("article.kind_shape", `${name}: Weekly must not be timestamped`, a.slug);
-    } else if (kind === "Daily" && (parts.hhmm || topic)) {
-      e.add("article.kind_shape", `${name}: Daily is legacy date-only, never new`, a.slug);
+      e.add("article.kind", `${name}: kind ${k} not ${ARTICLE_KINDS.join("/")}`, a.slug);
+    } else if (!rule.slugOk(parts.hhmm, topic)) {
+      e.add("article.kind_shape", rule.slugError(name), a.slug);
     }
     if ((parts.hhmm || topic?.toUpperCase() === "WEEKLY") && !meta.point)
       e.add("article.point", `${name}: new synthesis must carry a one-sentence point`, a.slug);
@@ -231,15 +226,11 @@ export function checkArticles(
 
   // "Based on N items" must equal the items linked in the body
   for (const [slug, { meta, text }] of parsed) {
-    const kind = meta.kind;
+    const rule = kindRule(meta.kind);
     const metaText = typeof meta.meta === "string" ? meta.meta : "";
     const citedN = citedUrls(text, items).length;
-    const mm =
-      kind === "Weekly"
-        ? /^Based on (\d+) cited items? · (\d+) filed that week(?: · .+)?$/.exec(metaText)
-        : kind === "Daily"
-          ? /^Based on (\d+) cited items? · (\d+) (?:signal items? filed that day|filed in that period)(?: · .+)?$/.exec(metaText)
-          : /^Based on (\d+) items?(?: · .+)?$/.exec(metaText);
+    // An unknown kind was already reported; check its count the plain way, as v1 does.
+    const mm = (rule?.metaCount ?? /^Based on (\d+) items?(?: · .+)?$/).exec(metaText);
     if (!mm) {
       e.add(
         "article.meta_count_shape",
@@ -254,7 +245,7 @@ export function checkArticles(
         `synthesis ${slug}: meta cited ${mm[1]} != ${citedN} catalog rows linked in body (/news?s=${slug} count)`,
         slug,
       );
-    if (kind === "Weekly" || kind === "Daily") {
+    if (rule?.periodCount) {
       const periodN = +mm[2]!;
       if (periodN < citedN) e.add("article.meta_period", `synthesis ${slug}: meta period count ${periodN} < cited ${citedN}`, slug);
     }
