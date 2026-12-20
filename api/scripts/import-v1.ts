@@ -1,6 +1,6 @@
 // Import a v1 checkout into the API's database.
 //
-//   npm run import-v1 -w api -- <v1-dir> --sql out.sql     # for wrangler d1 execute --file
+//   npm run import-v1 -w api -- <v1-dir> --sql out.sql     # for wrangler d1 execute --file (replaces existing data)
 //   npm run import-v1 -w api -- <v1-dir> --sqlite out.db   # a SQLite file (local, or off Cloudflare)
 //
 // The v1 data must pass the core rules first; nothing invalid is imported.
@@ -30,8 +30,11 @@ if (errors.length) {
 
 const rows = [...(await itemRows(data.items)), ...articleRows(data.articles), ...receiptRows(data.receipts)];
 
+// v1 is the source of truth until step 4, so an import replaces what is there.
+const CLEAR = ["items", "articles", "receipts", "search"].map((t) => ({ sql: `DELETE FROM ${t}`, args: [] }));
+
 if (mode === "--sql") {
-  writeFileSync(out, toSqlText(rows));
+  writeFileSync(out, toSqlText([...CLEAR, ...rows]));
 } else {
   if (existsSync(out)) rmSync(out);
   const db = sqliteDb(out);
