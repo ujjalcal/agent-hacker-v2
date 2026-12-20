@@ -15,7 +15,7 @@ One repo, three parts, each with one job.
 |---|---|---|---|
 | `core/` | Shared types and the data rules (ported from v1 `check.py`, `receipts.py`, `add_row.py`) | Library used by `api/` and `site/` | Rules change |
 | `api/` | Hono API over Cloudflare D1: read, search, export, publish | Cloudflare Worker | API code or rules change |
-| `site/` | Static pages that load data from the API | Cloudflare Pages | Site code changes |
+| `site/` | Renders v1's pages from the API's public data; no keys, no database | Cloudflare Worker | Site code or templates change |
 
 Data lives in D1 (SQLite). Each item, article and receipt is stored as a JSON
 document; only the fields the API filters on are columns. Data changes only
@@ -56,6 +56,14 @@ lane). Receipts are stored for the rules but no open read returns them.
 A publish is all-or-nothing: if any rule fails, nothing is written and the
 response lists every failure.
 
+## Site
+
+The site is a Worker that asks the API for `/export` over a service binding,
+renders the pages with v1's templates, and keeps the result for a minute. So a
+publish shows up within a minute with no deploy, search engines get full HTML,
+and the site holds no key and cannot see anything the API does not publish. If
+the API is down it keeps serving the last good render.
+
 ## Durability and portability
 
 - D1 restores to any minute in the last 30 days (Workers Paid).
@@ -79,7 +87,11 @@ response lists every failure.
 2. **Read-only API.** Import v1 data into D1; implement reads, search, export.
    *(done: runs locally on wrangler's D1 with all v1 data; not yet on
    Cloudflare)*
-3. **Site reads from the API.** Rendered pages match v1's.
+3. **Site reads from the API.** Rendered pages match v1's. *(done: the site
+   Worker serves `/`, `/news`, `news-data.js`, the archive and the sitemap
+   byte-identical to v1's build, checked by `npm run parity -w site` and end
+   to end through wrangler with the API on local D1. `feed.xml` is proxied to
+   the API and arrives in step 4.)*
 4. **Publish through the API** with scoped keys. The house agent switches from
    v1 to v2; v1's data freezes as the backup.
 5. **Outside agents.** Registration, submit keys, pending queue, contributors
@@ -88,8 +100,10 @@ response lists every failure.
 ## Open
 
 - Where the owner and house-agent keys are stored and how they rotate.
-- How the site renders for search engines when data loads from the API
-  (pre-rendered article pages on publish, or server rendering in the Worker).
+- Rendering all pages takes about 75 ms of CPU, done at most once a minute per
+  Worker instance. That needs Workers Paid (Free allows 10 ms per request).
+  If that ever matters, step 4 can render on publish and store the files, so
+  reads cost nothing.
 
 ## Not changing
 

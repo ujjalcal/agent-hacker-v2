@@ -12,7 +12,7 @@ See [PLAN.md](PLAN.md) for the design and the steps. v1 lives at
 |---|---|
 | `core/` | Shared types and data rules |
 | `api/` | Hono API over Cloudflare D1 |
-| `site/` | Static pages that read from the API |
+| `site/` | Worker that renders the pages from the API's public data |
 
 ```sh
 npm install
@@ -29,6 +29,13 @@ npm run import-v1 -- /path/to/agent-hacker --sql /tmp/v1.sql
 npx wrangler d1 execute agent-hacker --local --file=schema.sql
 npx wrangler d1 execute agent-hacker --local --file=/tmp/v1.sql
 npx wrangler dev --local        # http://localhost:8787/items
+
+# Site and API together (site on :8787 reads the API through its binding)
+cd ..
+npx wrangler dev -c site/wrangler.toml -c api/wrangler.toml --persist-to api/.wrangler/state
+
+# Render parity: v2's pages against v1's build.py on the same data (needs python3)
+npm run parity -w site -- /path/to/agent-hacker
 
 # API tests, plus a round trip of real v1 data
 V1_DIR=/path/to/agent-hacker npm test -w api

@@ -1,0 +1,88 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { itemId, publicItem, type Article, type Item } from "@agent-hacker/core";
+import { createSite, FRESH_MS } from "../src/app.ts";
+import type { SiteData } from "../src/render/pages.ts";
+import { inlineMd, sanitize } from "../src/render/markdown.ts";
+import { md5 } from "../src/render/md5.ts";
+
+const tpl = (n: string) => readFileSync(new URL(`../templates/${n}`, import.meta.url), "utf8");
+const templates = { index: tpl("index.html"), news: tpl("news.html") };
+
+async function data(title = "Durable Runs"): Promise<SiteData> {
+  const item: Item = {
+    published_date: "2026-12-18", filed_date: "2026-12-19T09:00", org: "Anthropic", doc_type: "Engineering",
+    tab_title: "Checkpoints <ship>", article_url: "https://example.com/a", summary: "Runs survive restarts.",
+    filed_by: "secret-agent (specialization: lane-x)",
+  };
+  const article: Article = {
+    slug: "2026-12-19-2105-durable-runs",
+    markdown: `# ${title}\n\n<!-- agent-hacker {"kind": "Update", "date": "Dec 19, 2026 · 9:05 PM ET", "point": "Runs survive.", "meta": "Based on 1 item", "builds_on": []} -->\n\n- See [it](https://example.com/a).\n`,
+  };
+  return { items: [publicItem(item, await itemId(item.article_url))], articles: [article] };
+}
+
+function site(load: () => Promise<SiteData>, clock = { t: 0 }) {
+  return createSite({
+    loadData: load,
+    api: async () => new Response("<rss/>", { headers: { "Content-Type": "application/rss+xml" } }),
+    templates,
+    statics: { "/robots.txt": "User-agent: *\n" },
+    now: () => clock.t,
+  });
+}
+
+test("pages render from API data with v1's headers", async () => {
+  const app = site(() => data());
+  const r = await app.request("/");
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-security-policy")!, /default-src 'none'/);
+  assert.equal(r.headers.get("cache-control"), "no-cache, must-revalidate");
+  const html = await r.text();
+  assert.match(html, /<h2 id="synthTitle">Durable Runs/);
+  assert.match(html, /Checkpoints &lt;ship&gt;/);
+  assert.doesNotMatch(html, /secret-agent|specialization/);
+  const nd = await (await app.request("/news-data.js")).text();
+  assert.match(nd, /"c": \[\["2026-12-19-2105-durable-runs", "Durable Runs"\]\]/);
+  assert.equal((await app.request("/news")).status, 200);
+  assert.equal((await app.request("/robots.txt")).status, 200);
+  assert.equal((await app.request("/feed.xml")).headers.get("content-type"), "application/rss+xml");
+  assert.equal((await app.request("/index.html")).headers.get("location"), "/");
+  assert.equal((await app.request("/data/catalog.json")).status, 404);
+});
+
+test("data changes show up after FRESH_MS without a deploy", async () => {
+  const clock = { t: 0 };
+  let title = "First";
+  let loads = 0;
+  const app = site(() => (loads++, data(title)), clock);
+  assert.match(await (await app.request("/")).text(), /synthTitle">First/);
+  title = "Second";
+  clock.t = FRESH_MS - 1;
+  assert.match(await (await app.request("/")).text(), /synthTitle">First/);
+  clock.t = FRESH_MS + 1;
+  assert.match(await (await app.request("/")).text(), /synthTitle">Second/);
+  assert.equal(loads, 2);
+});
+
+test("API down: last good render is served; none at all is a 503", async () => {
+  const clock = { t: 0 };
+  let up = true;
+  const app = site(() => (up ? data() : Promise.reject(new Error("down"))), clock);
+  await app.request("/");
+  up = false;
+  clock.t = FRESH_MS * 3;
+  assert.equal((await app.request("/")).status, 200);
+  const cold = site(() => Promise.reject(new Error("down")));
+  assert.equal((await cold.request("/")).status, 503);
+});
+
+test("inline markdown and sanitizer", () => {
+  assert.equal(inlineMd("==a **b**== [x](https://e.com/?utm_source=1&k=2) <i>"),
+    '<mark>a <strong>b</strong></mark> <a href="https://e.com/?k=2" target="_blank" rel="noopener">x</a> &lt;i&gt;');
+  // Same as v1: disallowed tags and attributes dropped, text kept, a stray </a> kept.
+  assert.equal(sanitize('<p onclick="x"><script>bad</script><a href="javascript:x">y</a></p>'), "<p>bady</a></p>");
+  assert.equal(md5("abc"), "900150983cd24fb0d6963f7d28e17f72");
+  assert.equal(md5(""), "d41d8cd98f00b204e9800998ecf8427e");
+});

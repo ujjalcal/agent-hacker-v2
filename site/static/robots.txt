@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://news.ujjalb.com/sitemap.xml

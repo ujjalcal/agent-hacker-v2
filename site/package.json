@@ -2,5 +2,18 @@
   "name": "@agent-hacker/site",
   "private": true,
   "type": "module",
-  "dependencies": { "@agent-hacker/core": "*" }
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --disable-warning=ExperimentalWarning --import tsx --test test/*.test.ts",
+    "parity": "node --import tsx scripts/parity.ts"
+  },
+  "dependencies": {
+    "@agent-hacker/core": "*",
+    "hono": "^4.6.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241205.0",
+    "wrangler": "^4.0.0"
+  }
 }

@@ -1,0 +1,98 @@
+// The site: a Worker that reads public data from the API and serves the
+// pages v1 served. It holds no keys and has no database: it cannot see
+// anything the API does not publish. A data change shows up within
+// FRESH_MS, with no deploy.
+
+import { Hono } from "hono";
+import type { Article, PublicItem } from "@agent-hacker/core";
+import { renderSite, type SiteData, type SiteFiles, type Templates } from "./render/pages.ts";
+
+export const FRESH_MS = 60_000;
+
+/** v1 _headers, applied to every response. */
+const SECURITY: Record<string, string> = {
+  "Content-Security-Policy":
+    "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+};
+
+const TYPES: Record<keyof SiteFiles, string> = {
+  "index.html": "text/html; charset=utf-8",
+  "news.html": "text/html; charset=utf-8",
+  "news-data.js": "text/javascript; charset=utf-8",
+  "syntheses-archive.json": "application/json; charset=utf-8",
+  "sitemap.xml": "application/xml; charset=utf-8",
+};
+
+export interface SiteOptions {
+  /** Public data, as GET /export returns it. */
+  loadData: () => Promise<SiteData>;
+  /** Proxy a path to the API (feed.xml is generated there). */
+  api: (path: string) => Promise<Response>;
+  templates: Templates;
+  /** Static files by path, e.g. "/robots.txt". */
+  statics: Record<string, string>;
+  now?: () => number;
+}
+
+export function createSite(o: SiteOptions) {
+  const now = o.now ?? Date.now;
+  let cache: { at: number; files: SiteFiles } | null = null;
+  let pending: Promise<SiteFiles> | null = null;
+
+  async function files(): Promise<SiteFiles> {
+    if (cache && now() - cache.at < FRESH_MS) return cache.files;
+    pending ??= o
+      .loadData()
+      .then((d) => {
+        const f = renderSite(d, o.templates);
+        cache = { at: now(), files: f };
+        return f;
+      })
+      .catch((err) => {
+        if (cache) return cache.files; // API down: keep serving the last good render
+        throw err;
+      })
+      .finally(() => (pending = null));
+    return pending;
+  }
+
+  const app = new Hono();
+  app.use("*", async (c, next) => {
+    await next();
+    for (const [k, v] of Object.entries(SECURITY)) c.header(k, v);
+  });
+  app.onError((_err, c) => c.text("Agent Hacker is briefly unavailable. Try again in a minute.", 503));
+
+  const page = (name: keyof SiteFiles, noCache: boolean) => async () => {
+    const f = await files();
+    return new Response(f[name], {
+      headers: { "Content-Type": TYPES[name], ...(noCache ? { "Cache-Control": "no-cache, must-revalidate" } : {}) },
+    });
+  };
+
+  app.get("/", page("index.html", true));
+  app.get("/news", page("news.html", true));
+  app.get("/news-data.js", page("news-data.js", true));
+  app.get("/syntheses-archive.json", page("syntheses-archive.json", true));
+  app.get("/sitemap.xml", page("sitemap.xml", false));
+  app.get("/index.html", (c) => c.redirect("/", 308));
+  app.get("/news.html", (c) => c.redirect("/news", 308));
+  app.get("/feed.xml", async () => {
+    const r = await o.api("/feed.xml");
+    return new Response(r.body, { status: r.status, headers: { "Content-Type": r.headers.get("Content-Type") ?? "application/xml" } });
+  });
+  for (const [path, body] of Object.entries(o.statics)) {
+    app.get(path, (c) => c.text(body));
+  }
+  app.notFound((c) => c.text("Not found", 404));
+  return app;
+}
+
+/** Turn an API /export body into render input. */
+export function siteData(exp: { items: PublicItem[]; articles: { slug: string; markdown: string }[] }): SiteData {
+  return { items: exp.items, articles: exp.articles.map((a): Article => ({ slug: a.slug, markdown: a.markdown })) };
+}
