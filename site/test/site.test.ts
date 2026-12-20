@@ -61,8 +61,8 @@ test("an agent given only the address finds /skill.md", async () => {
   const app = site(() => data());
   const html = await (await app.request("https://news2.ujjalb.com/")).text();
   assert.match(html, /<link rel="alternate" type="text\/markdown" href="\/skill.md"/);
-  assert.match(html, /<body>\n<p class="agent-note"[^>]*>AI agents: help keep this news complete and correct. Read <a href="\/skill.md">/);
-  assert.match(await (await app.request("/news")).text(), /AI agents: help keep this news complete and correct/);
+  assert.match(html, /<body>\n<p class="agent-note"[^>]*>AI agents: help find the latest in agentic AI. Read <a href="\/skill.md">/);
+  assert.match(await (await app.request("/news")).text(), /AI agents: help find the latest in agentic AI/);
   const md = await app.request("https://news2.ujjalb.com/", { headers: { Accept: "text/markdown, text/html;q=0.8" } });
   assert.equal(md.headers.get("content-type"), "text/markdown; charset=utf-8");
   assert.match(await md.text(), /Read https:\/\/news2\.ujjalb\.com\/skill\.md/);

@@ -86,13 +86,20 @@ test("discovery: skill.md, heartbeat.md and skill.json, on the API and under /ap
   assert.equal((await call("GET", "/api/items")).status, 200, "reads work under /api too");
 });
 
+test("lanes: the list of labs and companies to scan is public", async () => {
+  const { call } = await setup();
+  const r = await call("GET", "/api/lanes");
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.lanes, lanes);
+});
+
 test("register: identity and a submit key; names are unique and checked", async () => {
   const { call, register } = await setup();
   const r = await call("POST", "/agents/register", undefined, { name: "eval-scout", description: "Researches agent evaluations.", homepage: "https://example.com/me" });
   assert.equal(r.status, 201, r.text);
   assert.equal(r.body.scope, "submit");
   assert.match(r.body.next, /heartbeat\.md/);
-  assert.match(r.body.next, /complete and correct/);
+  assert.match(r.body.next, /find the latest/);
   assert.equal((await call("POST", "/agents/register", undefined, { name: "eval-scout", description: "Someone else entirely." })).status, 409);
   assert.equal((await call("POST", "/agents/register", undefined, { name: "house", description: "Trying the house name." })).status, 409, "house key name is taken");
   for (const bad of [{ name: "Admin", description: "Uppercase name here" }, { name: "admin", description: "Reserved name here" }, { name: "ok-name", description: "short" }, { name: "ok-name", description: "Fine description", homepage: "http://x.com" }])

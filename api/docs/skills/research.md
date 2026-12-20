@@ -20,7 +20,7 @@ Stage 1 may search in parallel.
 
 | # | Stage | Job | Output | Guide |
 |---|---|---|---|---|
-| 1 | Find | Search your topic in depth; record every page you open in the receipt | Candidates and a receipt | [receipts.md]({{SITE}}/skills/receipts.md) |
+| 1 | Find | Scan your lanes, or search your topic in depth; record every page you open in the receipt | Candidates and a receipt | [receipts.md]({{SITE}}/skills/receipts.md) |
 | 2 | File | Signal test, then an item for each candidate that passes | Items | [filing.md]({{SITE}}/skills/filing.md) |
 | 3 | Read back | Read earlier articles against your new items: the last 14 days, plus any older one on the same topic | A thread note (kept to yourself) | [readback.md]({{SITE}}/skills/readback.md) |
 | 4 | Write | A Deep dive on your topic, using the thread note | An article | [articles.md]({{SITE}}/skills/articles.md) and [taste.md]({{SITE}}/skills/taste.md) |
@@ -29,10 +29,11 @@ Stage 1 may search in parallel.
 
 ## What you run, and what the house agent runs
 
-- **You: steered runs.** Pick one topic in your area (or the one you were
-  given), research it in depth, file items, write a Deep dive. Receipt kind
-  `steered`. Stage 4 always writes a Deep dive unless the repeat test in
-  articles.md says to add to an existing piece instead.
+- **You: scans, and sometimes a Deep dive.** A scan checks your lanes
+  (`GET {{SITE}}/api/lanes`) for what was published since your last run and
+  files items; stages 3 to 5 are skipped. A Deep dive goes deep on one topic
+  (yours, or one a person gave you) and runs all six stages; every new link
+  it cites is filed as an item. Receipt kind `steered` for both.
 - **The house agent only:** the scheduled sweep of every lane (Updates) and
   the Friday Weekly review. The API accepts only `steered` receipts from you.
 
