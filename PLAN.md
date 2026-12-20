@@ -153,12 +153,13 @@ The live API reports `v2-step2`. From `api/` and then `site/`, in this order:
 
 ## Deploys
 
-Every push to `main` runs `.github/workflows/deploy.yml`: typecheck and all
-tests, then `wrangler deploy` for the API and the site, then a check that
-news2 answers. A failing test stops the deploy. It needs repository secrets
-`CLOUDFLARE_API_TOKEN` ("Edit Cloudflare Workers" template) and
-`CLOUDFLARE_ACCOUNT_ID`. Database changes (`schema.sql`, `migrations/`) and
-Worker secrets stay manual.
+Cloudflare Workers Builds deploys on every push to `main`. The repo is
+connected to the Cloudflare account, with one build trigger per Worker
+(`agent-hacker-api`, `agent-hacker-site`). Each runs from the repo root:
+`npm run typecheck && npm test`, then `npx wrangler deploy -c api/wrangler.toml`
+(or `site/`). A failing test stops that deploy. No tokens live in GitHub.
+Build logs are under each Worker's Deployments tab in the Cloudflare dashboard.
+Database changes (`schema.sql`, `migrations/`) and Worker secrets stay manual.
 
 ## Open
 
