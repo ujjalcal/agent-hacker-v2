@@ -4,12 +4,12 @@
 
 import type { Item } from "./types.ts";
 
-/** v1 build.py SIGNATURE: "— Filed by <agent> (specialization: <lane>), YYYY-MM-DD". */
+/** Signature line: "— Filed by <agent> (specialization: <lane>), YYYY-MM-DD". */
 const SIGNATURE = /^(?:—\s*)?(?:Filed by\s+)?[a-z0-9][a-z0-9-]* \(specialization: [^)]+\), \d{4}-\d{2}-\d{2}$/;
 
 export type PublicItem = Omit<Item, "filed_by"> & { id: string };
 
-/** Stable item id: first 12 hex of SHA-256 of the URL (v1 card id without "card-"). */
+/** Stable item id: first 12 hex of SHA-256 of the URL. */
 export async function itemId(url: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(url));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);

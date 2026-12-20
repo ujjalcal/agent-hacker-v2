@@ -6,5 +6,8 @@
   "types": "src/index.ts",
   "scripts": {
     "test": "node --import tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "^4.1.9"
   }
 }

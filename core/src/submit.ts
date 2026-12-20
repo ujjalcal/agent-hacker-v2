@@ -6,6 +6,7 @@ import { ITEM_FIELDS, type Article, type Item, type Receipt, type RuleError, typ
 import { Errors } from "./rules/errors.ts";
 import { compareItems } from "./rules/items.ts";
 import { checkDataset, type Dataset, type NamedReceipt } from "./rules/index.ts";
+import { checkSchema } from "./schema.ts";
 
 /** Who is submitting: the name and scope on their key. */
 export interface Actor {
@@ -47,54 +48,21 @@ export interface Applied {
   dataset: Dataset;
 }
 
-/** v1 receipt file name for a run: "2026-12-20T11:05" -> "2026-12-20-1105.json". */
+/** Receipt name for a run: "2026-12-20T11:05" -> "2026-12-20-1105.json". */
 export const receiptName = (run: string): string => run.replace("T", "-").replace(":", "") + ".json";
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-
-function checkShape(body: unknown, e: Errors): Submission | null {
-  if (!isObj(body)) {
-    e.add("submission.shape", "body must be a JSON object");
-    return null;
-  }
-  const known = new Set(["receipt", "items", "articles", "background_links"]);
-  for (const k of Object.keys(body)) if (!known.has(k)) e.add("submission.shape", `unknown field ${k}`);
-  const { receipt, items, articles, background_links } = body;
-  if (receipt !== undefined && !isObj(receipt)) e.add("submission.shape", "receipt must be an object");
-  if (items !== undefined && !(Array.isArray(items) && items.every(isObj))) e.add("submission.shape", "items must be an array of objects");
-  if (articles !== undefined && !(Array.isArray(articles) && articles.every((a) => isObj(a) && typeof a.slug === "string" && typeof a.markdown === "string")))
-    e.add("submission.shape", "articles must be an array of {slug, markdown}");
-  if (articles !== undefined && Array.isArray(articles)) {
-    for (const a of articles) if (isObj(a) && Object.keys(a).some((k) => k !== "slug" && k !== "markdown")) e.add("submission.shape", "articles take only slug and markdown");
-  }
-  if (background_links !== undefined) {
-    if (!isObj(background_links) || !Object.entries(background_links).every(([k, v]) => k.startsWith("https://") && typeof v === "string" && v.trim()))
-      e.add("submission.shape", "background_links must map https URLs to a reason");
-  }
-  const empty = !receipt && !(Array.isArray(items) && items.length) && !(Array.isArray(articles) && articles.length) && !(isObj(background_links) && Object.keys(background_links).length);
-  if (empty) e.add("submission.empty", "nothing to submit");
-  return e.list.length ? null : (body as Submission);
-}
-
-/** America/New_York wall time "YYYY-MM-DDTHH:MM" for an instant (US DST rules). */
+/** Wall time "YYYY-MM-DDTHH:MM" in New York for an instant. */
+const NY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/New_York", hourCycle: "h23",
+  year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+});
 export function etNow(d: Date): string {
-  const y = d.getUTCFullYear();
-  const sunday = (m: number, n: number) => {
-    const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
-    return 1 + ((7 - first) % 7) + 7 * (n - 1);
-  };
-  const start = Date.UTC(y, 2, sunday(3, 2), 7); // 2:00 EST = 07:00 UTC
-  const end = Date.UTC(y, 10, sunday(11, 1), 6); // 2:00 EDT = 06:00 UTC
-  const offset = d.getTime() >= start && d.getTime() < end ? -4 : -5;
-  return new Date(d.getTime() + offset * 3600000).toISOString().slice(0, 16);
+  const p = Object.fromEntries(NY.formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
 
-/** Item fields in v1's order when the set is exactly right; otherwise as sent (the rules report it). */
-function inOrder(it: Item): Item {
-  const keys = Object.keys(it);
-  if (keys.length !== ITEM_FIELDS.length || !ITEM_FIELDS.every((f) => keys.includes(f))) return it;
-  return Object.fromEntries(ITEM_FIELDS.map((f) => [f, it[f]])) as unknown as Item;
-}
+/** Item fields in the stored order. */
+const inOrder = (it: Item): Item => Object.fromEntries(ITEM_FIELDS.map((f) => [f, it[f]])) as unknown as Item;
 
 export interface ApplyOptions {
   /** When given, work dated after this instant (New York time, plus 10 minutes) is refused. */
@@ -104,8 +72,11 @@ export interface ApplyOptions {
 export function applySubmission(current: Dataset, body: unknown, actor: Actor, opts: ApplyOptions = {}): Applied {
   const e = new Errors();
   const changes: Changes = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
-  const shaped = checkShape(body, e);
-  if (!shaped) return { errors: e.list, changes, dataset: current };
+  const invalid = checkSchema(body);
+  if (invalid.length) return { errors: invalid, changes, dataset: current };
+  const shaped = body as Submission;
+  if (!shaped.receipt && !shaped.items?.length && !shaped.articles?.length && !Object.keys(shaped.background_links ?? {}).length)
+    return { errors: [{ rule: "submission.empty", message: "nothing to submit" }], changes, dataset: current };
   const sub: Submission = { ...shaped, ...(shaped.items ? { items: shaped.items.map(inOrder) } : {}) };
   const admin = actor.scope === "admin";
   if (opts.now) {

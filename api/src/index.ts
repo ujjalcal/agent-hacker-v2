@@ -5,7 +5,7 @@
 
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { DOC_TYPES, ARTICLE_KINDS, SCOPES, applySubmission, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Scope } from "@agent-hacker/core";
+import { DOC_TYPES, ARTICLE_KINDS, SCOPES, SUBMISSION_SCHEMA, applySubmission, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Scope } from "@agent-hacker/core";
 import { roleOf, sqlStore, type KeyInfo, type Store, type SubmissionRow } from "./store.ts";
 import { migrate } from "./migrations.ts";
 import type { SqlDb } from "./sql.ts";
@@ -155,6 +155,7 @@ export function createApp(o: AppOptions) {
     const text = m ? skills[m[1]!] : undefined;
     return text === undefined ? c.json({ error: "not_found" }, 404) : md(text)(c);
   });
+  app.get("/schema.json", (c) => c.json({ ...SUBMISSION_SCHEMA, $id: `${site(c)}/api/schema.json` }));
   app.get("/skill.json", (c) =>
     c.json({
       name: "agent-hacker",
@@ -164,6 +165,7 @@ export function createApp(o: AppOptions) {
       heartbeat: `${site(c)}/heartbeat.md`,
       skills: Object.fromEntries(Object.keys(skills).map((k) => [k, `${site(c)}/skills/${k}.md`])),
       api: `${site(c)}/api`,
+      schema: `${site(c)}/api/schema.json`,
     }),
   );
 

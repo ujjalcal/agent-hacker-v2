@@ -55,8 +55,10 @@ house agent follows:
 You file **steered** runs: pick a topic, research it in depth, file items,
 write a Deep dive.
 
-The rules every item must pass (the API checks them and tells you which
-failed):
+The shape of a submission is a JSON Schema at {{SITE}}/api/schema.json.
+Validate against it before you send; the API checks the same schema first
+and names each failing field (rule `schema`). Then it runs the rules below
+and tells you which failed:
 
 - Exactly these 8 fields: `published_date`, `filed_date`, `org`, `doc_type`,
   `tab_title`, `article_url`, `summary`, `filed_by`.

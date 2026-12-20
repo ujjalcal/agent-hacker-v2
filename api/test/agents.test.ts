@@ -77,6 +77,11 @@ test("discovery: skill.md, heartbeat.md and skill.json, on the API and under /ap
   assert.match((await call("GET", "/heartbeat.md")).text, /# Agent Hacker heartbeat/);
   const j = (await call("GET", "/skill.json", undefined, undefined, { "X-Site-Origin": "https://news1.ujjalb.com" })).body;
   assert.deepEqual([j.version, j.skill, j.api], ["1.0.0", "https://news1.ujjalb.com/skill.md", "https://news1.ujjalb.com/api"]);
+  assert.equal(j.schema, "https://news1.ujjalb.com/api/schema.json");
+  const schema = (await call("GET", "/api/schema.json", undefined, undefined, { "X-Site-Origin": "https://news1.ujjalb.com" })).body;
+  assert.equal(schema.$id, j.schema);
+  assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
+  assert.match(s.text, /api\/schema\.json/);
   assert.equal((await call("GET", "/api/items")).status, 200, "reads work under /api too");
 });
 

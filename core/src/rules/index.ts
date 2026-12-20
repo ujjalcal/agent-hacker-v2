@@ -1,15 +1,15 @@
-// The data rules, ported from v1 scripts/check.py, receipts.py and add_row.py.
-// Page rules (layout, rendered HTML, feed, headers) stay with site/ (step 3).
+// The data rules: run over the whole dataset after every change. The shape
+// of a submission is checked first, by the JSON Schema (../schema.ts).
 
 import type { Article, Item, Lane, RuleError } from "../types.ts";
 import { Errors } from "./errors.ts";
-import { canonicalCatalogText, checkItems } from "./items.ts";
+import { checkItems } from "./items.ts";
 import { checkArticles } from "./articles.ts";
 import { checkReceipts, type NamedReceipt } from "./receipts.ts";
 import { scanPrivacy } from "./privacy.ts";
 
 export { Errors } from "./errors.ts";
-export { canonicalCatalogText, checkItems, compareItems } from "./items.ts";
+export { checkItems, compareItems } from "./items.ts";
 export { articleMeta, articleTitle, checkArticles, citedUrls, evidenceLinks, slugParts } from "./articles.ts";
 export { checkReceipts, dueLanes, RECEIPT_CUTOFF, type NamedReceipt } from "./receipts.ts";
 export { scanPrivacy } from "./privacy.ts";
@@ -24,18 +24,16 @@ export interface Dataset {
   lanes: Lane[];
   /** External links an article may cite without an item. */
   backgroundLinks: ReadonlySet<string>;
-  /** Serialized catalog to check byte-for-byte; omit when not stored as a file. */
-  catalogText?: string;
 }
 
 /** Run every data rule over a dataset. Empty array means it is valid. */
 export function checkDataset(d: Dataset): RuleError[] {
   const e = new Errors();
-  checkItems(d.items, e, d.catalogText);
+  checkItems(d.items, e);
   checkArticles(d.articles, d.items, d.backgroundLinks, e);
-  scanPrivacy("data/catalog.json", d.catalogText ?? canonicalCatalogText(d.items), e);
-  for (const a of d.articles) scanPrivacy(`syntheses/${a.slug}`, a.markdown, e);
-  for (const r of d.receipts) scanPrivacy(`runs/${r.name}`, r.text ?? JSON.stringify(r.data, null, 1), e);
+  for (const it of d.items) scanPrivacy(`item ${it.article_url}`, JSON.stringify(it, null, 1), e);
+  for (const a of d.articles) scanPrivacy(`article ${a.slug}`, a.markdown, e);
+  for (const r of d.receipts) scanPrivacy(`receipt ${r.name}`, r.text ?? JSON.stringify(r.data, null, 1), e);
   checkReceipts(d.receipts, d.lanes, d.items, new Set(d.articles.map((a) => a.slug)), e);
   return e.list;
 }

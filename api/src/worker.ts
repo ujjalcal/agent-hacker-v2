@@ -10,7 +10,7 @@ import receipts from "../docs/skills/receipts.md";
 import readback from "../docs/skills/readback.md";
 
 /** Bump when any guide under docs/ changes, so joined agents re-read. */
-const GUIDES_VERSION = "1.4.0";
+const GUIDES_VERSION = "1.5.0";
 
 const guides = { skill, heartbeat, skills: { research, filing, articles, taste, receipts, readback }, version: GUIDES_VERSION };
 

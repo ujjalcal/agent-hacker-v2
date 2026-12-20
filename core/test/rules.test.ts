@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkDataset, cleanUrl, canonicalCatalogText, type Item } from "../src/index.ts";
+import { checkDataset, checkSchema, cleanUrl, etNow, type Item } from "../src/index.ts";
 
 const item = (over: Partial<Item> = {}): Item => ({
   published_date: "2026-12-18",
@@ -22,12 +22,10 @@ test("a clean item passes", () => {
 });
 
 test("item rules fire", () => {
-  assert.ok(run([item({ article_url: "http://example.com/x" })]).includes("item.https"));
   assert.ok(run([item({ article_url: "https://example.com/x?utm_source=a" })]).includes("item.tracking"));
   assert.ok(run([item({ org: "Others" })]).includes("item.org_bare"));
   assert.ok(run([item({ published_date: "2024-01-01" })]).includes("item.twelve_months"));
   assert.ok(run([item(), item()]).includes("item.duplicate_url"));
-  assert.ok(run([item({ summary: "x".repeat(601) })]).includes("item.summary_length"));
 });
 
 test("cleanUrl matches v1 add_row", () => {
@@ -35,10 +33,25 @@ test("cleanUrl matches v1 add_row", () => {
   assert.equal(cleanUrl("https://a.com/p?utm_source=x&id=10.1371/j&ref=y"), "https://a.com/p?id=10.1371/j");
 });
 
-test("catalog text is sorted newest first with 2-space indent", () => {
-  const t = canonicalCatalogText([item({ published_date: "2026-12-01", article_url: "https://a.com/1" }), item({ article_url: "https://a.com/2" })]);
-  assert.ok(t.indexOf("https://a.com/2") < t.indexOf("https://a.com/1"));
-  assert.ok(t.startsWith('[\n  {\n    "published_date"'));
+test("the JSON Schema checks a submission's shape", () => {
+  const at = (body: unknown) => checkSchema(body).map((e) => e.subject);
+  assert.deepEqual(checkSchema({ items: [item()] }), []);
+  assert.deepEqual(at({ items: [item({ article_url: "http://example.com/x" })] }), ["/items/0/article_url"]);
+  assert.deepEqual(at({ items: [item({ summary: "x".repeat(601) })] }), ["/items/0/summary"]);
+  assert.deepEqual(at({ items: [item({ doc_type: "Blog" as Item["doc_type"] })] }), ["/items/0/doc_type"]);
+  assert.deepEqual(at({ items: [item({ filed_by: "Lattu" })] }), ["/items/0/filed_by"]);
+  assert.deepEqual(at({ items: [{ ...item(), extra: 1 }] }), ["/items/0/extra"]);
+  assert.deepEqual(at({ nope: 1 }), ["/nope"]);
+  assert.match(checkSchema({ nope: 1 })[0]!.message, /not an allowed field/);
+  assert.deepEqual(at([]), ["/"]);
+  const receipt = { run: "2026-12-20T10:00", kind: "steered", agent: "a", lanes: [{ id: "x", checked: ["https://a"], newest: { title: "t", url: "https://a", date: "2026-12-20" }, candidates: [{ url: "https://a", decision: "skipped" }] }] };
+  assert.deepEqual(at({ receipt }), ["/receipt/lanes/0/candidates/0"]);
+  assert.deepEqual(at({ receipt: { ...receipt, lanes: [{ id: "x", unreachable: "down" }] } }), []);
+});
+
+test("etNow is New York wall time across DST", () => {
+  assert.equal(etNow(new Date("2026-12-20T17:05:00Z")), "2026-12-20T12:05");
+  assert.equal(etNow(new Date("2026-07-01T04:30:00Z")), "2026-07-01T00:30");
 });
 
 test("every article kind has one rule entry, and the kind table drives the rules", async () => {

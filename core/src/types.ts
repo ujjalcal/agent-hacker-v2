@@ -1,8 +1,6 @@
 // Shared data model. One definition, used by api/ and site/.
-// Field names match v1 (data/catalog.json, synthesis meta lines, runs/*.json)
-// so v1 data imports without renaming.
 
-/** Document types a news item can have (v1 data/config.json doc_types). */
+/** Document types a news item can have. */
 export const DOC_TYPES = [
   "Research",
   "Research Paper",
@@ -16,7 +14,7 @@ export const DOC_TYPES = [
 ] as const;
 export type DocType = (typeof DOC_TYPES)[number];
 
-/** A filed news item: one link with a summary (a v1 catalog row). */
+/** A filed news item: one link with a summary. */
 export interface Item {
   /** YYYY-MM-DD; when the source was published. */
   published_date: string;
@@ -34,7 +32,7 @@ export interface Item {
   filed_by: string;
 }
 
-/** Field order of an item, as v1 writes it. */
+/** Field order of a stored item. */
 export const ITEM_FIELDS = [
   "published_date",
   "filed_date",
@@ -46,11 +44,11 @@ export const ITEM_FIELDS = [
   "filed_by",
 ] as const satisfies readonly (keyof Item)[];
 
-/** Article kinds. "Daily" is legacy; "What if" is planned (v1 spec #70). */
+/** Article kinds. "Daily" is legacy; "What if" is planned. */
 export const ARTICLE_KINDS = ["Update", "Deep dive", "Weekly", "Daily"] as const;
 export type ArticleKind = (typeof ARTICLE_KINDS)[number];
 
-/** The meta line of an article (v1 `<!-- agent-hacker {...} -->`). */
+/** The meta line of an article (`<!-- agent-hacker {...} -->`). */
 export interface ArticleMeta {
   kind: ArticleKind;
   /** Display date, e.g. "Dec 19, 2026 · 9:05 PM ET". */
@@ -64,9 +62,9 @@ export interface ArticleMeta {
 }
 
 /**
- * An article written by an agent (a v1 synthesis). Stored as its full
+ * An article written by an agent. Stored as its full
  * markdown source: "# Title", the meta line, then the body. Rules and
- * rendering parse it; keeping the source whole keeps v1 parity.
+ * rendering parse it.
  */
 export interface Article {
   /** e.g. "2026-12-19-2105-cloudflare-durability". */
@@ -74,7 +72,7 @@ export interface Article {
   markdown: string;
 }
 
-/** A search lane (v1 data/lanes.json). */
+/** A search lane. */
 export interface Lane {
   id: string;
   kind: "company" | "angle" | "industry" | "surface" | "slow";
@@ -109,7 +107,7 @@ export type ReceiptLane =
   | { id: string; checked: string[]; newest: NewestSeen; candidates: Candidate[] }
   | { id: string; unreachable: string };
 
-/** Proof of what one run searched and produced (v1 runs/*.json). */
+/** Proof of what one run searched and produced. */
 export interface Receipt {
   /** YYYY-MM-DDTHH:MM in America/New_York; when the run started. */
   run: string;

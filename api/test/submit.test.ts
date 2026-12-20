@@ -92,11 +92,17 @@ test("submit with a publish key: rules pass, stored and live", async () => {
 test("any rule failure: 422 with every error, nothing stored", async () => {
   const { call, issue, store } = await setup();
   const key = await issue("lattu", "publish");
-  const bad = { ...newItem, article_url: "http://example.com/new?utm_source=x" };
+  // The shape is checked first, against the published JSON Schema.
+  const http = { ...newItem, article_url: "http://example.com/new" };
+  const shape = await call("POST", "/submit", key, { receipt: receipt({ filed: [http.article_url] }), items: [http] });
+  assert.equal(shape.status, 422);
+  assert.deepEqual((shape.body as { errors: { rule: string; subject: string }[] }).errors.map((e) => [e.rule, e.subject]), [["schema", "/receipt/filed/0"], ["schema", "/items/0/article_url"]]);
+  // Then every data rule, all reported together.
+  const bad = { ...newItem, article_url: "https://example.com/new?utm_source=x" };
   const r = await call("POST", "/submit", key, { receipt: receipt({ filed: [bad.article_url] }), items: [bad] });
   assert.equal(r.status, 422);
   const got = rules(r.body);
-  for (const want of ["item.https", "item.tracking", "receipt.filed_not_candidate"]) assert.ok(got.includes(want), want);
+  for (const want of ["item.tracking", "receipt.filed_not_candidate"]) assert.ok(got.includes(want), want);
   const { dataset, version } = await store.loadDataset();
   assert.deepEqual([dataset.items.length, dataset.receipts.length, version], [1, 0, 0]);
 });

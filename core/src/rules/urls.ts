@@ -1,41 +1,27 @@
-// URL normalisation, ported from v1 add_row.py clean_url and check.py
-// clean_link.
-
-import { urlparse } from "./py.ts";
+// URL normalisation: the form an item URL is filed under, and the key an
+// article link is matched to an item by.
 
 const TRACKING = new Set(["scid", "ref", "fbclid", "gclid", "mc_cid", "mc_eid"]);
 
-/** Canonical form an item URL is filed under (v1 add_row.clean_url). */
+/** Canonical form an item URL is filed under: https, no tracking, arXiv abs pages. */
 export function cleanUrl(raw: string): string {
-  const u = raw.trim();
-  const p = urlparse(u);
-  const host = p.hostname ?? "";
-  // path without query/fragment, after the netloc
-  const afterScheme = u.replace(/^[A-Za-z][A-Za-z0-9+.-]*:/, "");
-  let netloc = "";
-  let rest = afterScheme;
-  if (rest.startsWith("//")) {
-    rest = rest.slice(2);
-    const end = rest.search(/[/?#]/);
-    netloc = end === -1 ? rest : rest.slice(0, end);
-    rest = end === -1 ? "" : rest.slice(end);
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return raw.trim();
   }
-  const path = rest.split(/[?#]/)[0] ?? "";
-  if (host === "arxiv.org" || host.endsWith(".arxiv.org")) {
-    const m = /^\/(?:abs|html|pdf)\/(.+?)(?:v\d+)?(?:\.pdf)?\/?$/.exec(path);
-    if (m) return `https://arxiv.org/abs/${m[1]}`;
-  }
-  const keep = p.query
-    .split("&")
-    .filter((seg) => {
-      if (!seg) return false;
-      const k = seg.split("=", 1)[0] ?? "";
-      return !k.startsWith("utm_") && !TRACKING.has(k);
-    });
-  return "https://" + netloc + path + (keep.length ? "?" + keep.join("&") : "");
+  const arxiv = /^\/(?:abs|html|pdf)\/(.+?)(?:v\d+)?(?:\.pdf)?\/?$/.exec(u.pathname);
+  if ((u.hostname === "arxiv.org" || u.hostname.endsWith(".arxiv.org")) && arxiv) return `https://arxiv.org/abs/${arxiv[1]}`;
+  // Keep the query as written (no re-encoding); drop tracking parameters.
+  const keep = u.search.slice(1).split("&").filter((seg) => {
+    const k = seg.split("=", 1)[0] ?? "";
+    return seg && !k.startsWith("utm_") && !TRACKING.has(k);
+  });
+  return `https://${u.host}${u.pathname}${keep.length ? "?" + keep.join("&") : ""}`;
 }
 
-/** Key a synthesis link is matched to an item by (v1 check.clean_link). */
+/** Key an article link is matched to an item by. */
 export function cleanLink(u: string): string {
   return u
     .replace(/arxiv\.org\/(?:html|pdf)\//g, "arxiv.org/abs/")

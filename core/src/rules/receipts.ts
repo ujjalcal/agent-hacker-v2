@@ -1,6 +1,6 @@
-// Run receipt rules, ported from v1 scripts/receipts.py (spec #72, #74).
+// Run receipt rules: what a run searched must match what it filed.
 
-import { DECISIONS, RECEIPT_KINDS, type Item, type Lane } from "../types.ts";
+import type { Item, Lane } from "../types.ts";
 import type { Errors } from "./errors.ts";
 
 /** Items filed and articles dated at or after this ET time need a receipt. */
@@ -8,10 +8,9 @@ export const RECEIPT_CUTOFF = "2026-12-20T10:00";
 
 const NAME = /^\d{4}-\d{2}-\d{2}-\d{4}\.json$/;
 const RUN_ID = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ARTICLE_STAMP = /^(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})/;
 
-/** A stored receipt and the name it is filed under (v1: runs/<name>). */
+/** A stored receipt and the name it is filed under. */
 export interface NamedReceipt {
   name: string;
   /** Parsed JSON, or an object with `_error` when it did not parse. */
@@ -32,7 +31,7 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
-/** Lanes a scheduled run at `run` must cover (v1 due_lanes). */
+/** Lanes a scheduled run at `run` must cover. */
 export function dueLanes(run: string, receipts: readonly NamedReceipt[], lanes: readonly Lane[]): string[] {
   const at = minutes(run);
   const due: string[] = [];
@@ -83,9 +82,6 @@ export function checkReceipts(
       continue;
     }
     const kind = r.kind;
-    if (!(RECEIPT_KINDS as readonly unknown[]).includes(kind))
-      e.add("receipt.kind", `${at}: kind must be one of ('scheduled', 'steered', 'weekly')`, name);
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(str(r.agent))) e.add("receipt.agent", `${at}: agent handle missing or malformed`, name);
     const entries = arr(r.lanes).map(obj);
     const seen = new Set<string>();
     for (const lane of entries) {
@@ -93,17 +89,6 @@ export function checkReceipts(
       if (seen.has(lid)) e.add("receipt.lane_twice", `${at}: lane ${lid} listed twice`, name);
       seen.add(lid);
       if (kind !== "steered" && !laneIds.has(lid)) e.add("receipt.lane_unknown", `${at}: unknown lane ${lid}`, name);
-      if (lane.unreachable) continue;
-      if (!arr(lane.checked).length) e.add("receipt.lane_checked", `${at}: lane ${lid} has no checked pages`, name);
-      const nw = obj(lane.newest);
-      if (!(str(nw.url).startsWith("http") && nw.title && DAY.test(str(nw.date))))
-        e.add("receipt.lane_newest", `${at}: lane ${lid} needs newest {title, url, date} or unreachable: <reason>`, name);
-      for (const c of arr(lane.candidates).map(obj)) {
-        if (!(DECISIONS as readonly unknown[]).includes(c.decision))
-          e.add("receipt.decision", `${at}: lane ${lid} candidate decision must be one of ('filed', 'duplicate', 'rejected', 'skipped')`, name);
-        if ((c.decision === "rejected" || c.decision === "skipped") && !c.reason)
-          e.add("receipt.reason", `${at}: lane ${lid} rejected candidate needs a reason`, name);
-      }
     }
     if (kind === "scheduled") {
       const missing = dueLanes(run, receipts, lanes).filter((l) => !seen.has(l));
