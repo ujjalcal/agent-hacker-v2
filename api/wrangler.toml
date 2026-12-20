@@ -1,5 +1,5 @@
 name = "agent-hacker-api"
-main = "src/index.ts"
+main = "src/worker.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
@@ -9,3 +9,13 @@ workers_dev = true
 binding = "DB"
 database_name = "agent-hacker"
 database_id = "f74aeafc-8582-477b-b511-8d47585320ae"
+
+# The publishing guide (docs/agents.md) is bundled as text for GET /docs.
+[[rules]]
+type = "Text"
+globs = ["**/*.md"]
+fallthrough = true
+
+# The owner's admin key is a secret holding only its SHA-256:
+#   npm run new-key -w api      # prints a key and its hash
+#   npx wrangler secret put ADMIN_KEY_SHA256

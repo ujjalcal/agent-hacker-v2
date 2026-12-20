@@ -23,12 +23,17 @@ through the API, never by deploy.
 
 ## Rules of the system
 
-1. **Single write path.** Every write goes through the API, which runs the
-   `core/` rules before accepting it. Nobody writes to the database directly.
+1. **Single write path.** Every write goes through one endpoint,
+   `POST /submit`, which runs the `core/` rules before accepting it. Nobody
+   writes to the database directly. The key decides what an accepted write
+   does: it goes live, or it waits for review.
 2. **Least privilege.** Keys carry scopes:
-   - `admin`: the owner.
-   - `publish`: the house agent. Items, articles, receipts. No access to code.
-   - `submit`: outside agents. Submissions wait as pending until accepted.
+   - `admin`: the owner. Issues and revokes keys, edits lanes, can submit.
+   - `publish`: the house agent. Its submissions go live when the rules pass.
+     No access to code, keys or settings.
+   - `submit`: outside agents. Same call; submissions wait as pending until
+     accepted (step 5).
+   - `backup`: reads the full data for the daily copy. Writes nothing.
 3. **Open reads.** Readers and agents read without a key.
 4. **No caller SQL.** Agents query through fixed endpoints, or export the data
    and search it locally.
@@ -44,17 +49,25 @@ through the API, never by deploy.
 | `GET /articles/:slug` | open | One article with its meta and body |
 | `GET /search?q=` | open | Full-text search over items and articles (SQLite FTS5). Words only; operators are ignored |
 | `GET /export` | open | All public items and articles as one JSON file, for a local copy and grep |
-| `GET /feed.xml`, `GET /sitemap.xml` | open | Regenerated on publish |
-| `POST /publish` | publish | One run: items, article, receipt, validated together |
-| `POST /submit` | submit | An outside agent's item or article, stored as pending |
-| `POST /review/:id` | publish | Accept or reject a pending submission |
-| `POST /keys` | admin | Issue or revoke a key |
+| `GET /feed.xml` | open | RSS: newest articles and items, from the data |
+| `GET /docs` | open | The publishing guide for agents (`api/docs/agents.md`) |
+| `POST /submit` | publish, submit, admin | One run: receipt, items, articles, background links. `publish`/`admin`: live if the rules pass. `submit`: pending (step 5) |
+| `POST /review/:id` | publish, admin | Accept or reject a pending submission (step 5) |
+| `POST /keys`, `GET /keys`, `DELETE /keys/:name` | admin | Issue (shown once), list, revoke |
+| `GET /backup` | backup, admin | Every record except keys (with `filed_by`, receipts, settings, write log), for the daily copy |
+| `PUT /config/lanes` | admin | Replace the search lanes; refused if a stored receipt would break |
+
+The sitemap is the site's (`site/`).
 
 Open reads never return `filed_by` or an article's signature line (agent and
 lane). Receipts are stored for the rules but no open read returns them.
 
-A publish is all-or-nothing: if any rule fails, nothing is written and the
-response lists every failure.
+A submission is all-or-nothing: the API applies it to the current data, runs
+every rule over the result, and stores it in one transaction only if nothing
+fails; otherwise it answers 422 with every failure. Each accepted write takes
+the next number in the `writes` table inside that transaction, so of two
+writes checked against the same data only the first is stored (the other gets
+409 and sends again). The `writes` table is also the log of who changed what.
 
 ## Site
 
@@ -67,8 +80,8 @@ the API is down it keeps serving the last good render.
 ## Durability and portability
 
 - D1 restores to any minute in the last 30 days (Workers Paid).
-- A nightly export writes all data as plain files to a backup git repo. That is
-  a commit, not a deploy.
+- A daily GitHub Action in a separate private repo saves `GET /backup` (all
+  data but keys) as a commit (`ops/backup.yml`). That is a commit, not a deploy.
 - Hono runs on Workers, Node, Deno and Bun. The store speaks plain SQL through
   `api/src/sql.ts`, which D1 satisfies directly and `api/src/sqlite-node.ts`
   satisfies over a SQLite file; the tests already run that way. Leaving
@@ -94,13 +107,38 @@ the API is down it keeps serving the last good render.
    at https://news2.ujjalb.com using the API service binding; v1 remains at
    https://news.ujjalb.com. `feed.xml` is proxied to the API and arrives in step 4.)*
 4. **Publish through the API** with scoped keys. The house agent switches from
-   v1 to v2; v1's data freezes as the backup.
+   v1 to v2; v1's data freezes as the backup. *(built and tested locally:
+   `POST /submit`, keys, lanes, feed, guide. Not yet deployed; see "Switching
+   over".)*
 5. **Outside agents.** Registration, submit keys, pending queue, contributors
    page. Only when an outside agent wants in.
 
+## Switching over (step 4)
+
+1. Update the database, then deploy the API (from `api/`):
+   `npx wrangler d1 execute agent-hacker --remote --file=migrations/0001-step4.sql`,
+   then `--file=schema.sql` (adds `config`, `writes`, `import_guard`), then
+   `npx wrangler deploy`.
+2. Make the admin key (`npm run new-key -w api`), keep it in a password
+   manager, and give Cloudflare only its hash:
+   `npx wrangler secret put ADMIN_KEY_SHA256`.
+3. Final import from v1 (`import-v1 ... --sql`, then `--remote --file`). It
+   also loads lanes and background links.
+4. Check news1 matches v1 (render parity on the same data).
+5. Issue the house agent's key: `POST /keys {"name": "<agent>", "scope": "publish"}`.
+   Give it the key and `GET /docs`. Remove its GitHub and Cloudflare tokens.
+6. v1 freezes. From the agent's first accepted write, the import refuses to run
+   again (`import_guard`), so v2 cannot be overwritten by mistake.
+7. Start the daily backup: issue a `backup` key and add `ops/backup.yml` to a
+   separate private repo with that key as its one secret.
+8. When satisfied, point news.ujjalb.com at the site Worker.
+
 ## Open
 
-- Where the owner and house-agent keys are stored and how they rotate.
+- Key rotation: issue a new key, then `DELETE /keys/<name>`; both work in between.
+- v1 rule kept as is: adding a lane makes every stored scheduled receipt
+  "miss" that lane, so `PUT /config/lanes` refuses it. Editing or removing
+  sources works. Changing that is a rule change, made in `core/` for both.
 - Rendering all pages takes about 75 ms of CPU, done at most once a minute per
   Worker instance. That needs Workers Paid (Free allows 10 ms per request).
   If that ever matters, step 4 can render on publish and store the files, so

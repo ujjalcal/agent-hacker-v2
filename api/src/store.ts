@@ -3,16 +3,22 @@
 // Cloudflare means handing it a SQLite file instead (see sqlite-node.ts).
 
 import {
+  compareItems,
   articleMeta,
   articleTitle,
   publicItem,
   stripSignature,
   type Article,
+  type Changes,
+  type Dataset,
   type Item,
+  type Lane,
+  type NamedReceipt,
   type PublicItem,
   type Scope,
 } from "@agent-hacker/core";
-import type { SqlDb } from "./sql.ts";
+import type { SqlDb, SqlStmt } from "./sql.ts";
+import { articleRows, itemRows, type Row } from "./load.ts";
 
 export interface ItemFilter {
   org?: string | undefined;
@@ -56,8 +62,26 @@ export interface Store {
   search(q: string, limit: number): Promise<SearchHit[]>;
   /** Everything public, for agents that want files to grep. */
   exportAll(): Promise<{ items: PublicItem[]; articles: PublicArticle[] }>;
-  /** Scope of a key, or null if unknown or revoked. */
-  keyScope(keyHash: string): Promise<Scope | null>;
+  /** Name and scope of an active key, or null. */
+  keyInfo(keyHash: string): Promise<KeyInfo | null>;
+  createKey(name: string, scope: Scope, keyHash: string, at: string): Promise<void>;
+  listKeys(): Promise<(KeyInfo & { created_at: string; revoked_at: string | null })[]>;
+  /** Revoke every active key with this name; returns how many. */
+  revokeKeys(name: string, at: string): Promise<number>;
+  /** Every stored record except keys, for the daily backup. */
+  backupAll(): Promise<Record<string, unknown>>;
+  /** Everything the rules look at, plus the current write version. */
+  loadDataset(): Promise<{ dataset: Dataset; version: number }>;
+  /**
+   * Store checked changes as write number `version + 1`, in one transaction.
+   * Returns false if another write took that number first; nothing is stored.
+   */
+  write(changes: Changes, version: number, actor: string, at: string, lanes?: Lane[]): Promise<boolean>;
+}
+
+export interface KeyInfo {
+  name: string;
+  scope: Scope;
 }
 
 type ItemRow = { id: string; doc: string };
@@ -154,12 +178,116 @@ export function sqlStore(db: SqlDb): Store {
       return { items: items.results.map(toItem), articles: articles.results.map(toArticle) };
     },
 
-    async keyScope(keyHash) {
-      const r = await db
-        .prepare("SELECT scope FROM keys WHERE key_hash = ? AND revoked_at IS NULL")
+    async keyInfo(keyHash) {
+      return db
+        .prepare("SELECT name, scope FROM keys WHERE key_hash = ? AND revoked_at IS NULL")
         .bind(keyHash)
-        .first<{ scope: Scope }>();
-      return r?.scope ?? null;
+        .first<KeyInfo>();
+    },
+
+    async createKey(name, scope, keyHash, at) {
+      await db.prepare("INSERT INTO keys (key_hash, name, scope, created_at) VALUES (?, ?, ?, ?)").bind(keyHash, name, scope, at).run();
+    },
+
+    async listKeys() {
+      const r = await db
+        .prepare("SELECT name, scope, created_at, revoked_at FROM keys ORDER BY created_at")
+        .all<KeyInfo & { created_at: string; revoked_at: string | null }>();
+      return r.results;
+    },
+
+    async revokeKeys(name, at) {
+      const before = await db.prepare("SELECT count(*) AS n FROM keys WHERE name = ? AND revoked_at IS NULL").bind(name).first<{ n: number }>();
+      await db.prepare("UPDATE keys SET revoked_at = ? WHERE name = ? AND revoked_at IS NULL").bind(at, name).run();
+      return before?.n ?? 0;
+    },
+
+    async backupAll() {
+      const all = async (sql: string) => (await db.prepare(sql).all<Record<string, unknown>>()).results;
+      const docs = (rows: Record<string, unknown>[]) => rows.map((r) => JSON.parse(String(r["doc"])) as unknown);
+      const [items, articles, receipts, config, writes, submissions] = await Promise.all([
+        all("SELECT doc FROM items ORDER BY published_date DESC, article_url"),
+        all("SELECT doc FROM articles ORDER BY slug"),
+        all("SELECT doc FROM receipts ORDER BY run"),
+        all("SELECT key, doc FROM config ORDER BY key"),
+        all("SELECT version, at, actor, summary FROM writes ORDER BY version"),
+        all("SELECT id, agent, status, created_at, doc, reason FROM submissions ORDER BY created_at"),
+      ]);
+      return {
+        items: docs(items),
+        articles: docs(articles),
+        receipts: docs(receipts),
+        config: Object.fromEntries(config.map((r) => [r["key"], JSON.parse(String(r["doc"]))])),
+        writes: writes.map((w) => ({ ...w, summary: JSON.parse(String(w["summary"])) })),
+        submissions: submissions.map((x) => ({ ...x, doc: JSON.parse(String(x["doc"])) })),
+      };
+    },
+
+    async loadDataset() {
+      const [items, articles, receipts, config, ver] = await Promise.all([
+        db.prepare("SELECT doc FROM items").all<{ doc: string }>(),
+        db.prepare("SELECT doc FROM articles").all<{ doc: string }>(),
+        db.prepare("SELECT doc FROM receipts").all<{ doc: string }>(),
+        db.prepare("SELECT key, doc FROM config").all<{ key: string; doc: string }>(),
+        db.prepare("SELECT coalesce(max(version), 0) AS v FROM writes").first<{ v: number }>(),
+      ]);
+      const cfg = new Map(config.results.map((r) => [r.key, JSON.parse(r.doc) as unknown]));
+      const dataset: Dataset = {
+        items: items.results.map((r) => JSON.parse(r.doc) as Item).sort(compareItems),
+        articles: articles.results.map((r) => JSON.parse(r.doc) as Article),
+        receipts: receipts.results.map((r): NamedReceipt => {
+          const { name, ...data } = JSON.parse(r.doc) as { name: string } & Record<string, unknown>;
+          return { name, data };
+        }),
+        lanes: (cfg.get("lanes") as Lane[] | undefined) ?? [],
+        backgroundLinks: new Set(Object.keys((cfg.get("background_links") as Record<string, string> | undefined) ?? {})),
+      };
+      return { dataset, version: ver?.v ?? 0 };
+    },
+
+    async write(ch, version, actor, at, lanes) {
+      const rows: Row[] = [];
+      const summary = {
+        items: { added: ch.added.items.map((i) => i.article_url), updated: ch.updated.items.map((i) => i.article_url) },
+        articles: { added: ch.added.articles.map((a) => a.slug), updated: ch.updated.articles.map((a) => a.slug) },
+        receipt: ch.receipt?.name ?? null,
+        background_links: Object.keys(ch.backgroundLinks),
+        lanes: lanes ? lanes.length : null,
+      };
+      // Claim the version first: if taken, the whole batch fails and rolls back.
+      rows.push({ sql: "INSERT INTO writes (version, at, actor, summary) VALUES (?, ?, ?, ?)", args: [version + 1, at, actor, JSON.stringify(summary)] });
+      for (const it of ch.updated.items) {
+        rows.push(
+          { sql: "DELETE FROM search WHERE type = 'item' AND ref = (SELECT id FROM items WHERE article_url = ?)", args: [it.article_url] },
+          { sql: "DELETE FROM items WHERE article_url = ?", args: [it.article_url] },
+        );
+      }
+      for (const a of ch.updated.articles) {
+        rows.push(
+          { sql: "DELETE FROM search WHERE type = 'article' AND ref = ?", args: [a.slug] },
+          { sql: "DELETE FROM articles WHERE slug = ?", args: [a.slug] },
+        );
+      }
+      rows.push(...(await itemRows([...ch.added.items, ...ch.updated.items])));
+      rows.push(...articleRows([...ch.added.articles, ...ch.updated.articles]));
+      if (ch.receipt) {
+        const d = ch.receipt.data as { run?: string; kind?: string };
+        rows.push({ sql: "INSERT INTO receipts (run, kind, doc) VALUES (?, ?, ?)", args: [String(d.run), String(d.kind ?? ""), JSON.stringify({ name: ch.receipt.name, ...ch.receipt.data })] });
+      }
+      if (Object.keys(ch.backgroundLinks).length) {
+        rows.push({
+          sql: "INSERT INTO config (key, doc) VALUES ('background_links', json(?)) ON CONFLICT(key) DO UPDATE SET doc = json_patch(config.doc, excluded.doc)",
+          args: [JSON.stringify(ch.backgroundLinks)],
+        });
+      }
+      if (lanes) rows.push({ sql: "INSERT INTO config (key, doc) VALUES ('lanes', ?) ON CONFLICT(key) DO UPDATE SET doc = excluded.doc", args: [JSON.stringify(lanes)] });
+      try {
+        await db.batch(rows.map((r): SqlStmt => db.prepare(r.sql).bind(...r.args)));
+        return true;
+      } catch (err) {
+        if (/UNIQUE|PRIMARY KEY|constraint/i.test(String(err))) return false;
+        throw err;
+      }
     },
   };
 }

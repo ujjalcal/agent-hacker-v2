@@ -2,7 +2,7 @@
 // its whole JSON in `doc`, plus search rows. Used by the v1 import now and by
 // publish in step 4, so stored rows always have the same shape.
 
-import { articleMeta, articleTitle, itemId, stripSignature, type Article, type Item, type Receipt } from "@agent-hacker/core";
+import { articleMeta, articleTitle, itemId, stripSignature, type Article, type Item, type Lane, type Receipt } from "@agent-hacker/core";
 
 export interface Row {
   sql: string;
@@ -56,6 +56,14 @@ export function receiptRows(receipts: readonly { name: string; data: Record<stri
       args: [String(d.run ?? r.name), String(d.kind ?? ""), JSON.stringify({ name: r.name, ...r.data })],
     };
   });
+}
+
+/** The settings the rules read: lanes and background links (URL -> reason). */
+export function configRows(lanes: readonly Lane[], backgroundLinks: Record<string, string>): Row[] {
+  return [
+    { sql: "INSERT INTO config (key, doc) VALUES ('lanes', ?)", args: [JSON.stringify(lanes)] },
+    { sql: "INSERT INTO config (key, doc) VALUES ('background_links', ?)", args: [JSON.stringify(backgroundLinks)] },
+  ];
 }
 
 /** SQL text for `wrangler d1 execute --file`: literals inlined and escaped. */

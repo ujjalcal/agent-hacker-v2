@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS receipts (
   doc  TEXT NOT NULL CHECK (json_valid(doc))
 );
 
--- Outside-agent submissions waiting for review (step 5).
+-- Submissions from `submit` keys, waiting for review (step 5).
 CREATE TABLE IF NOT EXISTS submissions (
   id         TEXT PRIMARY KEY,
   agent      TEXT NOT NULL,
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS submissions (
 CREATE TABLE IF NOT EXISTS keys (
   key_hash   TEXT PRIMARY KEY,
   name       TEXT NOT NULL,
-  scope      TEXT NOT NULL CHECK (scope IN ('admin', 'publish', 'submit')),
+  scope      TEXT NOT NULL CHECK (scope IN ('admin', 'publish', 'submit', 'backup')),
   created_at TEXT NOT NULL,
   revoked_at TEXT
 );
@@ -55,3 +55,24 @@ CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5 (
   title,
   body
 );
+
+-- Settings the rules read: 'lanes' (search lanes) and 'background_links'
+-- (outside links an article may cite without an item).
+CREATE TABLE IF NOT EXISTS config (
+  key TEXT PRIMARY KEY,
+  doc TEXT NOT NULL CHECK (json_valid(doc))
+);
+
+-- One row per accepted write. `version` makes concurrent writes safe: each
+-- write claims the next number in the same transaction, so of two writes
+-- checked against the same data only the first is stored.
+CREATE TABLE IF NOT EXISTS writes (
+  version INTEGER PRIMARY KEY,
+  at      TEXT NOT NULL,
+  actor   TEXT NOT NULL,
+  summary TEXT NOT NULL CHECK (json_valid(summary))
+);
+
+-- Lets the v1 import refuse to run once v2 has accepted a write (see
+-- scripts/import-v1.ts): inserting 1 breaks the CHECK and aborts the file.
+CREATE TABLE IF NOT EXISTS import_guard (x INTEGER CHECK (x = 0));

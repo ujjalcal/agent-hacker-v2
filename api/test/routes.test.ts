@@ -41,7 +41,7 @@ async function setup() {
   const rows = [...(await itemRows([1, 2, 3, 4].map((n) => item(n)))), ...articleRows([article])];
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
-  return createApp(() => store);
+  return createApp({ store: () => store, adminKeyHash: () => undefined, docs: "# docs" });
 }
 
 const get = async (app: Awaited<ReturnType<typeof setup>>, path: string) => {
@@ -130,9 +130,9 @@ test("export carries items and articles, no private fields", async () => {
   assert.doesNotMatch(JSON.stringify(r.body), /secret-agent|filed_by/);
 });
 
-test("writes are stubs until their step; unknown routes 404", async () => {
+test("writes need a key; unknown routes 404", async () => {
   const app = await setup();
-  assert.equal((await app.request("/publish", { method: "POST" })).status, 501);
+  assert.equal((await app.request("/submit", { method: "POST" })).status, 401);
   assert.equal((await app.request("/nope")).status, 404);
 });
 
@@ -149,7 +149,7 @@ test("v1 import round-trips", { skip: !V1 || !existsSync(V1) }, async () => {
   db.exec(schema);
   const rows = [...(await itemRows(data.items)), ...articleRows(data.articles)];
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
-  const app = createApp(() => sqlStore(db));
+  const app = createApp({ store: () => sqlStore(db), adminKeyHash: () => undefined, docs: "" });
   const r = await get(app, "/export");
   assert.equal(r.body.items.length, data.items.length);
   assert.equal(r.body.articles.length, data.articles.length);

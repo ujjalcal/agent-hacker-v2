@@ -125,15 +125,22 @@ export interface Receipt {
   articles: string[];
 }
 
-/** What one publish call carries: validated and written together, or not at all. */
-export interface PublishBundle {
-  receipt: Receipt;
-  items: Item[];
-  articles: Article[];
+/**
+ * What one POST /submit carries. Every part is optional, but not all empty.
+ * Items and articles replace stored ones with the same URL or slug.
+ */
+export interface Submission {
+  /** The run that produced this work; required for work dated after the receipt cutoff. */
+  receipt?: Receipt;
+  items?: Item[];
+  articles?: Article[];
+  /** Outside links an article may cite without an item: URL -> reason. */
+  background_links?: Record<string, string>;
 }
 
 /** Key scopes; see PLAN.md "Rules of the system". */
-export const SCOPES = ["admin", "publish", "submit"] as const;
+/** `backup` can only read the full data (GET /backup), for the daily copy. */
+export const SCOPES = ["admin", "publish", "submit", "backup"] as const;
 export type Scope = (typeof SCOPES)[number];
 
 /** A rule failure. Every failure is returned, not just the first. */
