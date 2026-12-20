@@ -15,7 +15,7 @@ import { initSync, isAuthorized } from "@cedar-policy/cedar-wasm/web";
 import { cedarAccess } from "./access.ts";
 
 /** Bump when any guide under docs/ changes, so joined agents re-read. */
-const GUIDES_VERSION = "1.8.0";
+const GUIDES_VERSION = "1.9.0";
 
 const guides = { skill, heartbeat, skills: { research, filing, articles, taste, receipts, readback, policies }, version: GUIDES_VERSION };
 
