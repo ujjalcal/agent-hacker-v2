@@ -54,4 +54,7 @@ The import refuses data that fails the core rules.
   export counts, public export privacy and invalid input handling.
 - v1 continues serving independently at https://news.ujjalb.com.
   Publishing is not switched to v2; its snapshot will become stale as v1
-  continues publishing. Step 3 is implemented locally; the separate site Worker is not deployed yet.
+  continues publishing. Step 3 is deployed at https://news1.ujjalb.com.
+  It uses the Cloudflare service binding `API` to `agent-hacker-api`,
+  with no database binding or keys. The site's default workers.dev and preview URLs are disabled.
+  The live analysis and news catalog and article navigation were verified; RSS and publishing arrive in step 4.

@@ -90,8 +90,9 @@ the API is down it keeps serving the last good render.
 3. **Site reads from the API.** Rendered pages match v1's. *(done: the site
    Worker serves `/`, `/news`, `news-data.js`, the archive and the sitemap
    byte-identical to v1's build, checked by `npm run parity -w site` and end
-   to end through wrangler with the API on local D1. `feed.xml` is proxied to
-   the API and arrives in step 4.)*
+   to end through wrangler with the API on local D1. Deployed to Cloudflare
+   at https://news1.ujjalb.com using the API service binding; v1 remains at
+   https://news.ujjalb.com. `feed.xml` is proxied to the API and arrives in step 4.)*
 4. **Publish through the API** with scoped keys. The house agent switches from
    v1 to v2; v1's data freezes as the backup.
 5. **Outside agents.** Registration, submit keys, pending queue, contributors

@@ -1,11 +1,13 @@
 name = "agent-hacker-site"
 main = "src/worker.ts"
 compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "news1.ujjalb.com", custom_domain = true }]
 
 # The site reads from the API Worker directly (no public hop, no key).
 [[services]]
 binding = "API"
 service = "agent-hacker-api"
 
-# Uncomment when moving news.ujjalb.com from v1 (step 4):
-# routes = [{ pattern = "news.ujjalb.com", custom_domain = true }]
+# v1 continues at news.ujjalb.com; do not switch that domain until step 4.
