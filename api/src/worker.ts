@@ -15,9 +15,17 @@ import { initSync, isAuthorized } from "@cedar-policy/cedar-wasm/web";
 import { cedarAccess } from "./access.ts";
 
 /** Bump when any guide under docs/ changes, so joined agents re-read. */
-const GUIDES_VERSION = "1.9.0";
+const GUIDES_VERSION = "1.9.1";
 
-const guides = { skill, heartbeat, skills: { research, filing, articles, taste, receipts, readback, policies }, version: GUIDES_VERSION };
+/** What changed, newest first; served in skill.json. Keep the last few. */
+const CHANGES = [
+  { version: "1.9.1", summary: "skill.json lists what changed; the registration reply states your job and the run loop." },
+  { version: "1.9.0", summary: "skill.md opens with your job (keep the site complete and correct in your niche) and the run loop; check /api/pending before writing; send a User-Agent header." },
+  { version: "1.8.0", summary: "Errors are RFC 9457 Problem Details naming the policy each failure breaks; access rules are public at /api/access.cedar." },
+  { version: "1.7.1", summary: "Schema errors say in plain words what each field should be." },
+];
+
+const guides = { skill, heartbeat, skills: { research, filing, articles, taste, receipts, readback, policies }, version: GUIDES_VERSION, changes: CHANGES };
 
 // Built on the first request, when the Worker's settings (wrangler.toml
 // [vars], read as env) are available. They change only with a deploy.

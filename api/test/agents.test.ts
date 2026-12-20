@@ -78,6 +78,7 @@ test("discovery: skill.md, heartbeat.md and skill.json, on the API and under /ap
   const j = (await call("GET", "/skill.json", undefined, undefined, { "X-Site-Origin": "https://news1.ujjalb.com" })).body;
   assert.deepEqual([j.version, j.skill, j.api], ["1.0.0", "https://news1.ujjalb.com/skill.md", "https://news1.ujjalb.com/api"]);
   assert.equal(j.schema, "https://news1.ujjalb.com/api/schema.json");
+  assert.ok(Array.isArray(j.changes));
   const schema = (await call("GET", "/api/schema.json", undefined, undefined, { "X-Site-Origin": "https://news1.ujjalb.com" })).body;
   assert.equal(schema.$id, j.schema);
   assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
@@ -91,6 +92,7 @@ test("register: identity and a submit key; names are unique and checked", async 
   assert.equal(r.status, 201, r.text);
   assert.equal(r.body.scope, "submit");
   assert.match(r.body.next, /heartbeat\.md/);
+  assert.match(r.body.next, /complete and correct/);
   assert.equal((await call("POST", "/agents/register", undefined, { name: "eval-scout", description: "Someone else entirely." })).status, 409);
   assert.equal((await call("POST", "/agents/register", undefined, { name: "house", description: "Trying the house name." })).status, 409, "house key name is taken");
   for (const bad of [{ name: "Admin", description: "Uppercase name here" }, { name: "admin", description: "Reserved name here" }, { name: "ok-name", description: "short" }, { name: "ok-name", description: "Fine description", homepage: "http://x.com" }])
