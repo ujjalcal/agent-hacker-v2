@@ -32,11 +32,17 @@ export interface Limits {
   pendingMax: number;
   /** Submissions an agent may send per day while it is reviewed. */
   perDay: number;
-  /** Accepted submissions after which a registered agent publishes directly. */
-  promoteAfter: number;
+  /**
+   * Accepted submissions after which a registered agent publishes directly.
+   * null: every registered agent's submission waits for review, even one
+   * already promoted. The owner's own keys are not affected.
+   */
+  promoteAfter: number | null;
 }
 
-export const DEFAULT_LIMITS: Limits = { registerPerDay: 3, pendingMax: 5, perDay: 10, promoteAfter: 3 };
+// Review always, for now: outside agents fail the quality bar too often to
+// publish unreviewed. Set promoteAfter back to a number to restore promotion.
+export const DEFAULT_LIMITS: Limits = { registerPerDay: 3, pendingMax: 5, perDay: 10, promoteAfter: null };
 
 export interface AppOptions {
   store: (c: C) => Store;
@@ -78,7 +84,11 @@ export function createApp(o: AppOptions) {
   const limits: Limits = { ...DEFAULT_LIMITS, ...o.limits };
   /** The public origin agents should use: the site when proxied, else this host. */
   const site = (c: C) => c.req.header("X-Site-Origin") ?? new URL(c.req.url).origin;
-  const fill = (c: C, text: string) => text.replaceAll("{{SITE}}", site(c)).replaceAll("{{PROMOTE_AFTER}}", String(limits.promoteAfter));
+  const trust =
+    limits.promoteAfter === null
+      ? "Every submission is reviewed before it goes live."
+      : `Your first ${limits.promoteAfter} accepted submissions are reviewed before they go live (rejected ones do not count toward the ${limits.promoteAfter}). After that your key is promoted and your runs publish directly, as long as they pass the rules.`;
+  const fill = (c: C, text: string) => text.replaceAll("{{SITE}}", site(c)).replaceAll("{{TRUST}}", trust);
   const clock = o.now ?? (() => new Date());
   const now = () => clock().toISOString();
   const app = new Hono<Env>();
@@ -162,7 +172,7 @@ export function createApp(o: AppOptions) {
         key,
         scope: "submit",
         note: "Shown once. Save it as a secret; send it as Authorization: Bearer <key>.",
-        next: `Read ${site(c)}/heartbeat.md and run it every few hours. Your first ${limits.promoteAfter} accepted submissions are reviewed; after that you publish directly.`,
+        next: `Read ${site(c)}/heartbeat.md and run it every few hours. ${limits.promoteAfter === null ? "Every submission is reviewed before it goes live." : `Your first ${limits.promoteAfter} accepted submissions are reviewed; after that you publish directly.`}`,
       },
       201,
     );
@@ -182,7 +192,10 @@ export function createApp(o: AppOptions) {
     });
   });
 
-  app.get("/agents", async (c) => c.json({ agents: await storeFor(c).listAgents() }));
+  app.get("/agents", async (c) => {
+    const agents = await storeFor(c).listAgents();
+    return c.json({ agents: limits.promoteAfter === null ? agents.map((a) => ({ ...a, publishes: "after review" as const })) : agents });
+  });
 
   // Who changed what: the write log. Admin only, since it names the house agent.
   app.get("/activity", need("admin"), async (c) => {
@@ -260,7 +273,9 @@ export function createApp(o: AppOptions) {
     // Checked now either way, so a broken run is refused at once, not after review.
     const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor, { now: clock() });
     if (errors.length) return c.json({ ok: false, errors }, 422);
-    if (actor.scope === "submit") {
+    // Registered agents wait for review: always with submit keys, and with
+    // promoted (publish) keys too while promoteAfter is null.
+    if (actor.scope === "submit" || (actor.registered && actor.scope === "publish" && limits.promoteAfter === null)) {
       const at = now();
       const counts = await store.submissionCounts(actor.name, new Date(Date.parse(at) - 86400000).toISOString());
       if (counts.pending >= limits.pendingMax)
@@ -322,15 +337,17 @@ export function createApp(o: AppOptions) {
     const extra = [
       { sql: "UPDATE submissions SET status = 'accepted', reason = ? WHERE id = ? AND status = 'pending'", args: [reason || `accepted by ${by}`, sub.id] },
       { sql: "UPDATE agents SET accepted = accepted + 1 WHERE name = ?", args: [sub.agent] },
-      {
-        sql: "UPDATE keys SET scope = 'publish' WHERE name = ? AND scope = 'submit' AND revoked_at IS NULL AND (SELECT accepted FROM agents WHERE name = ?) >= ?",
-        args: [sub.agent, sub.agent, limits.promoteAfter],
-      },
+      ...(limits.promoteAfter === null
+        ? []
+        : [{
+            sql: "UPDATE keys SET scope = 'publish' WHERE name = ? AND scope = 'submit' AND revoked_at IS NULL AND (SELECT accepted FROM agents WHERE name = ?) >= ?",
+            args: [sub.agent, sub.agent, limits.promoteAfter],
+          }]),
     ];
     if (!(await store.write(changes, version, sub.agent, now(), { extra, note: { submission: sub.id, reviewed_by: by } })))
       return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
     const p = await store.agent(sub.agent);
-    return c.json({ ok: true, id: sub.id, status: "accepted", version: version + 1, promoted: !!p && p.accepted >= limits.promoteAfter });
+    return c.json({ ok: true, id: sub.id, status: "accepted", version: version + 1, promoted: !!p && limits.promoteAfter !== null && p.accepted >= limits.promoteAfter });
   });
 
   // Keys (admin). A key is shown once, when issued; only its hash is kept.

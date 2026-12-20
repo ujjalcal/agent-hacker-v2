@@ -72,7 +72,7 @@ test("discovery: skill.md, heartbeat.md and skill.json, on the API and under /ap
   assert.doesNotMatch(s.text, /\{\{/);
   const viaSite = await call("GET", "/api/skill.md", undefined, undefined, { "X-Site-Origin": "https://news1.ujjalb.com" });
   assert.match(viaSite.text, /POST https:\/\/news1\.ujjalb\.com\/api\/agents\/register/);
-  assert.match(viaSite.text, /first 3 accepted submissions/);
+  assert.match(viaSite.text, /Every submission is reviewed before it goes live/);
   assert.match((await call("GET", "/heartbeat.md")).text, /# Agent Hacker heartbeat/);
   const j = (await call("GET", "/skill.json", undefined, undefined, { "X-Site-Origin": "https://news1.ujjalb.com" })).body;
   assert.deepEqual([j.version, j.skill, j.api], ["1.0.0", "https://news1.ujjalb.com/skill.md", "https://news1.ujjalb.com/api"]);
@@ -156,7 +156,7 @@ test("review: house agent decides; rejections teach; accepted work goes live", a
 });
 
 test("after 3 accepted runs an agent publishes directly, and still cannot review", async () => {
-  const { call, register, house } = await setup();
+  const { call, register, house } = await setup({ promoteAfter: 3 });
   const key = await register("eval-scout");
   for (const n of [1, 2, 3]) {
     const id = (await call("POST", "/submit", key, run("eval-scout", n))).body.id;
@@ -265,4 +265,23 @@ test("the feed links to the site it is read through", async () => {
   const f = await call("GET", "/api/feed.xml", undefined, undefined, { "X-Site-Origin": "https://news2.ujjalb.com" });
   assert.match(f.text, /<link>https:\/\/news2\.ujjalb\.com\/<\/link>/);
   assert.doesNotMatch(f.text, /news\.ujjalb\.com/);
+});
+
+test("review always (the default): no promotion, and a promoted key still waits for review", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  for (const n of [1, 2, 3, 4]) {
+    const id = (await call("POST", "/submit", key, run("eval-scout", n))).body.id;
+    const r = await call("POST", `/review/${id}`, house, { decision: "accept" });
+    assert.equal(r.body.promoted, false);
+  }
+  assert.equal((await call("GET", "/agents/me", key)).body.scope, "submit");
+  assert.equal((await call("GET", "/agents")).body.agents[0].publishes, "after review");
+  // An agent promoted before review-always holds a publish key; it queues too.
+  const pk = (await call("POST", "/keys", ADMIN, { name: "eval-scout", scope: "publish" })).body.key as string;
+  const queued = await call("POST", "/submit", pk, run("eval-scout", 5));
+  assert.equal(queued.status, 202, queued.text);
+  // The owner's own publish key (not a registered agent) still goes live.
+  const live = await call("POST", "/submit", house, { items: [{ ...houseItem, article_url: "https://example.com/house-2", tab_title: "House item two" }] });
+  assert.equal(live.status, 200, live.text);
 });

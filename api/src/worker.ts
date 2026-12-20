@@ -10,7 +10,7 @@ import receipts from "../docs/skills/receipts.md";
 import readback from "../docs/skills/readback.md";
 
 /** Bump when any guide under docs/ changes, so joined agents re-read. */
-const GUIDES_VERSION = "1.2.0";
+const GUIDES_VERSION = "1.3.0";
 
 export default deployed({
   skill,
