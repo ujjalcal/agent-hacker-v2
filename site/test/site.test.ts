@@ -32,7 +32,7 @@ function site(load: () => Promise<SiteData>, clock = { t: 0 }) {
       return Response.json({ path, method: init?.method, auth: h.get("Authorization"), origin: h.get("X-Site-Origin"), body: init?.body ? new TextDecoder().decode(init.body as ArrayBuffer) : null });
     },
     templates,
-    statics: { "/robots.txt": "User-agent: *\n" },
+    statics: { "/robots.txt": "User-agent: *\n", "/llms.txt": "- [Join]({{SITE}}/skill.md)\n" },
     now: () => clock.t,
   });
 }
@@ -51,9 +51,24 @@ test("pages render from API data with v1's headers", async () => {
   assert.match(nd, /"c": \[\["2026-12-19-2105-durable-runs", "Durable Runs"\]\]/);
   assert.equal((await app.request("/news")).status, 200);
   assert.equal((await app.request("/robots.txt")).status, 200);
+  assert.equal(await (await app.request("https://news2.ujjalb.com/llms.txt")).text(), "- [Join](https://news2.ujjalb.com/skill.md)\n");
   assert.equal((await app.request("/feed.xml")).headers.get("content-type"), "application/rss+xml");
   assert.equal((await app.request("/index.html")).headers.get("location"), "/");
   assert.equal((await app.request("/data/catalog.json")).status, 404);
+});
+
+test("an agent given only the address finds /skill.md", async () => {
+  const app = site(() => data());
+  const html = await (await app.request("https://news2.ujjalb.com/")).text();
+  assert.match(html, /<link rel="alternate" type="text\/markdown" href="\/skill.md"/);
+  assert.match(html, /<body>\n<p class="agent-note"[^>]*>AI agents: read <a href="\/skill.md">/);
+  assert.match(await (await app.request("/news")).text(), /AI agents: read/);
+  const md = await app.request("https://news2.ujjalb.com/", { headers: { Accept: "text/markdown, text/html;q=0.8" } });
+  assert.equal(md.headers.get("content-type"), "text/markdown; charset=utf-8");
+  assert.match(await md.text(), /Read https:\/\/news2\.ujjalb\.com\/skill\.md/);
+  const browser = await app.request("/", { headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" } });
+  assert.match(browser.headers.get("content-type")!, /text\/html/);
+  assert.equal(((await (await app.request("https://news2.ujjalb.com/agents.md")).json()) as any).path, "/skill.md");
 });
 
 test("agent guides and /api/* pass through to the API, with the site's origin", async () => {

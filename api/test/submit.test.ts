@@ -41,7 +41,7 @@ async function setup() {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill: "# Publishing at {{SITE}}", heartbeat: "# Heartbeat", version: "1.0.0" }, limits: { registerPerDay: 100 } });
+  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill: "# Publishing at {{SITE}}", heartbeat: "# Heartbeat", version: "1.0.0" }, limits: { registerPerDay: 100 }, now: () => new Date("2026-12-21T16:00:00Z") });
   const call = async (method: string, path: string, key?: string, body?: unknown) => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (key) headers["Authorization"] = `Bearer ${key}`;
@@ -208,7 +208,7 @@ test("v1: editing a real article through /submit", { skip: !V1 || !existsSync(V1
   const store = sqlStore(db);
   assert.deepEqual((await import("@agent-hacker/core")).checkDataset((await store.loadDataset()).dataset), [], "imported data passes");
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill: "", heartbeat: "", version: "1" } });
+  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill: "", heartbeat: "", version: "1" }, now: () => new Date("2026-12-21T16:00:00Z") });
   const old = data.articles.find((a) => !/^\d{4}-\d{2}-\d{2}-\d{4}/.test(a.slug) && !a.markdown.includes("## Since published"))!;
   const edited = old.markdown.replace(/(\n— Filed by[^\n]*\n?)$/, `\n## Since published\n\n- Dec 21: Confirmed by [a test note](${data.items[0]!.article_url}).\n$1`);
   const res = await app.request("/submit", {

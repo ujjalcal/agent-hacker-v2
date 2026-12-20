@@ -47,7 +47,7 @@ async function setup(limits: Partial<Limits> = {}) {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0" }, limits: { registerPerDay: 100, ...limits } });
+  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0" }, limits: { registerPerDay: 100, ...limits }, now: () => new Date("2026-12-21T16:00:00Z") });
   const call = async (method: string, path: string, key?: string, body?: unknown, headers: Record<string, string> = {}) => {
     const h: Record<string, string> = { "Content-Type": "application/json", ...headers };
     if (key) h["Authorization"] = `Bearer ${key}`;
@@ -186,4 +186,24 @@ test("pending limit; acceptance re-checks against current data", async () => {
   const acc = await call("POST", `/review/${first}`, house, { decision: "accept" });
   assert.equal(acc.status, 422);
   assert.ok(rules(acc.body).includes("item.not_yours"));
+});
+
+test("field order is forgiven; future times are refused; pending work can be withdrawn", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  const shuffled = run("eval-scout", 1);
+  const it = shuffled.items[0]!;
+  shuffled.items = [{ summary: it.summary, article_url: it.article_url, filed_by: it.filed_by, org: it.org, doc_type: it.doc_type, tab_title: it.tab_title, published_date: it.published_date, filed_date: it.filed_date }];
+  const ok = await call("POST", "/submit", key, shuffled);
+  assert.equal(ok.status, 202);
+  const late = run("eval-scout", 2);
+  late.receipt.run = "2026-12-22T10:02";
+  late.items[0]!.filed_date = "2026-12-22T10:02";
+  const bad = await call("POST", "/submit", key, late);
+  assert.equal(bad.status, 422);
+  assert.ok(rules(bad.body).includes("submission.future"));
+  const other = await register("other-scout");
+  assert.equal((await call("DELETE", `/submissions/${ok.body.id}`, other)).status, 404);
+  assert.equal((await call("DELETE", `/submissions/${ok.body.id}`, key)).status, 200);
+  assert.equal((await call("POST", `/review/${ok.body.id}`, house, { decision: "accept" })).status, 404);
 });

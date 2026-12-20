@@ -2,7 +2,7 @@
 // rule over the result. Pure; the API stores the result only when there are
 // no errors, so stored data always passes the rules.
 
-import type { Article, Item, Receipt, RuleError, Scope, Submission } from "./types.ts";
+import { ITEM_FIELDS, type Article, type Item, type Receipt, type RuleError, type Scope, type Submission } from "./types.ts";
 import { Errors } from "./rules/errors.ts";
 import { compareItems } from "./rules/items.ts";
 import { checkDataset, type Dataset, type NamedReceipt } from "./rules/index.ts";
@@ -76,12 +76,50 @@ function checkShape(body: unknown, e: Errors): Submission | null {
   return e.list.length ? null : (body as Submission);
 }
 
-export function applySubmission(current: Dataset, body: unknown, actor: Actor): Applied {
+/** America/New_York wall time "YYYY-MM-DDTHH:MM" for an instant (US DST rules). */
+export function etNow(d: Date): string {
+  const y = d.getUTCFullYear();
+  const sunday = (m: number, n: number) => {
+    const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+    return 1 + ((7 - first) % 7) + 7 * (n - 1);
+  };
+  const start = Date.UTC(y, 2, sunday(3, 2), 7); // 2:00 EST = 07:00 UTC
+  const end = Date.UTC(y, 10, sunday(11, 1), 6); // 2:00 EDT = 06:00 UTC
+  const offset = d.getTime() >= start && d.getTime() < end ? -4 : -5;
+  return new Date(d.getTime() + offset * 3600000).toISOString().slice(0, 16);
+}
+
+/** Item fields in v1's order when the set is exactly right; otherwise as sent (the rules report it). */
+function inOrder(it: Item): Item {
+  const keys = Object.keys(it);
+  if (keys.length !== ITEM_FIELDS.length || !ITEM_FIELDS.every((f) => keys.includes(f))) return it;
+  return Object.fromEntries(ITEM_FIELDS.map((f) => [f, it[f]])) as unknown as Item;
+}
+
+export interface ApplyOptions {
+  /** When given, work dated after this instant (New York time, plus 10 minutes) is refused. */
+  now?: Date;
+}
+
+export function applySubmission(current: Dataset, body: unknown, actor: Actor, opts: ApplyOptions = {}): Applied {
   const e = new Errors();
   const changes: Changes = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
-  const sub = checkShape(body, e);
-  if (!sub) return { errors: e.list, changes, dataset: current };
+  const shaped = checkShape(body, e);
+  if (!shaped) return { errors: e.list, changes, dataset: current };
+  const sub: Submission = { ...shaped, ...(shaped.items ? { items: shaped.items.map(inOrder) } : {}) };
   const admin = actor.scope === "admin";
+  if (opts.now) {
+    const limit = etNow(new Date(opts.now.getTime() + 10 * 60000));
+    const late = (t: unknown, what: string, subject: string) => {
+      if (typeof t === "string" && t.slice(0, 16) > limit) e.add("submission.future", `${what} ${t} is later than now (${etNow(opts.now!)} New York time)`, subject);
+    };
+    if (sub.receipt) late(sub.receipt.run, "receipt run", String(sub.receipt.run));
+    for (const it of sub.items ?? []) late(it.filed_date, "filed_date", String(it.article_url));
+    for (const a of sub.articles ?? []) {
+      const m = /^(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})/.exec(a.slug);
+      if (m) late(`${m[1]}T${m[2]}:${m[3]}`, "article time", a.slug);
+    }
+  }
 
   const items = new Map(current.items.map((r) => [r.article_url, r]));
   const seenUrls = new Set<string>();

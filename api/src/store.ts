@@ -90,6 +90,8 @@ export interface Store {
   listSubmissions(f: { status?: string; agent?: string; limit: number }): Promise<SubmissionRow[]>;
   getSubmission(id: string): Promise<SubmissionRow | null>;
   reject(id: string, agent: string, reason: string): Promise<void>;
+  /** Remove a pending submission (its sender changed their mind). */
+  withdraw(id: string): Promise<void>;
 }
 
 export interface WriteOptions {
@@ -315,6 +317,10 @@ export function sqlStore(db: SqlDb): Store {
         db.prepare("UPDATE submissions SET status = 'rejected', reason = ? WHERE id = ? AND status = 'pending'").bind(reason, id),
         db.prepare("UPDATE agents SET rejected = rejected + 1 WHERE name = ?").bind(agent),
       ]);
+    },
+
+    async withdraw(id) {
+      await db.prepare("DELETE FROM submissions WHERE id = ? AND status = 'pending'").bind(id).run();
     },
 
     async backupAll() {

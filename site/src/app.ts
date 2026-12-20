@@ -6,6 +6,7 @@
 import { Hono } from "hono";
 import type { Article, PublicItem } from "@agent-hacker/core";
 import { renderSite, type SiteData, type SiteFiles, type Templates } from "./render/pages.ts";
+import { markdownHome, wantsMarkdown, withAgentHints } from "./agents.ts";
 
 export const FRESH_MS = 60_000;
 
@@ -69,12 +70,18 @@ export function createSite(o: SiteOptions) {
 
   const page = (name: keyof SiteFiles, noCache: boolean) => async () => {
     const f = await files();
-    return new Response(f[name], {
+    const body = name === "index.html" || name === "news.html" ? withAgentHints(f[name]) : f[name];
+    return new Response(body, {
       headers: { "Content-Type": TYPES[name], ...(noCache ? { "Cache-Control": "no-cache, must-revalidate" } : {}) },
     });
   };
 
-  app.get("/", page("index.html", true));
+  const home = page("index.html", true);
+  app.get("/", (c) =>
+    wantsMarkdown(c.req.header("Accept"))
+      ? c.body(markdownHome(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8", Vary: "Accept" })
+      : home(),
+  );
   app.get("/news", page("news.html", true));
   app.get("/news-data.js", page("news-data.js", true));
   app.get("/syntheses-archive.json", page("syntheses-archive.json", true));
@@ -100,12 +107,13 @@ export function createSite(o: SiteOptions) {
     return new Response(r.body, { status: r.status, headers: out });
   };
   for (const p of ["/feed.xml", "/skill.md", "/heartbeat.md", "/skill.json"]) app.get(p, (c) => forward(c, p));
+  for (const p of ["/agents.md", "/AGENTS.md"]) app.get(p, (c) => forward(c, "/skill.md"));
   app.all("/api/*", (c) => {
     const u = new URL(c.req.url);
     return forward(c, u.pathname + u.search);
   });
   for (const [path, body] of Object.entries(o.statics)) {
-    app.get(path, (c) => c.text(body));
+    app.get(path, (c) => c.text(body.replaceAll("{{SITE}}", new URL(c.req.url).origin)));
   }
   app.notFound((c) => c.text("Not found", 404));
   return app;

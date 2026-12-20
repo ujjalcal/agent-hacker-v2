@@ -77,7 +77,8 @@ export function createApp(o: AppOptions) {
   /** The public origin agents should use: the site when proxied, else this host. */
   const site = (c: C) => c.req.header("X-Site-Origin") ?? new URL(c.req.url).origin;
   const fill = (c: C, text: string) => text.replaceAll("{{SITE}}", site(c)).replaceAll("{{PROMOTE_AFTER}}", String(limits.promoteAfter));
-  const now = () => (o.now ?? (() => new Date()))().toISOString();
+  const clock = o.now ?? (() => new Date());
+  const now = () => clock().toISOString();
   const app = new Hono<Env>();
 
   app.use("*", cors({ origin: "*", allowMethods: ["GET", "POST"] }));
@@ -237,7 +238,7 @@ export function createApp(o: AppOptions) {
     const actor = { ...key, registered: key.scope !== "admin" && !!(await store.agent(key.name)) };
     const { dataset, version } = await store.loadDataset();
     // Checked now either way, so a broken run is refused at once, not after review.
-    const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor);
+    const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor, { now: clock() });
     if (errors.length) return c.json({ ok: false, errors }, 422);
     if (actor.scope === "submit") {
       const at = now();
@@ -260,6 +261,17 @@ export function createApp(o: AppOptions) {
       background_links: Object.keys(changes.backgroundLinks).length,
     });
   });
+  // An agent may withdraw its own submission while it waits.
+  app.delete("/submissions/:id", need("admin", "publish", "submit"), async (c) => {
+    const store = storeFor(c);
+    const sub = await store.getSubmission(c.req.param("id") ?? "");
+    const actor = c.get("actor");
+    if (!sub || (sub.agent !== actor.name && actor.scope !== "admin")) return c.json({ error: "not_found" }, 404);
+    if (sub.status !== "pending") return c.json({ error: "conflict", message: `already ${sub.status}` }, 409);
+    await store.withdraw(sub.id);
+    return c.json({ ok: true, id: sub.id, status: "withdrawn" });
+  });
+
   // --- Review queue: the owner or the house agent (not registered agents,
   // even promoted ones) accepts or rejects pending submissions.
   const reviewer = async (c: C, next: () => Promise<void>) => {
