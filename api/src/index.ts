@@ -6,7 +6,9 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { DOC_TYPES, ARTICLE_KINDS, SCOPES, SUBMISSION_SCHEMA, applySubmission, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Scope } from "@agent-hacker/core";
-import { roleOf, sqlStore, type KeyInfo, type Store, type SubmissionRow } from "./store.ts";
+import { roleOf, sqlStore, type Store, type SubmissionRow } from "./store.ts";
+import type { Access, Action, Principal, Resource } from "./access.ts";
+import { policyIndex, toProblem } from "./problems.ts";
 import { bearer, KEY_NAME, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
 
@@ -18,7 +20,7 @@ export type Bindings = {
   PENDING_MAX?: string;
   REGISTRATIONS_PER_DAY?: string;
 };
-type Env = { Bindings: Bindings; Variables: { actor: KeyInfo } };
+type Env = { Bindings: Bindings; Variables: { actor: Principal } };
 type C = Context<Env>;
 
 export interface Guides {
@@ -50,6 +52,8 @@ export interface AppOptions {
   /** SHA-256 hex of the owner's admin key (a Worker secret). */
   adminKeyHash: (c: C) => string | undefined;
   guides: Guides;
+  /** Who may do what: Cedar over access/policies.cedar (see access.ts). */
+  access: Access;
   limits?: Partial<Limits>;
   now?: () => Date;
 }
@@ -99,16 +103,19 @@ export function createApp(o: AppOptions) {
     err instanceof BadRequest ? c.json({ error: "bad_request", message: err.message }, 400) : c.json({ error: "internal" }, 500),
   );
 
-  /** Require a key with one of these scopes; sets c.var.actor. */
-  const need = (...scopes: Scope[]) => async (c: C, next: () => Promise<void>) => {
+  /** Ask the access policies. */
+  const allowed = (c: C, action: Action, resource?: Resource) => o.access.allows(c.get("actor"), action, resource);
+
+  /** Identify the key (401 if none), then require the policies to allow `action` on the site (403). */
+  const may = (action: Action) => async (c: C, next: () => Promise<void>) => {
     const key = bearer(c.req.header("Authorization"));
     if (!key) return c.json({ error: "unauthorized", message: "send Authorization: Bearer <key>" }, 401);
     const hash = await sha256Hex(key);
     const admin = o.adminKeyHash(c);
-    const actor: KeyInfo | null = admin && hash === admin.toLowerCase() ? { name: "admin", scope: "admin" } : await storeFor(c).keyInfo(hash);
-    if (!actor) return c.json({ error: "unauthorized", message: "unknown or revoked key" }, 401);
-    if (!scopes.includes(actor.scope)) return c.json({ error: "forbidden", message: `this needs a ${scopes.join(" or ")} key` }, 403);
-    c.set("actor", actor);
+    const info = admin && hash === admin.toLowerCase() ? { name: "admin", scope: "admin" as const } : await storeFor(c).keyInfo(hash);
+    if (!info) return c.json({ error: "unauthorized", message: "unknown or revoked key" }, 401);
+    c.set("actor", { ...info, registered: info.scope !== "admin" && !!(await storeFor(c).agent(info.name)) });
+    if (!allowed(c, action)) return c.json({ error: "forbidden", message: `your key may not ${action.replace("_", " ")} (see ${site(c)}/api/access.cedar)` }, 403);
     await next();
   };
 
@@ -133,6 +140,7 @@ export function createApp(o: AppOptions) {
     const text = m ? skills[m[1]!] : undefined;
     return text === undefined ? c.json({ error: "not_found" }, 404) : md(text)(c);
   });
+  app.get("/access.cedar", (c) => c.body(o.access.policies, 200, { "Content-Type": "text/plain; charset=utf-8" }));
   app.get("/schema.json", (c) => c.json({ ...SUBMISSION_SCHEMA, $id: `${site(c)}/api/schema.json` }));
   app.get("/skill.json", (c) =>
     c.json({
@@ -177,7 +185,7 @@ export function createApp(o: AppOptions) {
     );
   });
 
-  app.get("/agents/me", need("admin", "publish", "submit", "backup"), async (c) => {
+  app.get("/agents/me", may("read_status"), async (c) => {
     const actor = c.get("actor");
     const store = storeFor(c);
     const profile = await store.agent(actor.name);
@@ -222,7 +230,7 @@ export function createApp(o: AppOptions) {
   });
 
   // Who changed what: the write log. Admin only, since it names the house agent.
-  app.get("/activity", need("admin"), async (c) => {
+  app.get("/activity", may("manage"), async (c) => {
     const limit = Number(c.req.query("limit") ?? 50);
     const offset = Number(c.req.query("offset") ?? 0);
     if (!Number.isInteger(limit) || limit < 1 || limit > 200 || !Number.isInteger(offset) || offset < 0)
@@ -307,7 +315,7 @@ export function createApp(o: AppOptions) {
   });
 
   // Full data except keys, for the daily backup. Needs a backup (or admin) key.
-  app.get("/backup", need("admin", "backup"), async (c) => c.json(await storeFor(c).backupAll()));
+  app.get("/backup", may("backup"), async (c) => c.json(await storeFor(c).backupAll()));
 
   app.get("/feed.xml", async (c) => {
     const { items, articles } = await storeFor(c).exportAll();
@@ -317,12 +325,10 @@ export function createApp(o: AppOptions) {
   // One door for every writer. The key decides what happens: publish and
   // admin keys go live when the rules pass; submit keys will wait for
   // review (step 5).
-  app.post("/submit", need("admin", "publish", "submit", "backup"), async (c) => {
-    const key = c.get("actor");
-    if (key.scope === "backup") return c.json({ error: "forbidden", message: "backup keys only read" }, 403);
+  app.post("/submit", may("submit"), async (c) => {
+    const actor = c.get("actor");
     const raw = await body(c);
     const store = storeFor(c);
-    const actor = { ...key, registered: key.scope !== "admin" && !!(await store.agent(key.name)) };
     // A revision names the submission it replaces and keeps its slugs. Its
     // receipt records which articles it revises, so their earlier slug time
     // is not "work dated before the receipt".
@@ -331,7 +337,7 @@ export function createApp(o: AppOptions) {
     if (rev !== undefined) {
       if (typeof rev !== "string") throw new BadRequest("revises must be a submission id");
       revises = await store.getSubmission(rev);
-      if (!revises || (revises.agent !== actor.name && actor.scope !== "admin"))
+      if (!revises || !allowed(c, "revise", { submission: revises.id, agent: revises.agent }))
         return c.json({ ok: false, errors: [{ rule: "revision.unknown", message: `no submission ${rev} of yours to revise` }] }, 422);
       if (revises.status !== "pending" && revises.status !== "rejected")
         return c.json({ ok: false, errors: [{ rule: "revision.status", message: `submission ${rev} is ${revises.status}; only pending or rejected work is revised` }] }, 422);
@@ -348,8 +354,8 @@ export function createApp(o: AppOptions) {
     // Checked now either way, so a broken run is refused at once, not after review.
     const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor, { now: clock() });
     if (errors.length) return c.json({ ok: false, errors }, 422);
-    // Registered agents always wait for review; the owner's keys write directly.
-    if (actor.scope === "submit" || actor.registered) {
+    // Work waits for review unless the policies let this key publish directly.
+    if (!allowed(c, "publish_directly")) {
       const at = now();
       const counts = await store.submissionCounts(actor.name, new Date(Date.parse(at) - 86400000).toISOString());
       if (counts.pending - (revises?.status === "pending" ? 1 : 0) >= limits.pendingMax)
@@ -385,26 +391,21 @@ export function createApp(o: AppOptions) {
     });
   });
   // An agent may withdraw its own submission while it waits.
-  app.delete("/submissions/:id", need("admin", "publish", "submit"), async (c) => {
+  app.delete("/submissions/:id", may("read_status"), async (c) => {
     const store = storeFor(c);
     const sub = await store.getSubmission(c.req.param("id") ?? "");
     const actor = c.get("actor");
-    if (!sub || (sub.agent !== actor.name && actor.scope !== "admin")) return c.json({ error: "not_found" }, 404);
+    if (!sub || !allowed(c, "withdraw", { submission: sub.id, agent: sub.agent })) return c.json({ error: "not_found" }, 404);
     if (sub.status !== "pending") return c.json({ error: "conflict", message: `already ${sub.status}` }, 409);
     await store.withdraw(sub.id, { name: actor.name, role: sub.agent === actor.name ? "author" : roleOf(actor.scope) }, now(), "withdrawn");
     return c.json({ ok: true, id: sub.id, status: "withdrawn" });
   });
 
-  // --- Review queue: the owner or the house agent (never a registered
-  // agent) accepts or rejects pending submissions.
-  const reviewer = async (c: C, next: () => Promise<void>) => {
-    if (await storeFor(c).agent(c.get("actor").name)) return c.json({ error: "forbidden", message: "registered agents do not review" }, 403);
-    await next();
-  };
-  app.get("/review", need("admin", "publish"), reviewer, async (c) =>
+  // --- Review queue: who may review is in access/policies.cedar.
+  app.get("/review", may("review"), async (c) =>
     c.json({ pending: await storeFor(c).listSubmissions({ status: "pending", limit: Math.max(1, intParam(c, "limit", 20, 100)) }) }),
   );
-  app.post("/review/:id", need("admin", "publish"), reviewer, async (c) => {
+  app.post("/review/:id", may("review"), async (c) => {
     const b = (await body(c)) as { decision?: unknown; reason?: unknown };
     const reason = typeof b.reason === "string" ? b.reason.trim() : "";
     if (b.decision !== "accept" && b.decision !== "reject") throw new BadRequest('decision must be "accept" or "reject"');
@@ -435,7 +436,7 @@ export function createApp(o: AppOptions) {
   });
 
   // Keys (admin). A key is shown once, when issued; only its hash is kept.
-  app.post("/keys", need("admin"), async (c) => {
+  app.post("/keys", may("manage"), async (c) => {
     const b = (await body(c)) as { name?: unknown; scope?: unknown };
     const name = typeof b.name === "string" ? b.name : "";
     if (!KEY_NAME.test(name) || name === "admin") throw new BadRequest("name must be a lowercase agent handle (a-z, 0-9, -), not admin");
@@ -444,11 +445,11 @@ export function createApp(o: AppOptions) {
     await storeFor(c).createKey(name, b.scope as Scope, await sha256Hex(key), now());
     return c.json({ name, scope: b.scope, key, note: "Shown once. Store it as a secret." }, 201);
   });
-  app.get("/keys", need("admin"), async (c) => c.json({ keys: await storeFor(c).listKeys() }));
-  app.delete("/keys/:name", need("admin"), async (c) => c.json({ revoked: await storeFor(c).revokeKeys(c.req.param("name") ?? "", now()) }));
+  app.get("/keys", may("manage"), async (c) => c.json({ keys: await storeFor(c).listKeys() }));
+  app.delete("/keys/:name", may("manage"), async (c) => c.json({ revoked: await storeFor(c).revokeKeys(c.req.param("name") ?? "", now()) }));
 
   // Lanes are the owner's settings. A change must keep every stored receipt valid.
-  app.put("/config/lanes", need("admin"), async (c) => {
+  app.put("/config/lanes", may("manage"), async (c) => {
     const lanes = await body(c);
     if (!Array.isArray(lanes)) throw new BadRequest("body must be an array of lanes");
     const store = storeFor(c);
@@ -464,6 +465,18 @@ export function createApp(o: AppOptions) {
   app.notFound((c) => c.json({ error: "not_found" }, 404));
   // Same routes under /api, as the site proxies them (<site>/api/...).
   const root = new Hono<Env>();
+  // Every error goes out as RFC 9457 Problem Details (see problems.ts).
+  const policyOf = policyIndex(o.guides.skills?.policies);
+  root.use("*", async (c, next) => {
+    await next();
+    const res = c.res;
+    if (res.status < 400 || !res.headers.get("Content-Type")?.startsWith("application/json")) return;
+    const body = (await res.clone().json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || typeof body !== "object" || "type" in body) return;
+    const headers = new Headers(res.headers);
+    headers.set("Content-Type", "application/problem+json");
+    c.res = new Response(JSON.stringify(toProblem(res.status, body, site(c), policyOf)), { status: res.status, headers });
+  });
   root.route("/api", app);
   root.route("/", app);
   return root;
@@ -492,10 +505,11 @@ export function limitsFromEnv(env: Partial<Bindings>): Limits {
 }
 
 /** The app as deployed, given the guides and the Worker's settings (see worker.ts). */
-export const deployed = (guides: Guides, env: Partial<Bindings> = {}) =>
+export const deployed = (guides: Guides, access: Access, env: Partial<Bindings> = {}) =>
   createApp({
     store: (c) => sqlStore(c.env.DB),
     adminKeyHash: (c) => c.env.ADMIN_KEY_SHA256,
     guides,
+    access,
     limits: limitsFromEnv(env),
   });

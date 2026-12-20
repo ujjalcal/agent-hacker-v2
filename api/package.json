@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@agent-hacker/core": "*",
+    "@cedar-policy/cedar-wasm": "^4.16.0",
     "hono": "^4.6.0"
   },
   "devDependencies": {

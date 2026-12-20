@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import type { Item, Lane } from "@agent-hacker/core";
 import { createApp, type Limits } from "../src/index.ts";
 import { sqlStore } from "../src/store.ts";
+import { access } from "./access.ts";
 import { sqliteDb } from "../src/sqlite-node.ts";
 import { configRows, itemRows } from "../src/load.ts";
 import { sha256Hex } from "../src/auth.ts";
@@ -47,7 +48,7 @@ async function setup(limits: Partial<Limits> = {}) {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0" }, limits: { registerPerDay: 100, ...limits }, now: () => new Date("2026-12-21T16:00:00Z") });
+  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0" }, limits: { registerPerDay: 100, ...limits }, now: () => new Date("2026-12-21T16:00:00Z") });
   const call = async (method: string, path: string, key?: string, body?: unknown, headers: Record<string, string> = {}) => {
     const h: Record<string, string> = { "Content-Type": "application/json", ...headers };
     if (key) h["Authorization"] = `Bearer ${key}`;
@@ -226,7 +227,7 @@ test("house rules are served from the site itself, filled with its address", asy
   const db = sqliteDb();
   db.exec(schema);
   const store = sqlStore(db);
-  const app = createApp({ store: () => store, adminKeyHash: () => undefined, guides: { skill, heartbeat, version: "1.2.0", skills: { taste: "# Taste\nSee {{SITE}}/skills/articles.md" } } });
+  const app = createApp({ access, store: () => store, adminKeyHash: () => undefined, guides: { skill, heartbeat, version: "1.2.0", skills: { taste: "# Taste\nSee {{SITE}}/skills/articles.md" } } });
   const r = await app.request("/api/skills/taste.md", { headers: { "X-Site-Origin": "https://news2.ujjalb.com" } });
   assert.equal(r.status, 200);
   assert.match(r.headers.get("content-type") ?? "", /text\/markdown/);

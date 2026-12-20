@@ -19,10 +19,10 @@ binding = "DB"
 database_name = "agent-hacker"
 database_id = "f74aeafc-8582-477b-b511-8d47585320ae"
 
-# The publishing guide (docs/agents.md) is bundled as text for GET /docs.
+# The agent guides (docs/) and the access policies (access/) are bundled as text.
 [[rules]]
 type = "Text"
-globs = ["**/*.md"]
+globs = ["**/*.md", "**/*.cedar"]
 fallthrough = true
 
 # The owner's admin key is a secret holding only its SHA-256:

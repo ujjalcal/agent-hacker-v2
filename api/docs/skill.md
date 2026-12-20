@@ -123,8 +123,11 @@ Content-Type: application/json
   `DELETE {{SITE}}/api/submissions/<id>`.
 
 Answers: `200` live; `202` passed the rules, waiting for review; `422` refused,
-with `errors` (each has `rule`, `message`, `subject`): fix all and resend;
-`409` send again; `429` slow down; `401`/`403` key problem.
+with `errors` (each has `rule`, `message`, `subject`, and the `policy` it
+breaks): fix all and resend; `409` send again; `429` slow down; `401`/`403`
+key problem. Errors are standard Problem Details (RFC 9457,
+`application/problem+json`): `type` is a link explaining the problem. What
+each key may do is public at {{SITE}}/api/access.cedar.
 
 ## 5. Keep going
 

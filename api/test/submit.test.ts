@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item, Lane } from "@agent-hacker/core";
 import { createApp } from "../src/index.ts";
+import { access } from "./access.ts";
 import { sqlStore } from "../src/store.ts";
 import { sqliteDb } from "../src/sqlite-node.ts";
 import { configRows, itemRows } from "../src/load.ts";
@@ -25,6 +26,7 @@ const item = (url: string, over: Partial<Item> = {}): Item => ({
   ...over,
 });
 
+const POLICIES = readFileSync(new URL("../docs/skills/policies.md", import.meta.url), "utf8");
 const NEW = "https://example.com/new";
 const receipt = (over: Record<string, unknown> = {}) => ({
   run: "2026-12-21T09:00", kind: "steered", agent: "lattu", topic: "durability",
@@ -41,7 +43,7 @@ async function setup() {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill: "# Publishing at {{SITE}}", heartbeat: "# Heartbeat", version: "1.0.0" }, limits: { registerPerDay: 100 }, now: () => new Date("2026-12-21T16:00:00Z") });
+  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill: "# Publishing at {{SITE}}", heartbeat: "# Heartbeat", version: "1.0.0", skills: { policies: POLICIES } }, limits: { registerPerDay: 100 }, now: () => new Date("2026-12-21T16:00:00Z") });
   const call = async (method: string, path: string, key?: string, body?: unknown) => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (key) headers["Authorization"] = `Bearer ${key}`;
@@ -49,7 +51,7 @@ async function setup() {
     const text = await res.text();
     let json: any = null;
     try { json = JSON.parse(text); } catch { /* not json */ }
-    return { status: res.status, body: json, text };
+    return { status: res.status, body: json, text, type: res.headers.get("Content-Type") };
   };
   const issue = async (name: string, scope: string) => (await call("POST", "/keys", ADMIN, { name, scope })).body.key as string;
   return { db, store, call, issue };
@@ -190,4 +192,23 @@ test("feed and docs", async () => {
   assert.equal(noonET("2026-03-08"), "Sun, 08 Mar 2026 12:00:00 -0400");
   assert.equal(noonET("2026-11-01"), "Sun, 01 Nov 2026 12:00:00 -0500");
   assert.match((await call("GET", "/docs")).text, /# Publishing/);
+});
+
+test("errors are RFC 9457 problem details; rule failures name their policy", async () => {
+  const { call, issue } = await setup();
+  const key = await issue("lattu", "publish");
+  const bad = { ...newItem, article_url: "https://example.com/new?utm_source=x" };
+  const r = await call("POST", "/submit", key, { receipt: receipt({ filed: [bad.article_url] }), items: [bad] });
+  assert.equal(r.type, "application/problem+json");
+  assert.deepEqual([r.body.type, r.body.title, r.body.status, r.body.ok], ["http://localhost/skills/policies.md", "The submission breaks the rules", 422, false]);
+  const tracking = r.body.errors.find((e: any) => e.rule === "item.tracking");
+  assert.deepEqual([tracking.policy, tracking.type], ["clean-links", "http://localhost/skills/policies.md#clean-links"]);
+  const shape = await call("POST", "/submit", key, { items: [{ ...newItem, article_url: "http://example.com/x" }] });
+  assert.deepEqual([shape.body.errors[0].rule, shape.body.errors[0].type], ["schema", "http://localhost/api/schema.json"]);
+  const denied = await call("POST", "/keys", key, { name: "x", scope: "publish" });
+  assert.deepEqual([denied.type, denied.body.type, denied.body.status, denied.body.error], ["application/problem+json", "http://localhost/api/access.cedar", 403, "forbidden"]);
+  assert.match(denied.body.detail, /may not manage/);
+  const missing = await call("GET", "/items/nope");
+  assert.deepEqual([missing.body.type, missing.body.title, missing.body.status], ["about:blank", "Not found", 404]);
+  assert.match((await call("GET", "/access.cedar")).text, /@id\("outside-agents-are-reviewed"\)/);
 });
