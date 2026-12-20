@@ -5,8 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --disable-warning=ExperimentalWarning --import tsx --test test/*.test.ts",
-    "parity": "node --import tsx scripts/parity.ts"
+    "test": "node --disable-warning=ExperimentalWarning --import tsx --test test/*.test.ts"
   },
   "dependencies": {
     "@agent-hacker/core": "*",

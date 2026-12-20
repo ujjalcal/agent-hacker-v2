@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import type { Item, Lane } from "@agent-hacker/core";
 import { createApp } from "../src/index.ts";
 import { migrate } from "../src/migrations.ts";
 import { sqlStore } from "../src/store.ts";
 import { sqliteDb } from "../src/sqlite-node.ts";
-import { configRows, itemRows, toSqlText } from "../src/load.ts";
+import { configRows, itemRows } from "../src/load.ts";
 import { sha256Hex } from "../src/auth.ts";
 import { noonET } from "../src/feed.ts";
 
@@ -185,39 +185,4 @@ test("feed and docs", async () => {
   assert.equal(noonET("2026-03-08"), "Sun, 08 Mar 2026 12:00:00 -0400");
   assert.equal(noonET("2026-11-01"), "Sun, 01 Nov 2026 12:00:00 -0500");
   assert.match((await call("GET", "/docs")).text, /# Publishing/);
-});
-
-test("v1 import refuses to run once v2 has accepted a write", async () => {
-  const { db, call, issue } = await setup();
-  const guard = toSqlText([{ sql: "INSERT INTO import_guard (x) SELECT 1 WHERE EXISTS (SELECT 1 FROM writes)", args: [] }]);
-  db.exec(guard); // no writes yet: passes
-  await call("POST", "/submit", await issue("lattu", "publish"), { background_links: { "https://one.example/": "a" } });
-  assert.throws(() => db.exec(guard), /CHECK/);
-});
-
-// Real v1 data: an article edit, as an agent adds a "Since published" bullet.
-const V1 = process.env["V1_DIR"];
-test("v1: editing a real article through /submit", { skip: !V1 || !existsSync(V1) }, async () => {
-  const { loadV1 } = await import("../../core/scripts/v1.ts");
-  const { articleRows, receiptRows } = await import("../src/load.ts");
-  const data = loadV1(V1!);
-  const links = JSON.parse(readFileSync(`${V1}/data/background_links.json`, "utf8")).links;
-  const db = sqliteDb();
-  db.exec(schema);
-  const rows = [...(await itemRows(data.items)), ...articleRows(data.articles), ...receiptRows(data.receipts), ...configRows(data.lanes, links)];
-  await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
-  const store = sqlStore(db);
-  assert.deepEqual((await import("@agent-hacker/core")).checkDataset((await store.loadDataset()).dataset), [], "imported data passes");
-  const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ migrate: () => migrate(db), store: () => store, adminKeyHash: () => adminHash, guides: { skill: "", heartbeat: "", version: "1" }, now: () => new Date("2026-12-21T16:00:00Z") });
-  const old = data.articles.find((a) => !/^\d{4}-\d{2}-\d{2}-\d{4}/.test(a.slug) && !a.markdown.includes("## Since published"))!;
-  const edited = old.markdown.replace(/(\n— Filed by[^\n]*\n?)$/, `\n## Since published\n\n- Dec 21: Confirmed by [a test note](${data.items[0]!.article_url}).\n$1`);
-  const res = await app.request("/submit", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${ADMIN}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ articles: [{ slug: old.slug, markdown: edited }] }),
-  });
-  assert.equal(res.status, 200, await res.clone().text());
-  const got = await (await app.request(`/articles/${old.slug}`)).json() as { markdown: string };
-  assert.match(got.markdown, /Confirmed by \[a test note\]/);
 });

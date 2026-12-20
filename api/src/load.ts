@@ -66,13 +66,3 @@ export function configRows(lanes: readonly Lane[], backgroundLinks: Record<strin
   ];
 }
 
-/** SQL text for `wrangler d1 execute --file`: literals inlined and escaped. */
-export function toSqlText(rows: readonly Row[]): string {
-  const lit = (v: string | number) => (typeof v === "number" ? String(v) : `'${v.replace(/'/g, "''")}'`);
-  return rows
-    .map((r) => {
-      let i = 0;
-      return r.sql.replace(/\?/g, () => lit(r.args[i++]!)) + ";";
-    })
-    .join("\n") + "\n";
-}

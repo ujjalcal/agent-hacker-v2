@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import type { Article, Item } from "@agent-hacker/core";
 import { createApp } from "../src/index.ts";
 import { migrate } from "../src/migrations.ts";
 import { sqlStore, ftsQuery } from "../src/store.ts";
 import { sqliteDb } from "../src/sqlite-node.ts";
-import { articleRows, itemRows, toSqlText } from "../src/load.ts";
+import { articleRows, itemRows } from "../src/load.ts";
 
 const schema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 
@@ -135,26 +135,4 @@ test("writes need a key; unknown routes 404", async () => {
   const app = await setup();
   assert.equal((await app.request("/submit", { method: "POST" })).status, 401);
   assert.equal((await app.request("/nope")).status, 404);
-});
-
-test("SQL text escapes quotes", () => {
-  assert.equal(toSqlText([{ sql: "INSERT INTO t VALUES (?, ?)", args: ["it's ?", 3] }]), "INSERT INTO t VALUES ('it''s ?', 3);\n");
-});
-
-// Optional: real v1 data. V1_DIR=/path/to/agent-hacker npm test -w api
-const V1 = process.env["V1_DIR"];
-test("v1 import round-trips", { skip: !V1 || !existsSync(V1) }, async () => {
-  const { loadV1 } = await import("../../core/scripts/v1.ts");
-  const data = loadV1(V1!);
-  const db = sqliteDb();
-  db.exec(schema);
-  const rows = [...(await itemRows(data.items)), ...articleRows(data.articles)];
-  await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
-  const app = createApp({ migrate: () => migrate(db), store: () => sqlStore(db), adminKeyHash: () => undefined, guides: { skill: "", heartbeat: "", version: "1" } });
-  const r = await get(app, "/export");
-  assert.equal(r.body.items.length, data.items.length);
-  assert.equal(r.body.articles.length, data.articles.length);
-  assert.doesNotMatch(JSON.stringify(r.body), /specialization:|"filed_by"/);
-  const first = (await get(app, "/items?limit=1")).body.items[0];
-  assert.equal(first.article_url, data.items[0]!.article_url, "same order as v1 catalog");
 });

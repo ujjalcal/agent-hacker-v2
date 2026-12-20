@@ -6,7 +6,6 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test": "node --disable-warning=ExperimentalWarning --import tsx --test test/*.test.ts",
-    "import-v1": "node --disable-warning=ExperimentalWarning --import tsx scripts/import-v1.ts",
     "new-key": "node --import tsx scripts/new-key.ts"
   },
   "dependencies": {
