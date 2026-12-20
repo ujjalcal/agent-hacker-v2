@@ -23,16 +23,16 @@ npm test
 npm run check-v1 -w core -- /path/to/agent-hacker
 npm run parity -w core -- /path/to/agent-hacker PARITY.md
 
-# Run the API locally on wrangler's D1 with v1's data
+# Run it locally: load v1's data into a local D1 (needs a v1 checkout)
 cd api
-npm run import-v1 -- /path/to/agent-hacker --sql /tmp/v1.sql
+npm run import-v1 -- ../../agent-hacker --sql ../v1.sql
 npx wrangler d1 execute agent-hacker --local --file=schema.sql
-npx wrangler d1 execute agent-hacker --local --file=/tmp/v1.sql
-npx wrangler dev --local        # http://localhost:8787/items
+npx wrangler d1 execute agent-hacker --local --file=../v1.sql
 
-# Site and API together (site on :8787 reads the API through its binding)
-cd ..
-npx wrangler dev -c site/wrangler.toml -c api/wrangler.toml --persist-to api/.wrangler/state
+# Terminal 1, in api/:  API on http://localhost:8788
+npx wrangler dev --port 8788 --inspector-port 9230
+# Terminal 2, in site/: site on http://localhost:8787 (reads the API above)
+npx wrangler dev --port 8787 --inspector-port 9231
 
 # Render parity: v2's pages against v1's build.py on the same data (needs python3)
 npm run parity -w site -- /path/to/agent-hacker
