@@ -4,6 +4,7 @@
 
 CREATE TABLE IF NOT EXISTS items (
   article_url    TEXT PRIMARY KEY,
+  id             TEXT NOT NULL UNIQUE,  -- first 12 hex of sha256(article_url)
   published_date TEXT NOT NULL,
   filed_date     TEXT NOT NULL,
   org            TEXT NOT NULL,
@@ -21,6 +22,7 @@ CREATE TABLE IF NOT EXISTS articles (
 );
 CREATE INDEX IF NOT EXISTS articles_kind ON articles (kind, slug DESC);
 
+-- Receipts are kept for the rules and the owner; no open read returns them.
 CREATE TABLE IF NOT EXISTS receipts (
   run  TEXT PRIMARY KEY,
   kind TEXT NOT NULL,
@@ -48,7 +50,7 @@ CREATE TABLE IF NOT EXISTS keys (
 
 -- Full-text search over items and articles (FTS5).
 CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5 (
-  ref UNINDEXED,   -- article_url or slug
+  ref UNINDEXED,   -- item id or article slug
   type UNINDEXED,  -- 'item' or 'article'
   title,
   body

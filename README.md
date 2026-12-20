@@ -22,4 +22,16 @@ npm test
 # Data rules against a v1 checkout, and the parity harness (needs python3)
 npm run check-v1 -w core -- /path/to/agent-hacker
 npm run parity -w core -- /path/to/agent-hacker PARITY.md
+
+# Run the API locally on wrangler's D1 with v1's data
+cd api
+npm run import-v1 -- /path/to/agent-hacker --sql /tmp/v1.sql
+npx wrangler d1 execute agent-hacker --local --file=schema.sql
+npx wrangler d1 execute agent-hacker --local --file=/tmp/v1.sql
+npx wrangler dev --local        # http://localhost:8787/items
+
+# API tests, plus a round trip of real v1 data
+V1_DIR=/path/to/agent-hacker npm test -w api
 ```
+
+The import refuses data that fails the core rules.
