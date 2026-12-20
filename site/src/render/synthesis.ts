@@ -3,7 +3,6 @@
 
 import { kindRule, slugParts, type Article } from "@agent-hacker/core";
 import { inlineMd, sanitize } from "./markdown.ts";
-import { renderMermaid } from "./mermaid.ts";
 import { cmpTuple, esc, MONTHS3 } from "./html.ts";
 
 const SIGNATURE = /^(?:—\s*)?(?:Filed by\s+)?[a-z0-9][a-z0-9-]* \(specialization: [^)]+\), \d{4}-\d{2}-\d{2}$/;
@@ -110,7 +109,7 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
   const lines = withContinued(raw.replace(/\n$/, "").split(/\r?\n/), p.date, children);
   let title: string | null = null;
   let meta: Record<string, unknown> | null = null;
-  type Entry = ["svg" | "li" | "p", string];
+  type Entry = ["pre" | "li" | "p", string];
   const blocks: [string | null, Entry[]][] = [];
   let cur: [string | null, Entry[]] | null = null;
   const ensure = () => {
@@ -121,11 +120,11 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
   while (i < lines.length) {
     const line = rstrip(lines[i]!);
     i++;
-    if (line.startsWith("```mermaid")) {
+    if (line.startsWith("```")) {
       const fence: string[] = [];
       while (i < lines.length && !lines[i]!.startsWith("```")) fence.push(lines[i++]!);
       i++;
-      ensure()[1].push(["svg", renderMermaid(fence, a.slug)]);
+      ensure()[1].push(["pre", fence.join("\n")]);
     } else if (line.startsWith("# ")) title = strip(line.slice(2));
     else if (line.startsWith("<!-- agent-hacker ")) meta = JSON.parse(line.slice("<!-- agent-hacker ".length, -" -->".length));
     else if (line.startsWith("## ")) blocks.push((cur = [strip(line.slice(3)), []]));
@@ -155,7 +154,7 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
       if (run.length) parts.push(`<ul class="synth-list ${cls}">`, ...run.splice(0), "</ul>");
     };
     for (const [kind, text] of entries) {
-      if (kind === "svg") (flush(), parts.push(text));
+      if (kind === "pre") (flush(), parts.push(`<pre class="synth-code">${esc(text, false)}</pre>`));
       else if (kind === "li") run.push(`<li>${inlineMd(text)}</li>`);
       else (flush(), parts.push(`<p class="synth-p">${inlineMd(text)}</p>`));
     }

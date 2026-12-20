@@ -192,19 +192,7 @@ a{color:inherit}
 #synthBody a:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:3px}
 .intro-list,.verdict-list,.notes-list{display:grid;grid-template-columns:minmax(0,1fr);gap:2px 44px}
 .synth-list li{min-width:0;overflow-wrap:break-word}
-.seq-diagram{overflow-x:auto;margin:0 0 18px;padding:10px 4px;border:1px solid var(--line-soft);border-radius:10px;background:var(--paper)}
-.seq-diagram svg{display:block;width:100%;min-width:640px;height:auto;color:var(--ink);font-family:inherit}
-.seq-actor{fill:var(--green-soft);stroke:var(--green)}
-.seq-actor-label{fill:var(--navy-deep);font-size:12.5px;font-weight:700}
-.seq-life{stroke:var(--line);stroke-dasharray:3 4}
-.seq-msg{stroke:var(--green-dark);stroke-width:1.7;fill:none}
-.seq-reply{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:6 4;fill:none}
-.seq-arrow{fill:var(--green-dark)}
-.seq-label{fill:var(--ink);font-size:12px;paint-order:stroke;stroke:var(--paper);stroke-width:3.5px;stroke-linejoin:round}
-.seq-note{fill:var(--cream);stroke:var(--line)}
-.seq-note-label{fill:var(--muted);font-size:12px;font-style:italic}
-.seq-frame{fill:none;stroke:var(--line);stroke-width:1.2}
-.seq-frame-label{fill:var(--muted);font-size:11.5px;font-weight:700;paint-order:stroke;stroke:var(--paper);stroke-width:3.5px}
+.synth-code{overflow-x:auto;margin:0 0 18px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:10px;background:var(--paper);font-size:12.5px;white-space:pre}
 
 @media (min-width:900px){
   .intro-list,.verdict-list,.notes-list{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}

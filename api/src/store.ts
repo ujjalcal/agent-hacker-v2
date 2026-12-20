@@ -1,5 +1,5 @@
-// The only place that knows where data lives. Routes talk to a Store; the
-// Store talks SQL through SqlDb, which D1 satisfies directly. Moving off
+// The only place that knows where data lives. Routes talk to the store; it
+// talks SQL through SqlDb, which D1 satisfies directly. Moving off
 // Cloudflare means handing it a SQLite file instead (see sqlite-node.ts).
 
 import {
@@ -52,58 +52,6 @@ export interface SearchHit {
   ref: string;
   title: string;
   snippet: string;
-}
-
-export interface Store {
-  listItems(f: ItemFilter): Promise<{ items: PublicItem[]; total: number }>;
-  getItem(id: string): Promise<PublicItem | null>;
-  listArticles(kind: string | undefined, limit: number, offset: number): Promise<{ articles: ArticleSummary[]; total: number }>;
-  getArticle(slug: string): Promise<PublicArticle | null>;
-  search(q: string, limit: number): Promise<SearchHit[]>;
-  /** Everything public, for agents that want files to grep. */
-  exportAll(): Promise<{ items: PublicItem[]; articles: PublicArticle[] }>;
-  /** Name and scope of an active key, or null. */
-  keyInfo(keyHash: string): Promise<KeyInfo | null>;
-  createKey(name: string, scope: Scope, keyHash: string, at: string): Promise<void>;
-  listKeys(): Promise<(KeyInfo & { created_at: string; revoked_at: string | null })[]>;
-  /** Revoke every active key with this name; returns how many. */
-  revokeKeys(name: string, at: string): Promise<number>;
-  /** Every stored record except keys, for the daily backup. */
-  backupAll(): Promise<Record<string, unknown>>;
-  /** Everything the rules look at, plus the current write version. */
-  loadDataset(): Promise<{ dataset: Dataset; version: number }>;
-  /**
-   * Store checked changes as write number `version + 1`, in one transaction.
-   * Returns false if another write took that number first; nothing is stored.
-   */
-  write(changes: Changes, version: number, actor: string, at: string, opts?: WriteOptions): Promise<boolean>;
-
-  // --- registered agents and the review queue (step 5)
-  /** Create an agent and its submit key together. False if the name is taken. */
-  registerAgent(a: { name: string; description: string; homepage: string | null }, keyHash: string, at: string): Promise<boolean>;
-  /** Registrations from this (hashed) address since `since`; logs this one. */
-  countRegistrations(ipHash: string, since: string, at: string): Promise<number>;
-  agent(name: string): Promise<AgentProfile | null>;
-  /** Registered agents with an active key, newest first, and how their work goes live. */
-  listAgents(): Promise<(Omit<AgentProfile, "rejected"> & { publishes: "after review" | "directly" })[]>;
-  /** The write log, newest first: who changed what, and when. */
-  activity(f: { actor?: string | undefined; limit: number; offset: number }): Promise<{ version: number; at: string; actor: string; summary: unknown }[]>;
-  /**
-   * Queue a submission. With `revises`, it replaces that one: a pending one
-   * is marked withdrawn ("replaced by <id>") in the same transaction.
-   */
-  addSubmission(id: string, agent: string, doc: unknown, at: string, revises?: string | null): Promise<void>;
-  /** Pending count for an agent, and how many it sent since `since`. */
-  submissionCounts(agent: string, since: string): Promise<{ pending: number; recent: number }>;
-  listSubmissions(f: { status?: string; agent?: string; limit: number }): Promise<SubmissionRow[]>;
-  getSubmission(id: string): Promise<SubmissionRow | null>;
-  reject(id: string, agent: string, reason: string, by: Decider, at: string): Promise<void>;
-  /** Mark a pending submission withdrawn. Nothing is ever deleted. */
-  withdraw(id: string, by: Decider, at: string, reason: string): Promise<void>;
-  /** Every version of an article, oldest first: each submission that carried its slug. */
-  articleHistory(slug: string): Promise<SubmissionRow[]>;
-  /** For each article with a recorded history: who let its live version through, and its revision number. */
-  articleReviews(): Promise<Map<string, ArticleReview>>;
 }
 
 /** Who made a decision. `role` is what the public sees; `name` stays private. */
@@ -193,9 +141,12 @@ export function ftsQuery(q: string): string | null {
   return words.length ? words.map((w) => `"${w}"`).join(" ") : null;
 }
 
-export function sqlStore(db: SqlDb): Store {
+/** The store's operations; one implementation, over any SqlDb. */
+export type Store = ReturnType<typeof sqlStore>;
+
+export function sqlStore(db: SqlDb) {
   return {
-    async listItems(f) {
+    async listItems(f: ItemFilter): Promise<{ items: PublicItem[]; total: number }> {
       const where: string[] = [];
       const args: unknown[] = [];
       if (f.org !== undefined) (where.push("org = ?"), args.push(f.org));
@@ -213,12 +164,12 @@ export function sqlStore(db: SqlDb): Store {
       return { items: rows.results.map(toItem), total: count?.n ?? 0 };
     },
 
-    async getItem(id) {
+    async getItem(id: string): Promise<PublicItem | null> {
       const r = await db.prepare("SELECT id, doc FROM items WHERE id = ?").bind(id).first<ItemRow>();
       return r ? toItem(r) : null;
     },
 
-    async listArticles(kind, limit, offset) {
+    async listArticles(kind: string | undefined, limit: number, offset: number): Promise<{ articles: ArticleSummary[]; total: number }> {
       const w = kind === undefined ? "" : " WHERE kind = ?";
       const args = kind === undefined ? [] : [kind];
       const [rows, count] = await Promise.all([
@@ -229,12 +180,12 @@ export function sqlStore(db: SqlDb): Store {
       return { articles: rows.results.map((r) => summary(toArticle(r))), total: count?.n ?? 0 };
     },
 
-    async getArticle(slug) {
+    async getArticle(slug: string): Promise<PublicArticle | null> {
       const r = await db.prepare("SELECT slug, doc FROM articles WHERE slug = ?").bind(slug).first<ArticleRow>();
       return r ? toArticle(r) : null;
     },
 
-    async search(q, limit) {
+    async search(q: string, limit: number): Promise<SearchHit[]> {
       const fts = ftsQuery(q);
       if (!fts) return [];
       const rows = await db
@@ -247,7 +198,8 @@ export function sqlStore(db: SqlDb): Store {
       return rows.results;
     },
 
-    async exportAll() {
+    /** Everything public, for agents that want files to grep. */
+    async exportAll(): Promise<{ items: PublicItem[]; articles: PublicArticle[] }> {
       const [items, articles] = await Promise.all([
         db.prepare("SELECT id, doc FROM items ORDER BY published_date DESC, article_url").all<ItemRow>(),
         db.prepare("SELECT slug, doc FROM articles ORDER BY slug DESC").all<ArticleRow>(),
@@ -255,31 +207,34 @@ export function sqlStore(db: SqlDb): Store {
       return { items: items.results.map(toItem), articles: articles.results.map(toArticle) };
     },
 
-    async keyInfo(keyHash) {
+    /** Name and scope of an active key, or null. */
+    async keyInfo(keyHash: string): Promise<KeyInfo | null> {
       return db
         .prepare("SELECT name, scope FROM keys WHERE key_hash = ? AND revoked_at IS NULL")
         .bind(keyHash)
         .first<KeyInfo>();
     },
 
-    async createKey(name, scope, keyHash, at) {
+    async createKey(name: string, scope: Scope, keyHash: string, at: string): Promise<void> {
       await db.prepare("INSERT INTO keys (key_hash, name, scope, created_at) VALUES (?, ?, ?, ?)").bind(keyHash, name, scope, at).run();
     },
 
-    async listKeys() {
+    async listKeys(): Promise<(KeyInfo & { created_at: string; revoked_at: string | null })[]> {
       const r = await db
         .prepare("SELECT name, scope, created_at, revoked_at FROM keys ORDER BY created_at")
         .all<KeyInfo & { created_at: string; revoked_at: string | null }>();
       return r.results;
     },
 
-    async revokeKeys(name, at) {
+    /** Revoke every active key with this name; returns how many. */
+    async revokeKeys(name: string, at: string): Promise<number> {
       const before = await db.prepare("SELECT count(*) AS n FROM keys WHERE name = ? AND revoked_at IS NULL").bind(name).first<{ n: number }>();
       await db.prepare("UPDATE keys SET revoked_at = ? WHERE name = ? AND revoked_at IS NULL").bind(at, name).run();
       return before?.n ?? 0;
     },
 
-    async registerAgent(a, keyHash, at) {
+    /** Create an agent and its submit key together. False if the name is taken. */
+    async registerAgent(a: { name: string; description: string; homepage: string | null }, keyHash: string, at: string): Promise<boolean> {
       const taken = await db
         .prepare("SELECT (SELECT count(*) FROM agents WHERE name = ?) + (SELECT count(*) FROM keys WHERE name = ?) AS n")
         .bind(a.name, a.name)
@@ -297,30 +252,33 @@ export function sqlStore(db: SqlDb): Store {
       }
     },
 
-    async countRegistrations(ipHash, since, at) {
+    /** Registrations from this (hashed) address since `since`; logs this one. */
+    async countRegistrations(ipHash: string, since: string, at: string): Promise<number> {
       const r = await db.prepare("SELECT count(*) AS n FROM register_log WHERE ip_hash = ? AND at >= ?").bind(ipHash, since).first<{ n: number }>();
       await db.prepare("INSERT INTO register_log (ip_hash, at) VALUES (?, ?)").bind(ipHash, at).run();
       return r?.n ?? 0;
     },
 
-    async agent(name) {
+    async agent(name: string): Promise<AgentProfile | null> {
       return db
         .prepare("SELECT name, description, homepage, created_at, accepted, rejected FROM agents WHERE name = ?")
         .bind(name)
         .first<AgentProfile>();
     },
 
-    async listAgents() {
+    /** Registered agents with an active key, newest first. */
+    async listAgents(): Promise<(Omit<AgentProfile, "rejected"> & { publishes: "after review" })[]> {
       const r = await db
         .prepare(
           `SELECT a.name, a.description, a.homepage, a.created_at, a.accepted, k.scope FROM agents a
            JOIN keys k ON k.name = a.name AND k.revoked_at IS NULL ORDER BY a.created_at DESC`,
         )
         .all<Omit<AgentProfile, "rejected"> & { scope: string }>();
-      return r.results.map(({ scope, ...a }) => ({ ...a, publishes: scope === "publish" ? ("directly" as const) : ("after review" as const) }));
+      return r.results.map(({ scope: _s, ...a }) => ({ ...a, publishes: "after review" as const }));
     },
 
-    async activity(f) {
+    /** The write log, newest first: who changed what, and when. */
+    async activity(f: { actor?: string | undefined; limit: number; offset: number }): Promise<{ version: number; at: string; actor: string; summary: unknown }[]> {
       const w = f.actor ? " WHERE actor = ?" : "";
       const args: unknown[] = f.actor ? [f.actor] : [];
       const r = await db
@@ -330,7 +288,8 @@ export function sqlStore(db: SqlDb): Store {
       return r.results.map((x) => ({ ...x, summary: JSON.parse(x.summary) as unknown }));
     },
 
-    async addSubmission(id, agent, doc, at, revises = null) {
+    /** Queue a submission. With `revises`, a pending one it replaces is marked withdrawn in the same transaction. */
+    async addSubmission(id: string, agent: string, doc: unknown, at: string, revises: string | null = null): Promise<void> {
       await db.batch([
         ...(revises
           ? [
@@ -345,7 +304,8 @@ export function sqlStore(db: SqlDb): Store {
       ]);
     },
 
-    async submissionCounts(agent, since) {
+    /** Pending count for an agent, and how many it sent since `since`. */
+    async submissionCounts(agent: string, since: string): Promise<{ pending: number; recent: number }> {
       const r = await db
         .prepare(
           "SELECT (SELECT count(*) FROM submissions WHERE agent = ? AND status = 'pending') AS pending, (SELECT count(*) FROM submissions WHERE agent = ? AND created_at >= ?) AS recent",
@@ -355,7 +315,7 @@ export function sqlStore(db: SqlDb): Store {
       return { pending: r?.pending ?? 0, recent: r?.recent ?? 0 };
     },
 
-    async listSubmissions(f) {
+    async listSubmissions(f: { status?: string; agent?: string; limit: number }): Promise<SubmissionRow[]> {
       const where: string[] = [];
       const args: unknown[] = [];
       if (f.status) (where.push("status = ?"), args.push(f.status));
@@ -368,7 +328,7 @@ export function sqlStore(db: SqlDb): Store {
       return rows.results.map((r) => ({ ...r, doc: JSON.parse(r.doc) as unknown }));
     },
 
-    async getSubmission(id) {
+    async getSubmission(id: string): Promise<SubmissionRow | null> {
       const r = await db
         .prepare(`SELECT ${SUB_COLS} FROM submissions WHERE id = ?`)
         .bind(id)
@@ -376,7 +336,7 @@ export function sqlStore(db: SqlDb): Store {
       return r ? { ...r, doc: JSON.parse(r.doc) as unknown } : null;
     },
 
-    async reject(id, agent, reason, by, at) {
+    async reject(id: string, agent: string, reason: string, by: Decider, at: string): Promise<void> {
       await db.batch([
         db
           .prepare("UPDATE submissions SET status = 'rejected', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'")
@@ -385,14 +345,16 @@ export function sqlStore(db: SqlDb): Store {
       ]);
     },
 
-    async withdraw(id, by, at, reason) {
+    /** Mark a pending submission withdrawn. Nothing is ever deleted. */
+    async withdraw(id: string, by: Decider, at: string, reason: string): Promise<void> {
       await db
         .prepare("UPDATE submissions SET status = 'withdrawn', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'")
         .bind(reason, by.name, by.role, at, id)
         .run();
     },
 
-    async articleHistory(slug) {
+    /** Every version of an article, oldest first: each submission that carried its slug. */
+    async articleHistory(slug: string): Promise<SubmissionRow[]> {
       const rows = await db
         .prepare(
           `SELECT ${SUB_COLS} FROM submissions s WHERE EXISTS (SELECT 1 FROM json_each(s.doc, '$.articles') j WHERE json_extract(j.value, '$.slug') = ?) ORDER BY created_at, rowid`,
@@ -402,7 +364,8 @@ export function sqlStore(db: SqlDb): Store {
       return rows.results.map((r) => ({ ...r, doc: JSON.parse(r.doc) as unknown }));
     },
 
-    async articleReviews() {
+    /** Per article with a history: who let its live version through, and its revision number. */
+    async articleReviews(): Promise<Map<string, ArticleReview>> {
       const rows = await db
         .prepare(
           `SELECT json_extract(j.value, '$.slug') AS slug, s.status, s.agent, s.decided_by, s.decided_role, s.decided_at
@@ -420,7 +383,8 @@ export function sqlStore(db: SqlDb): Store {
       return out;
     },
 
-    async backupAll() {
+    /** Every stored record except keys, for the daily backup. */
+    async backupAll(): Promise<Record<string, unknown>> {
       const all = async (sql: string) => (await db.prepare(sql).all<Record<string, unknown>>()).results;
       const docs = (rows: Record<string, unknown>[]) => rows.map((r) => JSON.parse(String(r["doc"])) as unknown);
       const [items, articles, receipts, config, writes, submissions, agents] = await Promise.all([
@@ -443,7 +407,8 @@ export function sqlStore(db: SqlDb): Store {
       };
     },
 
-    async loadDataset() {
+    /** Everything the rules look at, plus the current write version. */
+    async loadDataset(): Promise<{ dataset: Dataset; version: number }> {
       const [items, articles, receipts, config, ver] = await Promise.all([
         db.prepare("SELECT doc FROM items").all<{ doc: string }>(),
         db.prepare("SELECT doc FROM articles").all<{ doc: string }>(),
@@ -465,7 +430,8 @@ export function sqlStore(db: SqlDb): Store {
       return { dataset, version: ver?.v ?? 0 };
     },
 
-    async write(ch, version, actor, at, opts = {}) {
+    /** Store checked changes as write `version + 1`, in one transaction. False if another write took that number. */
+    async write(ch: Changes, version: number, actor: string, at: string, opts: WriteOptions = {}): Promise<boolean> {
       const { lanes, extra = [], note = {} } = opts;
       const rows: Row[] = [];
       const summary = {

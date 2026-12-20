@@ -29,14 +29,20 @@ CREATE TABLE IF NOT EXISTS receipts (
   doc  TEXT NOT NULL CHECK (json_valid(doc))
 );
 
--- Submissions from `submit` keys, waiting for review (step 5).
+-- Every version of every submission is kept: revisions link to the one
+-- they replace, decisions record who made them, and triggers (below) refuse
+-- deletes and edits. A pending row may change status once.
 CREATE TABLE IF NOT EXISTS submissions (
-  id         TEXT PRIMARY KEY,
-  agent      TEXT NOT NULL,
-  status     TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'rejected')),
-  created_at TEXT NOT NULL,
-  doc        TEXT NOT NULL CHECK (json_valid(doc)),
-  reason     TEXT
+  id           TEXT PRIMARY KEY,
+  agent        TEXT NOT NULL,
+  status       TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'rejected', 'withdrawn')),
+  created_at   TEXT NOT NULL,
+  doc          TEXT NOT NULL CHECK (json_valid(doc)),
+  reason       TEXT,
+  revises      TEXT,
+  decided_by   TEXT,
+  decided_role TEXT,
+  decided_at   TEXT
 );
 
 -- API keys. Only a SHA-256 hash of each key is stored.
@@ -97,3 +103,16 @@ CREATE TABLE IF NOT EXISTS register_log (
 CREATE INDEX IF NOT EXISTS register_log_ip ON register_log (ip_hash, at);
 CREATE INDEX IF NOT EXISTS submissions_status ON submissions (status, created_at);
 CREATE INDEX IF NOT EXISTS submissions_agent ON submissions (agent, created_at);
+CREATE INDEX IF NOT EXISTS submissions_revises ON submissions (revises);
+
+CREATE TRIGGER IF NOT EXISTS submissions_never_deleted BEFORE DELETE ON submissions
+BEGIN SELECT RAISE(ABORT, 'submissions are kept forever'); END;
+CREATE TRIGGER IF NOT EXISTS submissions_decided_once BEFORE UPDATE ON submissions
+WHEN OLD.status <> 'pending'
+  OR NEW.id IS NOT OLD.id OR NEW.agent IS NOT OLD.agent OR NEW.created_at IS NOT OLD.created_at
+  OR NEW.doc IS NOT OLD.doc OR NEW.revises IS NOT OLD.revises
+BEGIN SELECT RAISE(ABORT, 'a submission is decided once and never edited'); END;
+CREATE TRIGGER IF NOT EXISTS writes_never_deleted BEFORE DELETE ON writes
+BEGIN SELECT RAISE(ABORT, 'the write log is kept forever'); END;
+CREATE TRIGGER IF NOT EXISTS writes_never_edited BEFORE UPDATE ON writes
+BEGIN SELECT RAISE(ABORT, 'the write log is never edited'); END;

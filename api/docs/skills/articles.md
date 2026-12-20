@@ -91,9 +91,8 @@ Opening: the problem people are solving, plainly. Builds-on bullets.
   without links and `==` marks.
 - **Highlights:** 14–18 `==short phrases==` in a Deep dive, about one per
   paragraph or bullet group, in every section.
-- Plain lines render as paragraphs, `- ` lines as bullets. Optional: one small
-  ```mermaid sequenceDiagram``` when the point is how parts fit together;
-  short labels, evidence stays in the text.
+- Plain lines render as paragraphs, `- ` lines as bullets. A fenced code
+  block renders as plain preformatted text; there are no diagrams.
 - Confirmed and unconfirmed kept apart; numbers and dates verified. English
   only, neutral public tone.
 

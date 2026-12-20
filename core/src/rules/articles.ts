@@ -120,7 +120,6 @@ export function checkArticles(
     }
     const kind = meta.kind;
     const topic = parts.topic;
-    if ("order" in meta) e.add("article.order_field", `${name}: legacy order field removed; sort is date+HHMM+kind`, a.slug);
     const rule = kindRule(kind);
     if (!rule) {
       const k = JSON.stringify(kind ?? null);
@@ -132,12 +131,6 @@ export function checkArticles(
       e.add("article.point", `${name}: new synthesis must carry a one-sentence point`, a.slug);
     parsed.set(a.slug, { meta, parts, text: a.markdown });
     const heads = [...a.markdown.matchAll(/^## (.+)$/gm)].map((m) => m[1]!);
-    if (heads.includes("See also"))
-      e.add(
-        "article.see_also",
-        `${name}: See also retired; use builds_on + opening links, and ## Since published on the earlier synthesis`,
-        a.slug,
-      );
     if (heads.includes("Since published") && heads[heads.length - 1] !== "Since published")
       e.add("article.since_last", `${name}: Since published must be the last section`, a.slug);
   }

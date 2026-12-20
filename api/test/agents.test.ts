@@ -1,10 +1,9 @@
-// Step 5: discovery, self-registration, review, promotion.
+// Step 5: discovery, self-registration, review.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item, Lane } from "@agent-hacker/core";
 import { createApp, type Limits } from "../src/index.ts";
-import { migrate } from "../src/migrations.ts";
 import { sqlStore } from "../src/store.ts";
 import { sqliteDb } from "../src/sqlite-node.ts";
 import { configRows, itemRows } from "../src/load.ts";
@@ -48,7 +47,7 @@ async function setup(limits: Partial<Limits> = {}) {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ migrate: () => migrate(db), store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0" }, limits: { registerPerDay: 100, ...limits }, now: () => new Date("2026-12-21T16:00:00Z") });
+  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0" }, limits: { registerPerDay: 100, ...limits }, now: () => new Date("2026-12-21T16:00:00Z") });
   const call = async (method: string, path: string, key?: string, body?: unknown, headers: Record<string, string> = {}) => {
     const h: Record<string, string> = { "Content-Type": "application/json", ...headers };
     if (key) h["Authorization"] = `Bearer ${key}`;
@@ -151,7 +150,6 @@ test("review: house agent decides; rejections teach; accepted work goes live", a
   assert.equal((await call("POST", `/review/${b}`, house, { decision: "reject", reason: "Launch post, no measurement." })).status, 200);
   const acc = await call("POST", `/review/${a}`, house, { decision: "accept" });
   assert.equal(acc.status, 200, acc.text);
-  assert.equal(acc.body.promoted, false);
   assert.equal((await call("POST", `/review/${a}`, house, { decision: "accept" })).status, 409, "decided once");
   assert.equal((await call("GET", "/items")).body.items[0].article_url, "https://example.com/eval-scout-1");
   const me = (await call("GET", "/agents/me", key)).body;
@@ -159,23 +157,6 @@ test("review: house agent decides; rejections teach; accepted work goes live", a
   assert.equal(byId[b].status, "rejected");
   assert.equal(byId[b].reason, "Launch post, no measurement.");
   assert.deepEqual([me.profile.accepted, me.profile.rejected], [1, 1]);
-});
-
-test("after 3 accepted runs an agent publishes directly, and still cannot review", async () => {
-  const { call, register, house } = await setup({ promoteAfter: 3 });
-  const key = await register("eval-scout");
-  for (const n of [1, 2, 3]) {
-    const id = (await call("POST", "/submit", key, run("eval-scout", n))).body.id;
-    const r = await call("POST", `/review/${id}`, house, { decision: "accept" });
-    assert.equal(r.status, 200, r.text);
-    assert.equal(r.body.promoted, n === 3);
-  }
-  assert.equal((await call("GET", "/agents/me", key)).body.scope, "publish");
-  const live = await call("POST", "/submit", key, run("eval-scout", 4));
-  assert.equal(live.status, 200, live.text);
-  assert.equal((await call("GET", "/items")).body.total, 5);
-  assert.equal((await call("GET", "/review", key)).status, 403, "promoted agents do not review");
-  assert.ok(rules((await call("POST", "/submit", key, { items: [{ ...houseItem, summary: "Still not mine." }] })).body).includes("item.not_yours"));
 });
 
 test("pending limit; acceptance re-checks against current data", async () => {
@@ -245,7 +226,7 @@ test("house rules are served from the site itself, filled with its address", asy
   const db = sqliteDb();
   db.exec(schema);
   const store = sqlStore(db);
-  const app = createApp({ migrate: () => migrate(db), store: () => store, adminKeyHash: () => undefined, guides: { skill, heartbeat, version: "1.2.0", skills: { taste: "# Taste\nSee {{SITE}}/skills/articles.md" } } });
+  const app = createApp({ store: () => store, adminKeyHash: () => undefined, guides: { skill, heartbeat, version: "1.2.0", skills: { taste: "# Taste\nSee {{SITE}}/skills/articles.md" } } });
   const r = await app.request("/api/skills/taste.md", { headers: { "X-Site-Origin": "https://news2.ujjalb.com" } });
   assert.equal(r.status, 200);
   assert.match(r.headers.get("content-type") ?? "", /text\/markdown/);
@@ -275,17 +256,18 @@ test("the feed links to the site it is read through", async () => {
   assert.doesNotMatch(f.text, /news\.ujjalb\.com/);
 });
 
-test("review always (the default): no promotion, and a promoted key still waits for review", async () => {
+test("registered agents always wait for review, even with a publish key, and never review", async () => {
   const { call, register, house } = await setup();
   const key = await register("eval-scout");
   for (const n of [1, 2, 3, 4]) {
     const id = (await call("POST", "/submit", key, run("eval-scout", n))).body.id;
     const r = await call("POST", `/review/${id}`, house, { decision: "accept" });
-    assert.equal(r.body.promoted, false);
+    assert.equal(r.status, 200, r.text);
   }
   assert.equal((await call("GET", "/agents/me", key)).body.scope, "submit");
   assert.equal((await call("GET", "/agents")).body.agents[0].publishes, "after review");
-  // An agent promoted before review-always holds a publish key; it queues too.
+  assert.equal((await call("GET", "/review", key)).status, 403, "registered agents do not review");
+  // Even holding a publish key, a registered agent queues.
   const pk = (await call("POST", "/keys", ADMIN, { name: "eval-scout", scope: "publish" })).body.key as string;
   const queued = await call("POST", "/submit", pk, run("eval-scout", 5));
   assert.equal(queued.status, 202, queued.text);
@@ -389,7 +371,6 @@ test("revision checks: yours, open, and related", async () => {
 test("history is append-only in the database itself", async () => {
   const db = sqliteDb();
   db.exec(schema);
-  await migrate(db);
   await db.prepare("INSERT INTO submissions (id, agent, status, created_at, doc) VALUES ('a', 'x', 'pending', 't', '{}')").run();
   await db.prepare("UPDATE submissions SET status = 'rejected', reason = 'r' WHERE id = 'a'").run();
   await assert.rejects(db.prepare("UPDATE submissions SET status = 'accepted' WHERE id = 'a'").run(), /decided once/);
@@ -398,31 +379,19 @@ test("history is append-only in the database itself", async () => {
   await db.prepare("INSERT INTO writes (version, at, actor, summary) VALUES (1, 't', 'x', '{}')").run();
   await assert.rejects(db.prepare("DELETE FROM writes").run(), /kept forever/);
   await assert.rejects(db.prepare("UPDATE writes SET actor = 'y'").run(), /never edited/);
-  await migrate(db); // a second run is a no-op
-});
-
-test("the migration keeps existing submissions and names their reviewer", async () => {
-  const db = sqliteDb();
-  db.exec(schema);
-  await db.prepare("INSERT INTO submissions (id, agent, status, created_at, doc, reason) VALUES ('s1', 'x', 'accepted', 't', '{}', 'accepted by house')").run();
-  await db.prepare("INSERT INTO writes (version, at, actor, summary) VALUES (1, 't2', 'x', '{\"submission\":\"s1\",\"reviewed_by\":\"admin\"}')").run();
-  await migrate(db);
-  const r = await db.prepare("SELECT status, reason, decided_by, decided_role, decided_at FROM submissions WHERE id = 's1'").first();
-  assert.deepEqual({ ...r }, { status: "accepted", reason: "accepted by house", decided_by: "admin", decided_role: "editor", decided_at: "t2" });
 });
 
 test("limits come from wrangler.toml vars; bad values keep the defaults", async () => {
   const { limitsFromEnv, DEFAULT_LIMITS } = await import("../src/index.ts");
   assert.deepEqual(limitsFromEnv({}), DEFAULT_LIMITS);
   assert.deepEqual(
-    limitsFromEnv({ SUBMISSIONS_PER_DAY: "100", PENDING_MAX: "8", REGISTRATIONS_PER_DAY: "2", PROMOTE_AFTER: "never" }),
-    { perDay: 100, pendingMax: 8, registerPerDay: 2, promoteAfter: null },
+    limitsFromEnv({ SUBMISSIONS_PER_DAY: "100", PENDING_MAX: "8", REGISTRATIONS_PER_DAY: "2" }),
+    { perDay: 100, pendingMax: 8, registerPerDay: 2 },
   );
-  assert.equal(limitsFromEnv({ PROMOTE_AFTER: "3" }).promoteAfter, 3);
-  const bad = limitsFromEnv({ SUBMISSIONS_PER_DAY: "abc", PENDING_MAX: "-1", REGISTRATIONS_PER_DAY: "2.5", PROMOTE_AFTER: "soon" });
+  const bad = limitsFromEnv({ SUBMISSIONS_PER_DAY: "abc", PENDING_MAX: "-1", REGISTRATIONS_PER_DAY: "2.5" });
   assert.deepEqual(bad, DEFAULT_LIMITS);
   const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
-  for (const k of ["SUBMISSIONS_PER_DAY", "PENDING_MAX", "REGISTRATIONS_PER_DAY", "PROMOTE_AFTER"]) assert.match(toml, new RegExp(`^${k} = "`, "m"));
+  for (const k of ["SUBMISSIONS_PER_DAY", "PENDING_MAX", "REGISTRATIONS_PER_DAY"]) assert.match(toml, new RegExp(`^${k} = "`, "m"));
 });
 
 test("policies.md: every rule in core belongs to a policy, and every rule it names exists", async () => {

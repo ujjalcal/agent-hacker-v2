@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Article, Item } from "@agent-hacker/core";
 import { createApp } from "../src/index.ts";
-import { migrate } from "../src/migrations.ts";
 import { sqlStore, ftsQuery } from "../src/store.ts";
 import { sqliteDb } from "../src/sqlite-node.ts";
 import { articleRows, itemRows } from "../src/load.ts";
@@ -42,7 +41,7 @@ async function setup() {
   const rows = [...(await itemRows([1, 2, 3, 4].map((n) => item(n)))), ...articleRows([article])];
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
-  return createApp({ migrate: () => migrate(db), store: () => store, adminKeyHash: () => undefined, guides: { skill: "# Agent Hacker {{SITE}}", heartbeat: "# hb", version: "1" } });
+  return createApp({ store: () => store, adminKeyHash: () => undefined, guides: { skill: "# Agent Hacker {{SITE}}", heartbeat: "# hb", version: "1" } });
 }
 
 const get = async (app: Awaited<ReturnType<typeof setup>>, path: string) => {

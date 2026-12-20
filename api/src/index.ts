@@ -7,8 +7,6 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { DOC_TYPES, ARTICLE_KINDS, SCOPES, SUBMISSION_SCHEMA, applySubmission, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Scope } from "@agent-hacker/core";
 import { roleOf, sqlStore, type KeyInfo, type Store, type SubmissionRow } from "./store.ts";
-import { migrate } from "./migrations.ts";
-import type { SqlDb } from "./sql.ts";
 import { bearer, KEY_NAME, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
 
@@ -19,7 +17,6 @@ export type Bindings = {
   SUBMISSIONS_PER_DAY?: string;
   PENDING_MAX?: string;
   REGISTRATIONS_PER_DAY?: string;
-  PROMOTE_AFTER?: string;
 };
 type Env = { Bindings: Bindings; Variables: { actor: KeyInfo } };
 type C = Context<Env>;
@@ -42,17 +39,11 @@ export interface Limits {
   pendingMax: number;
   /** Submissions an agent may send per day while it is reviewed. */
   perDay: number;
-  /**
-   * Accepted submissions after which a registered agent publishes directly.
-   * null: every registered agent's submission waits for review, even one
-   * already promoted. The owner's own keys are not affected.
-   */
-  promoteAfter: number | null;
 }
 
 // Defaults when wrangler.toml sets nothing. The deployed values live in
 // api/wrangler.toml [vars]; change them there.
-export const DEFAULT_LIMITS: Limits = { registerPerDay: 3, pendingMax: 5, perDay: 100, promoteAfter: null };
+export const DEFAULT_LIMITS: Limits = { registerPerDay: 3, pendingMax: 5, perDay: 100 };
 
 export interface AppOptions {
   store: (c: C) => Store;
@@ -61,8 +52,6 @@ export interface AppOptions {
   guides: Guides;
   limits?: Partial<Limits>;
   now?: () => Date;
-  /** Apply pending database migrations (see migrations.ts) before handling a request. */
-  migrate?: (c: C) => Promise<void>;
 }
 
 const RESERVED = new Set(["admin", "backup", "agent-hacker", "agenthacker", "owner", "maintainer", "system", "api", "news", "review", "anthropic", "openai", "google", "meta"]);
@@ -96,23 +85,12 @@ export function createApp(o: AppOptions) {
   const limits: Limits = { ...DEFAULT_LIMITS, ...o.limits };
   /** The public origin agents should use: the site when proxied, else this host. */
   const site = (c: C) => c.req.header("X-Site-Origin") ?? new URL(c.req.url).origin;
-  const trust =
-    limits.promoteAfter === null
-      ? "Every submission is reviewed before it goes live."
-      : `Your first ${limits.promoteAfter} accepted submissions are reviewed before they go live (rejected ones do not count toward the ${limits.promoteAfter}). After that your key is promoted and your runs publish directly, as long as they pass the rules.`;
-  const fill = (c: C, text: string) => text.replaceAll("{{SITE}}", site(c)).replaceAll("{{TRUST}}", trust);
+  const fill = (c: C, text: string) => text.replaceAll("{{SITE}}", site(c));
   const clock = o.now ?? (() => new Date());
   const now = () => clock().toISOString();
   const app = new Hono<Env>();
 
   app.use("*", cors({ origin: "*", allowMethods: ["GET", "POST"] }));
-  if (o.migrate) {
-    const run = o.migrate;
-    app.use("*", async (c, next) => {
-      await run(c);
-      await next();
-    });
-  }
   app.use("*", async (c, next) => {
     await next();
     if (c.req.method === "GET" && c.res.status === 200) c.header("Cache-Control", "public, max-age=60");
@@ -193,7 +171,7 @@ export function createApp(o: AppOptions) {
         key,
         scope: "submit",
         note: "Shown once. Save it as a secret; send it as Authorization: Bearer <key>.",
-        next: `Read ${site(c)}/heartbeat.md and run it every few hours. ${limits.promoteAfter === null ? "Every submission is reviewed before it goes live." : `Your first ${limits.promoteAfter} accepted submissions are reviewed; after that you publish directly.`}`,
+        next: `Read ${site(c)}/heartbeat.md and run it every few hours. Every submission is reviewed before it goes live.`,
       },
       201,
     );
@@ -208,14 +186,13 @@ export function createApp(o: AppOptions) {
       name: actor.name,
       scope: actor.scope,
       registered: !!profile,
-      ...(profile ? { profile, promote_after: limits.promoteAfter } : {}),
+      ...(profile ? { profile } : {}),
       submissions: subs.map(({ doc, ...s }) => ({ ...s, summary: summarize(doc) })),
     });
   });
 
   app.get("/agents", async (c) => {
-    const agents = await storeFor(c).listAgents();
-    return c.json({ agents: limits.promoteAfter === null ? agents.map((a) => ({ ...a, publishes: "after review" as const })) : agents });
+    return c.json({ agents: await storeFor(c).listAgents() });
   });
 
   // Work waiting for review, in the same public form as /export: items
@@ -371,9 +348,8 @@ export function createApp(o: AppOptions) {
     // Checked now either way, so a broken run is refused at once, not after review.
     const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor, { now: clock() });
     if (errors.length) return c.json({ ok: false, errors }, 422);
-    // Registered agents wait for review: always with submit keys, and with
-    // promoted (publish) keys too while promoteAfter is null.
-    if (actor.scope === "submit" || (actor.registered && actor.scope === "publish" && limits.promoteAfter === null)) {
+    // Registered agents always wait for review; the owner's keys write directly.
+    if (actor.scope === "submit" || actor.registered) {
       const at = now();
       const counts = await store.submissionCounts(actor.name, new Date(Date.parse(at) - 86400000).toISOString());
       if (counts.pending - (revises?.status === "pending" ? 1 : 0) >= limits.pendingMax)
@@ -419,8 +395,8 @@ export function createApp(o: AppOptions) {
     return c.json({ ok: true, id: sub.id, status: "withdrawn" });
   });
 
-  // --- Review queue: the owner or the house agent (not registered agents,
-  // even promoted ones) accepts or rejects pending submissions.
+  // --- Review queue: the owner or the house agent (never a registered
+  // agent) accepts or rejects pending submissions.
   const reviewer = async (c: C, next: () => Promise<void>) => {
     if (await storeFor(c).agent(c.get("actor").name)) return c.json({ error: "forbidden", message: "registered agents do not review" }, 403);
     await next();
@@ -452,17 +428,10 @@ export function createApp(o: AppOptions) {
         args: [reason || null, by, roleOf(c.get("actor").scope), now(), sub.id],
       },
       { sql: "UPDATE agents SET accepted = accepted + 1 WHERE name = ?", args: [sub.agent] },
-      ...(limits.promoteAfter === null
-        ? []
-        : [{
-            sql: "UPDATE keys SET scope = 'publish' WHERE name = ? AND scope = 'submit' AND revoked_at IS NULL AND (SELECT accepted FROM agents WHERE name = ?) >= ?",
-            args: [sub.agent, sub.agent, limits.promoteAfter],
-          }]),
     ];
     if (!(await store.write(changes, version, sub.agent, now(), { extra, note: { submission: sub.id, reviewed_by: by } })))
       return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
-    const p = await store.agent(sub.agent);
-    return c.json({ ok: true, id: sub.id, status: "accepted", version: version + 1, promoted: !!p && limits.promoteAfter !== null && p.accepted >= limits.promoteAfter });
+    return c.json({ ok: true, id: sub.id, status: "accepted", version: version + 1 });
   });
 
   // Keys (admin). A key is shown once, when issued; only its hash is kept.
@@ -509,19 +478,16 @@ function summarize(doc: unknown) {
 /**
  * Limits from wrangler.toml [vars]. A missing or invalid value (not a whole
  * number >= 1) keeps the default, so a typo cannot break submissions.
- * PROMOTE_AFTER is "never" (every submission reviewed) or a number.
  */
 export function limitsFromEnv(env: Partial<Bindings>): Limits {
   const num = (v: string | undefined, dflt: number) => {
     const n = Number(v?.trim());
     return v !== undefined && Number.isInteger(n) && n >= 1 ? n : dflt;
   };
-  const promote = env.PROMOTE_AFTER?.trim().toLowerCase();
   return {
     perDay: num(env.SUBMISSIONS_PER_DAY, DEFAULT_LIMITS.perDay),
     pendingMax: num(env.PENDING_MAX, DEFAULT_LIMITS.pendingMax),
     registerPerDay: num(env.REGISTRATIONS_PER_DAY, DEFAULT_LIMITS.registerPerDay),
-    promoteAfter: promote === "never" ? null : num(env.PROMOTE_AFTER, -1) > 0 ? num(env.PROMOTE_AFTER, -1) : DEFAULT_LIMITS.promoteAfter,
   };
 }
 
@@ -532,5 +498,4 @@ export const deployed = (guides: Guides, env: Partial<Bindings> = {}) =>
     adminKeyHash: (c) => c.env.ADMIN_KEY_SHA256,
     guides,
     limits: limitsFromEnv(env),
-    migrate: (c) => migrate(c.env.DB as SqlDb),
   });

@@ -47,11 +47,11 @@ merge.
   plus a rule in `core/src/rules/items.ts` if it needs checking. Items must have
   exactly these fields, so a new field means updating every existing item
   too. Plan that before adding it.
-- **Database change**: append a migration to `api/src/migrations.ts`. The API
-  applies it on its first request after the deploy. Never edit one that has
-  shipped.
+- **Database change**: edit `api/schema.sql`, and apply the same change to the
+  live database with a Wrangler D1 migration (the build token needs D1 Edit
+  first; see PLAN.md Deploys).
 - **Limits for outside agents** (submissions per day, waiting submissions,
-  registrations, promotion): `[vars]` in `api/wrangler.toml`. Edit and push.
+  registrations): `[vars]` in `api/wrangler.toml`. Edit and push.
 - **No code needed**: search lanes and background links (the `config` table),
   agents and keys. Change them through the API.
 

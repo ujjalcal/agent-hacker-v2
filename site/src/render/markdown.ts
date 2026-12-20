@@ -56,16 +56,8 @@ export function inlineMd(text: string): string {
 }
 
 // --- sanitizer: allowlisted tags and attributes, https links only ---
-const ALLOWED_TAGS = new Set(["p", "ul", "li", "a", "strong", "em", "mark", "br", "div", "svg", "line", "rect", "text", "path", "marker", "defs"]);
-const ALLOWED_CLASSES = new Set([
-  "synth-meta", "synth-list", "intro-list", "notes-list", "verdict-list", "synth-h", "synth-p", "seq-diagram",
-  "seq-actor", "seq-life", "seq-msg", "seq-reply", "seq-label", "seq-actor-label", "seq-note", "seq-note-label",
-  "seq-arrow", "seq-frame", "seq-frame-label",
-]);
-const SVG_ATTRS = new Set(["viewbox", "role", "aria-label", "x", "y", "x1", "y1", "x2", "y2", "width", "height", "rx", "d", "id",
-  "markerwidth", "markerheight", "refx", "refy", "orient", "marker-end", "text-anchor"]);
-const CASED: Record<string, string> = { viewbox: "viewBox", markerwidth: "markerWidth", markerheight: "markerHeight", refx: "refX", refy: "refY" };
-const SVGISH = new Set(["div", "svg", "line", "rect", "text", "path", "marker", "defs"]);
+const ALLOWED_TAGS = new Set(["p", "ul", "li", "a", "strong", "em", "mark", "br", "pre"]);
+const ALLOWED_CLASSES = new Set(["synth-meta", "synth-list", "intro-list", "notes-list", "verdict-list", "synth-h", "synth-p", "synth-code"]);
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" };
 function unescape(s: string): string {
@@ -90,13 +82,6 @@ function startTag(tag: string, attrs: [string, string][]): string {
   }
   if (tag === "br") return "<br>";
   const cls = classes(a.get("class"));
-  if (SVGISH.has(tag)) {
-    let out = cls ? ` class="${cls}"` : "";
-    for (const [k, v] of a) {
-      if (SVG_ATTRS.has(k) && /^[A-Za-z0-9 .,_#()/-]+$/.test(v)) out += ` ${CASED[k] ?? k}="${esc(v)}"`;
-    }
-    return `<${tag}${out}>`;
-  }
   return cls ? `<${tag} class="${cls}">` : `<${tag}>`;
 }
 

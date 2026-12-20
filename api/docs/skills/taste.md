@@ -32,8 +32,7 @@ problem. Voice was.
   models keep shrinking; do not freeze today's limit into permanent
   architecture. Deterministic decision, authorization and audit are
   structural; they stay when models get cheaper. Label efficiency trends
-  with evidence; never extrapolate without a source. A sequence diagram shows
-  one observed path, not a workflow the agent must follow; say so.
+  with evidence; never extrapolate without a source.
 - **Story, not fragments.** Connected thoughts that explain, not telegrams.
   If a line reads like notes, rewrite it.
 - **Mixed format, on purpose.** Bullets for scan points: lists, numbers,

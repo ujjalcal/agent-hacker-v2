@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item, Lane } from "@agent-hacker/core";
 import { createApp } from "../src/index.ts";
-import { migrate } from "../src/migrations.ts";
 import { sqlStore } from "../src/store.ts";
 import { sqliteDb } from "../src/sqlite-node.ts";
 import { configRows, itemRows } from "../src/load.ts";
@@ -42,7 +41,7 @@ async function setup() {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ migrate: () => migrate(db), store: () => store, adminKeyHash: () => adminHash, guides: { skill: "# Publishing at {{SITE}}", heartbeat: "# Heartbeat", version: "1.0.0" }, limits: { registerPerDay: 100 }, now: () => new Date("2026-12-21T16:00:00Z") });
+  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill: "# Publishing at {{SITE}}", heartbeat: "# Heartbeat", version: "1.0.0" }, limits: { registerPerDay: 100 }, now: () => new Date("2026-12-21T16:00:00Z") });
   const call = async (method: string, path: string, key?: string, body?: unknown) => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (key) headers["Authorization"] = `Bearer ${key}`;
