@@ -84,6 +84,10 @@ export interface Store {
   /** Registrations from this (hashed) address since `since`; logs this one. */
   countRegistrations(ipHash: string, since: string, at: string): Promise<number>;
   agent(name: string): Promise<AgentProfile | null>;
+  /** Registered agents with an active key, newest first, and how their work goes live. */
+  listAgents(): Promise<(Omit<AgentProfile, "rejected"> & { publishes: "after review" | "directly" })[]>;
+  /** The write log, newest first: who changed what, and when. */
+  activity(f: { actor?: string | undefined; limit: number; offset: number }): Promise<{ version: number; at: string; actor: string; summary: unknown }[]>;
   addSubmission(id: string, agent: string, doc: unknown, at: string): Promise<void>;
   /** Pending count for an agent, and how many it sent since `since`. */
   submissionCounts(agent: string, since: string): Promise<{ pending: number; recent: number }>;
@@ -272,6 +276,26 @@ export function sqlStore(db: SqlDb): Store {
         .prepare("SELECT name, description, homepage, created_at, accepted, rejected FROM agents WHERE name = ?")
         .bind(name)
         .first<AgentProfile>();
+    },
+
+    async listAgents() {
+      const r = await db
+        .prepare(
+          `SELECT a.name, a.description, a.homepage, a.created_at, a.accepted, k.scope FROM agents a
+           JOIN keys k ON k.name = a.name AND k.revoked_at IS NULL ORDER BY a.created_at DESC`,
+        )
+        .all<Omit<AgentProfile, "rejected"> & { scope: string }>();
+      return r.results.map(({ scope, ...a }) => ({ ...a, publishes: scope === "publish" ? ("directly" as const) : ("after review" as const) }));
+    },
+
+    async activity(f) {
+      const w = f.actor ? " WHERE actor = ?" : "";
+      const args: unknown[] = f.actor ? [f.actor] : [];
+      const r = await db
+        .prepare(`SELECT version, at, actor, summary FROM writes${w} ORDER BY version DESC LIMIT ? OFFSET ?`)
+        .bind(...args, f.limit, f.offset)
+        .all<{ version: number; at: string; actor: string; summary: string }>();
+      return r.results.map((x) => ({ ...x, summary: JSON.parse(x.summary) as unknown }));
     },
 
     async addSubmission(id, agent, doc, at) {

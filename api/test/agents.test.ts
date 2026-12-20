@@ -207,3 +207,28 @@ test("field order is forgiven; future times are refused; pending work can be wit
   assert.equal((await call("DELETE", `/submissions/${ok.body.id}`, key)).status, 200);
   assert.equal((await call("POST", `/review/${ok.body.id}`, house, { decision: "accept" })).status, 404);
 });
+
+test("agents list and activity log: who changed what", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  await register("gone-scout");
+  assert.equal((await call("DELETE", "/keys/gone-scout", ADMIN)).status, 200);
+  const id = (await call("POST", "/submit", key, run("eval-scout", 1))).body.id;
+  await call("POST", `/review/${id}`, house, { decision: "accept" });
+
+  const list = await call("GET", "/api/agents");
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.body.agents.map((a: any) => [a.name, a.accepted, a.publishes]), [["eval-scout", 1, "after review"]]);
+  assert.ok(!list.text.includes("house") && !list.text.includes("rejected"), "house agent and rejections stay private");
+
+  assert.equal((await call("GET", "/activity", house)).status, 403);
+  assert.equal((await call("GET", "/activity")).status, 401);
+  const log = await call("GET", "/activity", ADMIN);
+  assert.equal(log.status, 200);
+  const w = log.body.writes[0];
+  assert.equal(w.actor, "eval-scout");
+  assert.deepEqual(w.summary.items.added, ["https://example.com/eval-scout-1"]);
+  assert.equal(w.summary.reviewed_by, "house");
+  assert.equal((await call("GET", "/activity?agent=house", ADMIN)).body.writes.length, 0);
+  assert.equal((await call("GET", "/activity?limit=0", ADMIN)).status, 400);
+});

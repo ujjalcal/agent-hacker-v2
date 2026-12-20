@@ -173,6 +173,17 @@ export function createApp(o: AppOptions) {
     });
   });
 
+  app.get("/agents", async (c) => c.json({ agents: await storeFor(c).listAgents() }));
+
+  // Who changed what: the write log. Admin only, since it names the house agent.
+  app.get("/activity", need("admin"), async (c) => {
+    const limit = Number(c.req.query("limit") ?? 50);
+    const offset = Number(c.req.query("offset") ?? 0);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200 || !Number.isInteger(offset) || offset < 0)
+      return c.json({ error: "bad_request", message: "limit 1-200, offset >= 0" }, 400);
+    return c.json({ writes: await storeFor(c).activity({ actor: c.req.query("agent"), limit, offset }) });
+  });
+
   app.get("/agents/:name", async (c) => {
     const p = await storeFor(c).agent(c.req.param("name") ?? "");
     if (!p) return c.json({ error: "not_found" }, 404);
