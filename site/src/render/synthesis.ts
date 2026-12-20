@@ -40,6 +40,22 @@ export interface ParsedSynth extends Synth {
   minutes: number;
 }
 
+/** How an article's live version got there (GET /export `review`), when recorded. */
+export interface Review {
+  role: string;
+  revision: number;
+  direct: boolean;
+}
+
+/** An article as the site receives it; `review` is absent for v1 articles. */
+export type SiteArticle = Article & { review?: Review };
+
+/** "Reviewed by the house agent · revision 3", linked to the article's history. */
+export function reviewLine(slug: string, r: Review): string {
+  const who = `${r.direct ? "Published" : "Reviewed"} by the ${esc(r.role, false)}`;
+  return ` · <a href="/history/${slug}">${who}${r.revision > 1 ? ` · revision ${r.revision}` : ""}</a>`;
+}
+
 /** [date, slug, title] of an article that continues this one. */
 type Child = [string, string, string];
 
@@ -84,7 +100,7 @@ export function withContinued(lines: string[], fileDate: string, children: reado
   return [...lines.slice(0, start + 1), "", ...other, ...merged, "", ...lines.slice(end)];
 }
 
-export function parseSynthesis(a: Article, children: readonly Child[] = []): ParsedSynth {
+export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []): ParsedSynth {
   const p = slugParts(a.slug);
   if (!p) throw new Error(`bad synthesis slug ${a.slug}`);
   const hhmm = p.hhmm;
@@ -127,7 +143,7 @@ export function parseSynthesis(a: Article, children: readonly Child[] = []): Par
   metaText = metaText.replace(new RegExp(`(?<!${W})article(?!${W})`, "gu"), "item");
   let metaHtml = esc(metaText, false);
   if (links.length) metaHtml = metaHtml.replace(/(Based on \d+ (?:cited )?items?)/, (m) => `<a href="/news?s=${a.slug}">${m}</a>`);
-  const parts = [`<p class="synth-meta">${label}${metaHtml}</p>`];
+  const parts = [`<p class="synth-meta">${label}${metaHtml}${a.review ? reviewLine(a.slug, a.review) : ""}</p>`];
   for (const [heading, entries] of blocks) {
     let cls = "intro-list";
     if (heading) {
@@ -161,7 +177,7 @@ export function parseSynthesis(a: Article, children: readonly Child[] = []): Par
 const HEAD_META = /^<!-- agent-hacker (\{.*\}) -->$/m;
 
 /** All articles rendered, newest first (v1 load_syntheses). */
-export function loadSyntheses(articles: readonly Article[]): ParsedSynth[] {
+export function loadSyntheses(articles: readonly SiteArticle[]): ParsedSynth[] {
   const heads = new Map<string, [string, string, string[]]>();
   for (const a of articles) {
     const p = slugParts(a.slug);

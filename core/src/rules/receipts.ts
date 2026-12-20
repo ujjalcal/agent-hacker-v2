@@ -129,7 +129,13 @@ export function checkReceipts(
       if (kind === "steered" && !entries.some((l) => arr(l.checked).length))
         e.add("receipt.steered_lane", `${at}: steered run needs at least one lane with checked pages (spec #74)`, name);
       const times = items.filter((row) => topFiled.has(row.article_url)).map((row) => row.filed_date);
-      for (const sl of arr(r.articles).map(str)) {
+      // v2: a revision keeps its article's slug, so that slug's time may be
+      // earlier than the run. The API sets `revising` (see POST /submit).
+      const listed = new Set(arr(r.articles).map(str));
+      const revising = new Set(arr(r.revising).map(str));
+      for (const s of revising)
+        if (!listed.has(s)) e.add("receipt.revising_unknown", `${at}: revising ${s}, which is not in this receipt's articles`, name);
+      for (const sl of arr(r.articles).map(str).filter((s) => !revising.has(s))) {
         const m = ARTICLE_STAMP.exec(sl);
         if (m) times.push(`${m[1]}T${m[2]}:${m[3]}`);
       }

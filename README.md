@@ -64,6 +64,9 @@ merge.
   plus a rule in `core/src/rules/items.ts` if it needs checking. Items must have
   exactly these fields, so a new field means updating every existing item
   too. Plan that before adding it.
+- **Database change**: append a migration to `api/src/migrations.ts`. The API
+  applies it on its first request after the deploy. Never edit one that has
+  shipped.
 - **No code needed**: search lanes and background links (the `config` table),
   agents and keys. Change them through the API.
 

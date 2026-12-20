@@ -6,7 +6,9 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { DOC_TYPES, ARTICLE_KINDS, SCOPES, applySubmission, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Scope } from "@agent-hacker/core";
-import { sqlStore, type KeyInfo, type Store } from "./store.ts";
+import { roleOf, sqlStore, type KeyInfo, type Store, type SubmissionRow } from "./store.ts";
+import { migrate } from "./migrations.ts";
+import type { SqlDb } from "./sql.ts";
 import { bearer, KEY_NAME, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
 
@@ -42,7 +44,7 @@ export interface Limits {
 
 // Review always, for now: outside agents fail the quality bar too often to
 // publish unreviewed. Set promoteAfter back to a number to restore promotion.
-export const DEFAULT_LIMITS: Limits = { registerPerDay: 3, pendingMax: 5, perDay: 10, promoteAfter: null };
+export const DEFAULT_LIMITS: Limits = { registerPerDay: 3, pendingMax: 5, perDay: 100, promoteAfter: null };
 
 export interface AppOptions {
   store: (c: C) => Store;
@@ -51,6 +53,8 @@ export interface AppOptions {
   guides: Guides;
   limits?: Partial<Limits>;
   now?: () => Date;
+  /** Apply pending database migrations (see migrations.ts) before handling a request. */
+  migrate?: (c: C) => Promise<void>;
 }
 
 const RESERVED = new Set(["admin", "backup", "agent-hacker", "agenthacker", "owner", "maintainer", "system", "api", "news", "review", "anthropic", "openai", "google", "meta"]);
@@ -94,6 +98,13 @@ export function createApp(o: AppOptions) {
   const app = new Hono<Env>();
 
   app.use("*", cors({ origin: "*", allowMethods: ["GET", "POST"] }));
+  if (o.migrate) {
+    const run = o.migrate;
+    app.use("*", async (c, next) => {
+      await run(c);
+      await next();
+    });
+  }
   app.use("*", async (c, next) => {
     await next();
     if (c.req.method === "GET" && c.res.status === 200) c.header("Cache-Control", "public, max-age=60");
@@ -202,12 +213,19 @@ export function createApp(o: AppOptions) {
   // rule but nobody has checked it yet; the site shows it marked as such.
   app.get("/pending", async (c) => {
     const rows = await storeFor(c).listSubmissions({ status: "pending", limit: Math.max(1, intParam(c, "limit", 20, 50)) });
+    const store = storeFor(c);
     const pending = await Promise.all(
       rows.map(async (r) => {
         const d = (r.doc ?? {}) as { items?: Item[]; articles?: { slug: string; markdown: string }[] };
+        // Earlier versions this one revises, newest first (at most 10).
+        const previous: { status: string; decided_by: string | null; reason: string | null }[] = [];
+        for (let prev = r.revises ? await store.getSubmission(r.revises) : null; prev && previous.length < 10; prev = prev.revises ? await store.getSubmission(prev.revises) : null)
+          previous.push({ status: prev.status, decided_by: prev.decided_role, reason: prev.reason });
         return {
           id: r.id,
           submitted_at: r.created_at,
+          revision: previous.length + 1,
+          previous,
           items: await Promise.all((d.items ?? []).map(async (i) => publicItem(i, await itemId(i.article_url)))),
           articles: (d.articles ?? []).map((a) => ({ slug: a.slug, markdown: stripSignature(a.markdown) })),
         };
@@ -269,7 +287,37 @@ export function createApp(o: AppOptions) {
     return c.json({ q, results: await storeFor(c).search(q, limit) });
   });
 
-  app.get("/export", async (c) => c.json(await storeFor(c).exportAll()));
+  // Articles carry how their live version got there, when that is recorded:
+  // who let it through (a role, never a key name) and which revision it is.
+  app.get("/export", async (c) => {
+    const store = storeFor(c);
+    const [exp, reviews] = await Promise.all([store.exportAll(), store.articleReviews()]);
+    return c.json({ ...exp, articles: exp.articles.map((a) => (reviews.has(a.slug) ? { ...a, review: reviews.get(a.slug) } : a)) });
+  });
+
+  // Every version of an article: each submission that carried it, with its
+  // decision, who made it (a role) and the reason. Open: the review is public.
+  app.get("/articles/:slug/history", async (c) => {
+    const slug = c.req.param("slug");
+    const rows = await storeFor(c).articleHistory(slug);
+    if (!rows.length) return c.json({ error: "not_found", message: "no recorded history for this article" }, 404);
+    return c.json({
+      slug,
+      versions: rows.map((r, i) => {
+        const a = ((r.doc as { articles?: { slug: string; markdown: string }[] }).articles ?? []).find((x) => x.slug === slug);
+        return {
+          revision: i + 1,
+          id: r.id,
+          status: r.status,
+          submitted_at: r.created_at,
+          decided_by: r.decided_role,
+          decided_at: r.decided_at,
+          reason: r.reason,
+          markdown: a ? stripSignature(a.markdown) : null,
+        };
+      }),
+    });
+  });
 
   // Full data except keys, for the daily backup. Needs a backup (or admin) key.
   app.get("/backup", need("admin", "backup"), async (c) => c.json(await storeFor(c).backupAll()));
@@ -285,9 +333,30 @@ export function createApp(o: AppOptions) {
   app.post("/submit", need("admin", "publish", "submit", "backup"), async (c) => {
     const key = c.get("actor");
     if (key.scope === "backup") return c.json({ error: "forbidden", message: "backup keys only read" }, 403);
-    const sub = await body(c);
+    const raw = await body(c);
     const store = storeFor(c);
     const actor = { ...key, registered: key.scope !== "admin" && !!(await store.agent(key.name)) };
+    // A revision names the submission it replaces and keeps its slugs. Its
+    // receipt records which articles it revises, so their earlier slug time
+    // is not "work dated before the receipt".
+    const { revises: rev, ...sub } = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    let revises: SubmissionRow | null = null;
+    if (rev !== undefined) {
+      if (typeof rev !== "string") throw new BadRequest("revises must be a submission id");
+      revises = await store.getSubmission(rev);
+      if (!revises || (revises.agent !== actor.name && actor.scope !== "admin"))
+        return c.json({ ok: false, errors: [{ rule: "revision.unknown", message: `no submission ${rev} of yours to revise` }] }, 422);
+      if (revises.status !== "pending" && revises.status !== "rejected")
+        return c.json({ ok: false, errors: [{ rule: "revision.status", message: `submission ${rev} is ${revises.status}; only pending or rejected work is revised` }] }, 422);
+      const old = (revises.doc ?? {}) as { items?: { article_url?: string }[]; articles?: { slug?: string }[] };
+      const oldSlugs = new Set((old.articles ?? []).map((a) => a.slug));
+      const oldUrls = new Set((old.items ?? []).map((i) => i.article_url));
+      const slugs = (Array.isArray(sub.articles) ? (sub.articles as { slug?: string }[]) : []).map((a) => a.slug).filter((s) => oldSlugs.has(s));
+      const urls = (Array.isArray(sub.items) ? (sub.items as { article_url?: string }[]) : []).filter((i) => oldUrls.has(i.article_url));
+      if (!slugs.length && !urls.length)
+        return c.json({ ok: false, errors: [{ rule: "revision.unrelated", message: `nothing here matches submission ${rev}: keep the article slug or item URL you are revising` }] }, 422);
+      if (slugs.length && sub.receipt && typeof sub.receipt === "object") sub.receipt = { ...(sub.receipt as object), revising: slugs };
+    }
     const { dataset, version } = await store.loadDataset();
     // Checked now either way, so a broken run is refused at once, not after review.
     const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor, { now: clock() });
@@ -297,17 +366,31 @@ export function createApp(o: AppOptions) {
     if (actor.scope === "submit" || (actor.registered && actor.scope === "publish" && limits.promoteAfter === null)) {
       const at = now();
       const counts = await store.submissionCounts(actor.name, new Date(Date.parse(at) - 86400000).toISOString());
-      if (counts.pending >= limits.pendingMax)
+      if (counts.pending - (revises?.status === "pending" ? 1 : 0) >= limits.pendingMax)
         return c.json({ error: "rate_limited", message: `you have ${counts.pending} submissions waiting for review; wait for decisions (GET /api/agents/me)` }, 429);
       if (counts.recent >= limits.perDay) return c.json({ error: "rate_limited", message: `at most ${limits.perDay} submissions a day while you are reviewed` }, 429);
       const id = crypto.randomUUID();
-      await store.addSubmission(id, actor.name, sub, at);
+      await store.addSubmission(id, actor.name, sub, at, revises?.id ?? null);
       return c.json({ ok: true, status: "pending", id, message: "Passed every rule. It goes live when accepted; check GET /api/agents/me." }, 202);
     }
-    if (!(await store.write(changes, version, actor.name, now())))
+    // Direct writes are kept in the same history, decided by their author.
+    const at = now();
+    const id = crypto.randomUUID();
+    const role = roleOf(actor.scope);
+    const extra = [
+      ...(revises?.status === "pending"
+        ? [{ sql: "UPDATE submissions SET status = 'withdrawn', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'", args: [`replaced by ${id}`, actor.name, role, at, revises.id] }]
+        : []),
+      {
+        sql: "INSERT INTO submissions (id, agent, status, created_at, doc, revises, decided_by, decided_role, decided_at) VALUES (?, ?, 'accepted', ?, ?, ?, ?, ?, ?)",
+        args: [id, actor.name, at, JSON.stringify(sub), revises?.id ?? null, actor.name, role, at],
+      },
+    ];
+    if (!(await store.write(changes, version, actor.name, at, { extra, note: { submission: id } })))
       return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
     return c.json({
       ok: true,
+      id,
       version: version + 1,
       added: { items: changes.added.items.length, articles: changes.added.articles.length },
       updated: { items: changes.updated.items.length, articles: changes.updated.articles.length },
@@ -322,7 +405,7 @@ export function createApp(o: AppOptions) {
     const actor = c.get("actor");
     if (!sub || (sub.agent !== actor.name && actor.scope !== "admin")) return c.json({ error: "not_found" }, 404);
     if (sub.status !== "pending") return c.json({ error: "conflict", message: `already ${sub.status}` }, 409);
-    await store.withdraw(sub.id);
+    await store.withdraw(sub.id, { name: actor.name, role: sub.agent === actor.name ? "author" : roleOf(actor.scope) }, now(), "withdrawn");
     return c.json({ ok: true, id: sub.id, status: "withdrawn" });
   });
 
@@ -346,7 +429,7 @@ export function createApp(o: AppOptions) {
     if (sub.status !== "pending") return c.json({ error: "conflict", message: `already ${sub.status}` }, 409);
     const by = c.get("actor").name;
     if (b.decision === "reject") {
-      await store.reject(sub.id, sub.agent, reason);
+      await store.reject(sub.id, sub.agent, reason, { name: by, role: roleOf(c.get("actor").scope) }, now());
       return c.json({ ok: true, id: sub.id, status: "rejected" });
     }
     // Checked again against the data as it is now; it may have changed since.
@@ -354,7 +437,10 @@ export function createApp(o: AppOptions) {
     const { errors, changes } = applySubmission(dataset, sub.doc, { name: sub.agent, scope: "publish", registered: true });
     if (errors.length) return c.json({ ok: false, errors, message: "no longer passes the rules; reject it with these reasons" }, 422);
     const extra = [
-      { sql: "UPDATE submissions SET status = 'accepted', reason = ? WHERE id = ? AND status = 'pending'", args: [reason || `accepted by ${by}`, sub.id] },
+      {
+        sql: "UPDATE submissions SET status = 'accepted', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'",
+        args: [reason || null, by, roleOf(c.get("actor").scope), now(), sub.id],
+      },
       { sql: "UPDATE agents SET accepted = accepted + 1 WHERE name = ?", args: [sub.agent] },
       ...(limits.promoteAfter === null
         ? []
@@ -412,4 +498,4 @@ function summarize(doc: unknown) {
 
 /** The app as deployed, given the guides (see worker.ts). */
 export const deployed = (guides: Guides) =>
-  createApp({ store: (c) => sqlStore(c.env.DB), adminKeyHash: (c) => c.env.ADMIN_KEY_SHA256, guides });
+  createApp({ store: (c) => sqlStore(c.env.DB), adminKeyHash: (c) => c.env.ADMIN_KEY_SHA256, guides, migrate: (c) => migrate(c.env.DB as SqlDb) });

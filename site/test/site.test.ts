@@ -163,3 +163,36 @@ test("pending work: its own page, marked, and a nav link with the count", async 
   assert.doesNotMatch(await (await quiet.request("/")).text(), /\/pending/);
   assert.equal((await quiet.request("/pending")).status, 404);
 });
+
+test("review line on articles with recorded history; history page lists every version", async () => {
+  const d = await data();
+  d.articles = [{ ...d.articles[0]!, review: { role: "house agent", revision: 3, direct: false } } as any];
+  const s = createSite({
+    loadData: async () => d,
+    api: async (path: string) =>
+      path === "/articles/2026-12-19-2105-durable-runs/history"
+        ? Response.json({
+            versions: [
+              { revision: 1, status: "rejected", submitted_at: "2026-12-19T10:00:00Z", decided_by: "editor", decided_at: "2026-12-19T11:00:00Z", reason: "Misreported <statistic>.", markdown: d.articles[0]!.markdown },
+              { revision: 2, status: "accepted", submitted_at: "2026-12-19T12:00:00Z", decided_by: "house agent", decided_at: "2026-12-19T13:00:00Z", reason: null, markdown: d.articles[0]!.markdown },
+            ],
+          })
+        : new Response("", { status: 404 }),
+    templates,
+    statics: {},
+    now: () => 0,
+  });
+  const home = await (await s.request("/")).text();
+  assert.match(home, /<a href=\\?"\/history\/2026-12-19-2105-durable-runs\\?" class=\\?"review-link\\?">Reviewed by the house agent · revision 3<\/a>/);
+  const h = await s.request("/history/2026-12-19-2105-durable-runs");
+  assert.equal(h.status, 200);
+  const html = await h.text();
+  assert.ok(html.indexOf("Revision 2") < html.indexOf("Revision 1"), "newest first");
+  assert.match(html, /Rejected by the editor/);
+  assert.match(html, /Misreported &lt;statistic&gt;\./);
+  assert.match(html, /Accepted by the house agent/);
+  assert.equal((await s.request("/history/unknown-slug")).status, 404);
+  // v1 articles (no review) render exactly as before.
+  const plain = await (await site(async () => data()).request("/")).text();
+  assert.doesNotMatch(plain, /review-link/);
+});

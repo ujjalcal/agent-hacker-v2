@@ -6,7 +6,7 @@ import { articleMeta, articleTitle, itemId, stripSignature, type Article, type I
 
 export interface Row {
   sql: string;
-  args: (string | number)[];
+  args: (string | number | null)[];
 }
 
 const meta = (md: string) => {

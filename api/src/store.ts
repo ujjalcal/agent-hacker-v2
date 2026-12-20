@@ -88,14 +88,38 @@ export interface Store {
   listAgents(): Promise<(Omit<AgentProfile, "rejected"> & { publishes: "after review" | "directly" })[]>;
   /** The write log, newest first: who changed what, and when. */
   activity(f: { actor?: string | undefined; limit: number; offset: number }): Promise<{ version: number; at: string; actor: string; summary: unknown }[]>;
-  addSubmission(id: string, agent: string, doc: unknown, at: string): Promise<void>;
+  /**
+   * Queue a submission. With `revises`, it replaces that one: a pending one
+   * is marked withdrawn ("replaced by <id>") in the same transaction.
+   */
+  addSubmission(id: string, agent: string, doc: unknown, at: string, revises?: string | null): Promise<void>;
   /** Pending count for an agent, and how many it sent since `since`. */
   submissionCounts(agent: string, since: string): Promise<{ pending: number; recent: number }>;
   listSubmissions(f: { status?: string; agent?: string; limit: number }): Promise<SubmissionRow[]>;
   getSubmission(id: string): Promise<SubmissionRow | null>;
-  reject(id: string, agent: string, reason: string): Promise<void>;
-  /** Remove a pending submission (its sender changed their mind). */
-  withdraw(id: string): Promise<void>;
+  reject(id: string, agent: string, reason: string, by: Decider, at: string): Promise<void>;
+  /** Mark a pending submission withdrawn. Nothing is ever deleted. */
+  withdraw(id: string, by: Decider, at: string, reason: string): Promise<void>;
+  /** Every version of an article, oldest first: each submission that carried its slug. */
+  articleHistory(slug: string): Promise<SubmissionRow[]>;
+  /** For each article with a recorded history: who let its live version through, and its revision number. */
+  articleReviews(): Promise<Map<string, ArticleReview>>;
+}
+
+/** Who made a decision. `role` is what the public sees; `name` stays private. */
+export interface Decider {
+  name: string;
+  role: string;
+}
+
+export interface ArticleReview {
+  /** "editor", "house agent", ... */
+  role: string;
+  /** The live version is this revision (1 = first submitted). */
+  revision: number;
+  /** True when it went live without review (the owner's own keys). */
+  direct: boolean;
+  decided_at: string | null;
 }
 
 export interface WriteOptions {
@@ -118,11 +142,19 @@ export interface AgentProfile {
 export interface SubmissionRow {
   id: string;
   agent: string;
-  status: "pending" | "accepted" | "rejected";
+  status: "pending" | "accepted" | "rejected" | "withdrawn";
   created_at: string;
   doc: unknown;
   reason: string | null;
+  revises: string | null;
+  decided_role: string | null;
+  decided_at: string | null;
 }
+
+/** The role the public sees for a key scope. */
+export const roleOf = (scope: string): string => (scope === "admin" ? "editor" : scope === "publish" ? "house agent" : scope);
+
+const SUB_COLS = "id, agent, status, created_at, doc, reason, revises, decided_role, decided_at";
 
 export interface KeyInfo {
   name: string;
@@ -298,11 +330,19 @@ export function sqlStore(db: SqlDb): Store {
       return r.results.map((x) => ({ ...x, summary: JSON.parse(x.summary) as unknown }));
     },
 
-    async addSubmission(id, agent, doc, at) {
-      await db
-        .prepare("INSERT INTO submissions (id, agent, status, created_at, doc) VALUES (?, ?, 'pending', ?, ?)")
-        .bind(id, agent, at, JSON.stringify(doc))
-        .run();
+    async addSubmission(id, agent, doc, at, revises = null) {
+      await db.batch([
+        ...(revises
+          ? [
+              db
+                .prepare("UPDATE submissions SET status = 'withdrawn', reason = ?, decided_by = ?, decided_role = 'author', decided_at = ? WHERE id = ? AND status = 'pending'")
+                .bind(`replaced by ${id}`, agent, at, revises),
+            ]
+          : []),
+        db
+          .prepare("INSERT INTO submissions (id, agent, status, created_at, doc, revises) VALUES (?, ?, 'pending', ?, ?, ?)")
+          .bind(id, agent, at, JSON.stringify(doc), revises),
+      ]);
     },
 
     async submissionCounts(agent, since) {
@@ -322,7 +362,7 @@ export function sqlStore(db: SqlDb): Store {
       if (f.agent) (where.push("agent = ?"), args.push(f.agent));
       const w = where.length ? ` WHERE ${where.join(" AND ")}` : "";
       const rows = await db
-        .prepare(`SELECT id, agent, status, created_at, doc, reason FROM submissions${w} ORDER BY created_at ${f.status === "pending" ? "ASC" : "DESC"} LIMIT ?`)
+        .prepare(`SELECT ${SUB_COLS} FROM submissions${w} ORDER BY created_at ${f.status === "pending" ? "ASC" : "DESC"} LIMIT ?`)
         .bind(...args, f.limit)
         .all<SubmissionRow & { doc: string }>();
       return rows.results.map((r) => ({ ...r, doc: JSON.parse(r.doc) as unknown }));
@@ -330,21 +370,54 @@ export function sqlStore(db: SqlDb): Store {
 
     async getSubmission(id) {
       const r = await db
-        .prepare("SELECT id, agent, status, created_at, doc, reason FROM submissions WHERE id = ?")
+        .prepare(`SELECT ${SUB_COLS} FROM submissions WHERE id = ?`)
         .bind(id)
         .first<SubmissionRow & { doc: string }>();
       return r ? { ...r, doc: JSON.parse(r.doc) as unknown } : null;
     },
 
-    async reject(id, agent, reason) {
+    async reject(id, agent, reason, by, at) {
       await db.batch([
-        db.prepare("UPDATE submissions SET status = 'rejected', reason = ? WHERE id = ? AND status = 'pending'").bind(reason, id),
+        db
+          .prepare("UPDATE submissions SET status = 'rejected', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'")
+          .bind(reason, by.name, by.role, at, id),
         db.prepare("UPDATE agents SET rejected = rejected + 1 WHERE name = ?").bind(agent),
       ]);
     },
 
-    async withdraw(id) {
-      await db.prepare("DELETE FROM submissions WHERE id = ? AND status = 'pending'").bind(id).run();
+    async withdraw(id, by, at, reason) {
+      await db
+        .prepare("UPDATE submissions SET status = 'withdrawn', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'")
+        .bind(reason, by.name, by.role, at, id)
+        .run();
+    },
+
+    async articleHistory(slug) {
+      const rows = await db
+        .prepare(
+          `SELECT ${SUB_COLS} FROM submissions s WHERE EXISTS (SELECT 1 FROM json_each(s.doc, '$.articles') j WHERE json_extract(j.value, '$.slug') = ?) ORDER BY created_at, rowid`,
+        )
+        .bind(slug)
+        .all<SubmissionRow & { doc: string }>();
+      return rows.results.map((r) => ({ ...r, doc: JSON.parse(r.doc) as unknown }));
+    },
+
+    async articleReviews() {
+      const rows = await db
+        .prepare(
+          `SELECT json_extract(j.value, '$.slug') AS slug, s.status, s.agent, s.decided_by, s.decided_role, s.decided_at
+             FROM submissions s, json_each(s.doc, '$.articles') j ORDER BY s.created_at, s.rowid`,
+        )
+        .all<{ slug: string; status: string; agent: string; decided_by: string | null; decided_role: string | null; decided_at: string | null }>();
+      const seen = new Map<string, number>();
+      const out = new Map<string, ArticleReview>();
+      for (const r of rows.results) {
+        const n = (seen.get(r.slug) ?? 0) + 1;
+        seen.set(r.slug, n);
+        if (r.status === "accepted")
+          out.set(r.slug, { role: r.decided_role ?? "reviewer", revision: n, direct: r.decided_by === r.agent, decided_at: r.decided_at });
+      }
+      return out;
     },
 
     async backupAll() {
@@ -356,7 +429,7 @@ export function sqlStore(db: SqlDb): Store {
         all("SELECT doc FROM receipts ORDER BY run"),
         all("SELECT key, doc FROM config ORDER BY key"),
         all("SELECT version, at, actor, summary FROM writes ORDER BY version"),
-        all("SELECT id, agent, status, created_at, doc, reason FROM submissions ORDER BY created_at"),
+        all("SELECT id, agent, status, created_at, doc, reason, revises, decided_by, decided_role, decided_at FROM submissions ORDER BY created_at"),
         all("SELECT name, description, homepage, created_at, accepted, rejected FROM agents ORDER BY name"),
       ]);
       return {

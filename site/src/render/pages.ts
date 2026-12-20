@@ -3,7 +3,7 @@
 
 import { DOC_TYPES, type Article, type PublicItem } from "@agent-hacker/core";
 import { cleanLink } from "@agent-hacker/core";
-import { loadSyntheses, publicSynth, type ParsedSynth } from "./synthesis.ts";
+import { loadSyntheses, publicSynth, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
 import { addDays, cmp, cmpTuple, dumps, esc, fmtDate } from "./py.ts";
 
 export const EMBED_MAX = 60;
@@ -12,7 +12,7 @@ export const ARCHIVE_FILE = "syntheses-archive.json";
 
 export interface SiteData {
   items: PublicItem[];
-  articles: Article[];
+  articles: SiteArticle[];
 }
 
 export interface Templates {

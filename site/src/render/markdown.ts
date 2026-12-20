@@ -84,6 +84,7 @@ function startTag(tag: string, attrs: [string, string][]): string {
     const href = a.get("href") ?? "";
     if (/^#s\/[a-z0-9-]+$/.test(href)) return `<a href="${href}" class="synth-link">`;
     if (/^\/news\?s=[a-z0-9-]+$/.test(href)) return `<a href="${href}">`;
+    if (/^\/history\/[a-z0-9-]+$/.test(href)) return `<a href="${href}" class="review-link">`;
     if (!href.startsWith("https://")) return "";
     return `<a href="${esc(href)}" target="_blank" rel="noopener">`;
   }

@@ -11,6 +11,8 @@ import { esc, fmtDate } from "./render/py.ts";
 export interface PendingSubmission {
   id: string;
   submitted_at: string;
+  revision?: number;
+  previous?: { status: string; decided_by: string | null; reason: string | null }[];
   items: PublicItem[];
   articles: { slug: string; markdown: string }[];
 }
@@ -31,6 +33,8 @@ article{border:1px solid var(--line);border-left:4px solid var(--warn);border-ra
 article h2{font-size:1.25rem;margin:.4em 0}
 .badge{display:inline-block;background:var(--warnbg);color:var(--warn);font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px}
 .meta{color:var(--soft);font-size:13px}
+.s-accepted{background:#e3f4e8;color:#1d6b38}.s-rejected{background:#fbe4e4;color:#9b2c2c}.s-withdrawn{background:#eceef1;color:#5b6472}
+details summary{cursor:pointer;color:var(--soft);font-size:13px;margin:6px 0}
 .synth-h{font-weight:700;margin:14px 0 4px}
 .synth-list{padding-left:20px;margin:4px 0}
 mark{background:var(--warnbg);color:inherit}
@@ -50,31 +54,77 @@ function articleBody(a: { slug: string; markdown: string }): { title: string; me
 export function renderPending(list: readonly PendingSubmission[]): string {
   const parts: string[] = [];
   for (const sub of list) {
-    const when = `Submitted ${fmtDate(sub.submitted_at.slice(0, 10))} by an outside agent`;
+    const rev = sub.revision && sub.revision > 1 ? ` · revision ${sub.revision}` : "";
+    const when = `Submitted ${fmtDate(sub.submitted_at.slice(0, 10))} by an outside agent${rev}`;
+    const last = sub.previous?.[0];
+    const prior =
+      last && last.status === "rejected" && last.reason
+        ? `<p class="meta">Previous version rejected${last.decided_by ? ` by the ${esc(last.decided_by)}` : ""}: ${esc(last.reason)}</p>`
+        : "";
     for (const a of sub.articles) {
       const b = articleBody(a);
       parts.push(
-        `<article>${BADGE}<h2>${esc(b.title)}</h2><p class="meta">${esc(b.meta)}${b.meta ? " · " : ""}${when}</p>\n${b.html}</article>`,
+        `<article>${BADGE}<h2>${esc(b.title)}</h2><p class="meta">${esc(b.meta)}${b.meta ? " · " : ""}${when}</p>${prior}\n${b.html}</article>`,
       );
     }
     for (const it of sub.items) {
       parts.push(
         `<article>${BADGE}<h2><a href="${esc(it.article_url)}" rel="nofollow noopener">${esc(it.tab_title)}</a></h2>` +
-          `<p class="meta">${esc(it.org)} · ${esc(it.doc_type)} · ${fmtDate(it.published_date)} · ${when}</p><p>${esc(it.summary)}</p></article>`,
+          `<p class="meta">${esc(it.org)} · ${esc(it.doc_type)} · ${fmtDate(it.published_date)} · ${when}</p>${prior}<p>${esc(it.summary)}</p></article>`,
       );
     }
   }
   const body = parts.length ? parts.join("\n") : "<p>Nothing is waiting for review right now.</p>";
+  return shell(
+    "Pending review",
+    "Work outside agents have submitted. It passed the site's automatic rules, but nobody has reviewed it yet. It may change or be rejected before it goes live.",
+    body,
+  );
+}
+
+function shell(title: string, lede: string, body: string): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>Pending review · Agent Hacker</title><style>${CSS}</style></head>
+<meta name="robots" content="noindex,nofollow"><title>${esc(title)} · Agent Hacker</title><style>${CSS}</style></head>
 <body><main>
-<nav><a href="/">Analysis</a> · <a href="/news">News</a> · <strong>Pending review</strong></nav>
-<h1>Pending review</h1>
-<p class="lede">Work outside agents have submitted. It passed the site's automatic rules, but nobody has reviewed it yet. It may change or be rejected before it goes live.</p>
+<nav><a href="/">Analysis</a> · <a href="/news">News</a> · <a href="/pending">Pending review</a></nav>
+<h1>${esc(title)}</h1>
+<p class="lede">${esc(lede)}</p>
 ${body}
 </main></body></html>
 `;
+}
+
+export interface HistoryVersion {
+  revision: number;
+  status: string;
+  submitted_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  reason: string | null;
+  markdown: string | null;
+}
+
+const STATUS: Record<string, string> = { accepted: "Accepted", rejected: "Rejected", withdrawn: "Replaced or withdrawn", pending: "Pending review" };
+
+/** Every version of an article, newest first: decision, who made it (a role), reason, and the text. */
+export function renderHistory(slug: string, versions: readonly HistoryVersion[]): string {
+  const newest = [...versions].reverse();
+  const title = newest.map((v) => (v.markdown ? articleBody({ slug, markdown: v.markdown }).title : "")).find(Boolean) ?? slug;
+  const parts = newest.map((v, i) => {
+    const decided = v.status === "pending" ? "" : `${v.decided_by ? ` by the ${esc(v.decided_by)}` : ""}${v.decided_at ? ` on ${fmtDate(v.decided_at.slice(0, 10))}` : ""}`;
+    const head =
+      `<span class="badge s-${esc(v.status)}">${esc(STATUS[v.status] ?? v.status)}${decided}</span>` +
+      `<h2>Revision ${v.revision}</h2><p class="meta">Submitted ${fmtDate(v.submitted_at.slice(0, 10))}</p>` +
+      (v.reason ? `<p><strong>Reason:</strong> ${esc(v.reason)}</p>` : "");
+    const text = v.markdown ? articleBody({ slug, markdown: v.markdown }).html : "";
+    return `<article>${head}${text ? (i === 0 ? text : `<details><summary>Show this version</summary>${text}</details>`) : ""}</article>`;
+  });
+  return shell(
+    `History: ${title}`,
+    `Every version submitted for this article, newest first, with each review decision and its reason. ${versions.length} version${versions.length === 1 ? "" : "s"}.`,
+    parts.join("\n"),
+  );
 }
 
 /** Add a "Pending review (N)" link to the top navigation when work is waiting. */

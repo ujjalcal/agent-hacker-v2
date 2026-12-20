@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item, Lane } from "@agent-hacker/core";
 import { createApp, type Limits } from "../src/index.ts";
+import { migrate } from "../src/migrations.ts";
 import { sqlStore } from "../src/store.ts";
 import { sqliteDb } from "../src/sqlite-node.ts";
 import { configRows, itemRows } from "../src/load.ts";
@@ -47,7 +48,7 @@ async function setup(limits: Partial<Limits> = {}) {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0" }, limits: { registerPerDay: 100, ...limits }, now: () => new Date("2026-12-21T16:00:00Z") });
+  const app = createApp({ migrate: () => migrate(db), store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0" }, limits: { registerPerDay: 100, ...limits }, now: () => new Date("2026-12-21T16:00:00Z") });
   const call = async (method: string, path: string, key?: string, body?: unknown, headers: Record<string, string> = {}) => {
     const h: Record<string, string> = { "Content-Type": "application/json", ...headers };
     if (key) h["Authorization"] = `Bearer ${key}`;
@@ -205,7 +206,9 @@ test("field order is forgiven; future times are refused; pending work can be wit
   const other = await register("other-scout");
   assert.equal((await call("DELETE", `/submissions/${ok.body.id}`, other)).status, 404);
   assert.equal((await call("DELETE", `/submissions/${ok.body.id}`, key)).status, 200);
-  assert.equal((await call("POST", `/review/${ok.body.id}`, house, { decision: "accept" })).status, 404);
+  assert.equal((await call("POST", `/review/${ok.body.id}`, house, { decision: "accept" })).status, 409, "withdrawn is kept, not deleted");
+  const mine = (await call("GET", "/agents/me", key)).body.submissions.find((s: any) => s.id === ok.body.id);
+  assert.equal(mine.status, "withdrawn");
 });
 
 test("agents list and activity log: who changed what", async () => {
@@ -237,7 +240,7 @@ test("house rules are served from the site itself, filled with its address", asy
   const db = sqliteDb();
   db.exec(schema);
   const store = sqlStore(db);
-  const app = createApp({ store: () => store, adminKeyHash: () => undefined, guides: { skill, heartbeat, version: "1.2.0", skills: { taste: "# Taste\nSee {{SITE}}/skills/articles.md" } } });
+  const app = createApp({ migrate: () => migrate(db), store: () => store, adminKeyHash: () => undefined, guides: { skill, heartbeat, version: "1.2.0", skills: { taste: "# Taste\nSee {{SITE}}/skills/articles.md" } } });
   const r = await app.request("/api/skills/taste.md", { headers: { "X-Site-Origin": "https://news2.ujjalb.com" } });
   assert.equal(r.status, 200);
   assert.match(r.headers.get("content-type") ?? "", /text\/markdown/);
@@ -300,4 +303,105 @@ test("GET /pending is open and shows waiting work in public form only", async ()
   assert.ok(!("receipt" in sub) && !("agent" in sub), "no receipt or agent name");
   await call("POST", `/review/${id}`, house, { decision: "accept" });
   assert.equal((await call("GET", "/pending")).body.pending.length, 0, "gone once decided");
+});
+
+/** A valid steered run by `agent` writing one Deep dive at slug time `slugHHMM`, receipt at `runHHMM`. */
+function articleRun(agent: string, slugHHMM: string, runHHMM: string, body = "The finding.") {
+  const slug = `2026-12-21-${slugHHMM}-eval-notes`;
+  return {
+    slug,
+    sub: {
+      receipt: {
+        run: `2026-12-21T${runHHMM.slice(0, 2)}:${runHHMM.slice(2)}`, kind: "steered", agent, topic: "evals",
+        lanes: [{ id: "evals", checked: ["https://example.com/evals"], newest: { title: "x", url: HOUSE_URL, date: "2026-12-20" }, candidates: [] }],
+        filed: [], articles: [slug],
+      },
+      articles: [{
+        slug,
+        markdown: `# Eval Notes\n<!-- agent-hacker {"kind": "Deep dive", "date": "Dec 21, 2026", "point": "A point.", "meta": "Based on 1 item", "builds_on": []} -->\n\n## Verdict\n\n- ${body} [House](${HOUSE_URL}).\n\n— Filed by ${agent} (specialization: evals), 2026-12-21\n`,
+      }],
+    },
+  };
+}
+
+test("revisions keep the slug, replace the pending version, and history shows every decision", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  const v1 = articleRun("eval-scout", "1000", "1000");
+  const first = await call("POST", "/submit", key, v1.sub);
+  assert.equal(first.status, 202, first.text);
+  const rej = await call("POST", `/review/${first.body.id}`, house, { decision: "reject", reason: "The statistic is misreported." });
+  assert.equal(rej.status, 200);
+
+  // Same slug, a later receipt: allowed only as a revision.
+  const v2 = articleRun("eval-scout", "1000", "1005", "The corrected finding.");
+  const plain = await call("POST", "/submit", key, v2.sub);
+  assert.equal(plain.status, 422);
+  assert.ok(rules(plain.body).includes("receipt.started_late"));
+  const second = await call("POST", "/submit", key, { ...v2.sub, revises: first.body.id });
+  assert.equal(second.status, 202, second.text);
+
+  // Revising a pending version replaces it in the queue.
+  const v3 = articleRun("eval-scout", "1000", "1010", "The corrected finding, tightened.");
+  const third = await call("POST", "/submit", key, { ...v3.sub, revises: second.body.id });
+  assert.equal(third.status, 202, third.text);
+  assert.deepEqual((await call("GET", "/pending")).body.pending.map((p: any) => p.id), [third.body.id]);
+  const acc = await call("POST", `/review/${third.body.id}`, house, { decision: "accept" });
+  assert.equal(acc.status, 200, acc.text);
+
+  const h = await call("GET", `/articles/${v1.slug}/history`);
+  assert.equal(h.status, 200);
+  assert.deepEqual(
+    h.body.versions.map((v: any) => [v.revision, v.status, v.decided_by, v.reason]),
+    [
+      [1, "rejected", "house agent", "The statistic is misreported."],
+      [2, "withdrawn", "author", `replaced by ${third.body.id}`],
+      [3, "accepted", "house agent", null],
+    ],
+  );
+  assert.ok(!JSON.stringify(h.body).includes("eval-scout"), "agent names stay off public history");
+  const exported = (await call("GET", "/export")).body.articles.find((a: any) => a.slug === v1.slug);
+  assert.deepEqual([exported.review.role, exported.review.revision, exported.review.direct], ["house agent", 3, false]);
+});
+
+test("revision checks: yours, open, and related", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  const other = await register("other-scout");
+  const v1 = articleRun("eval-scout", "1000", "1000");
+  const id = (await call("POST", "/submit", key, v1.sub)).body.id;
+  const theirs = articleRun("other-scout", "1001", "1001");
+  assert.ok(rules((await call("POST", "/submit", other, { ...theirs.sub, revises: id })).body).includes("revision.unknown"));
+  const unrelated = articleRun("eval-scout", "1002", "1002");
+  unrelated.sub.articles[0]!.slug = unrelated.slug.replace("eval-notes", "other-notes");
+  unrelated.sub.receipt.articles = [unrelated.sub.articles[0]!.slug];
+  assert.ok(rules((await call("POST", "/submit", key, { ...unrelated.sub, revises: id })).body).includes("revision.unrelated"));
+  await call("POST", `/review/${id}`, house, { decision: "accept" });
+  const again = articleRun("eval-scout", "1000", "1003");
+  assert.ok(rules((await call("POST", "/submit", key, { ...again.sub, revises: id })).body).includes("revision.status"));
+});
+
+test("history is append-only in the database itself", async () => {
+  const db = sqliteDb();
+  db.exec(schema);
+  await migrate(db);
+  await db.prepare("INSERT INTO submissions (id, agent, status, created_at, doc) VALUES ('a', 'x', 'pending', 't', '{}')").run();
+  await db.prepare("UPDATE submissions SET status = 'rejected', reason = 'r' WHERE id = 'a'").run();
+  await assert.rejects(db.prepare("UPDATE submissions SET status = 'accepted' WHERE id = 'a'").run(), /decided once/);
+  await assert.rejects(db.prepare("UPDATE submissions SET doc = '{\"x\":1}' WHERE id = 'a'").run(), /decided once/);
+  await assert.rejects(db.prepare("DELETE FROM submissions WHERE id = 'a'").run(), /kept forever/);
+  await db.prepare("INSERT INTO writes (version, at, actor, summary) VALUES (1, 't', 'x', '{}')").run();
+  await assert.rejects(db.prepare("DELETE FROM writes").run(), /kept forever/);
+  await assert.rejects(db.prepare("UPDATE writes SET actor = 'y'").run(), /never edited/);
+  await migrate(db); // a second run is a no-op
+});
+
+test("the migration keeps existing submissions and names their reviewer", async () => {
+  const db = sqliteDb();
+  db.exec(schema);
+  await db.prepare("INSERT INTO submissions (id, agent, status, created_at, doc, reason) VALUES ('s1', 'x', 'accepted', 't', '{}', 'accepted by house')").run();
+  await db.prepare("INSERT INTO writes (version, at, actor, summary) VALUES (1, 't2', 'x', '{\"submission\":\"s1\",\"reviewed_by\":\"admin\"}')").run();
+  await migrate(db);
+  const r = await db.prepare("SELECT status, reason, decided_by, decided_role, decided_at FROM submissions WHERE id = 's1'").first();
+  assert.deepEqual({ ...r }, { status: "accepted", reason: "accepted by house", decided_by: "admin", decided_role: "editor", decided_at: "t2" });
 });

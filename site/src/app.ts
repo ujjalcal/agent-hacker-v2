@@ -4,10 +4,11 @@
 // FRESH_MS, with no deploy.
 
 import { Hono } from "hono";
-import type { Article, PublicItem } from "@agent-hacker/core";
+import type { PublicItem } from "@agent-hacker/core";
+import type { Review, SiteArticle } from "./render/synthesis.ts";
 import { renderSite, type SiteData, type SiteFiles, type Templates } from "./render/pages.ts";
 import { markdownHome, wantsMarkdown, withAgentHints } from "./agents.ts";
-import { renderPending, withPendingLink, type PendingSubmission } from "./pending.ts";
+import { renderHistory, renderPending, withPendingLink, type HistoryVersion, type PendingSubmission } from "./pending.ts";
 
 /** The address v1 writes into its pages; replaced per response by the serving origin. */
 export const V1_ORIGIN = "https://news.ujjalb.com";
@@ -113,6 +114,15 @@ export function createSite(o: SiteOptions) {
       ? c.html(renderPending(await waiting()), 200, { "Cache-Control": "no-cache, must-revalidate", "X-Robots-Tag": "noindex, nofollow" })
       : c.notFound(),
   );
+  // An article's versions and review decisions, from the API's open history.
+  app.get("/history/:slug{[a-z0-9-]+}", async (c) => {
+    const slug = c.req.param("slug");
+    const r = await o.api(`/articles/${slug}/history`);
+    if (r.status === 404) return c.text("No recorded history for this article.", 404);
+    if (!r.ok) throw new Error(`API history ${r.status}`);
+    const h = (await r.json()) as { versions: HistoryVersion[] };
+    return c.html(renderHistory(slug, h.versions), 200, { "Cache-Control": "public, max-age=60", "X-Robots-Tag": "noindex, nofollow" });
+  });
   app.get("/index.html", (c) => c.redirect("/", 308));
   app.get("/news.html", (c) => c.redirect("/news", 308));
   // Agents need only this site's address: the guides and the API are here.
@@ -148,6 +158,9 @@ export function createSite(o: SiteOptions) {
 }
 
 /** Turn an API /export body into render input. */
-export function siteData(exp: { items: PublicItem[]; articles: { slug: string; markdown: string }[] }): SiteData {
-  return { items: exp.items, articles: exp.articles.map((a): Article => ({ slug: a.slug, markdown: a.markdown })) };
+export function siteData(exp: { items: PublicItem[]; articles: { slug: string; markdown: string; review?: Review }[] }): SiteData {
+  return {
+    items: exp.items,
+    articles: exp.articles.map((a): SiteArticle => (a.review ? { slug: a.slug, markdown: a.markdown, review: a.review } : { slug: a.slug, markdown: a.markdown })),
+  };
 }
