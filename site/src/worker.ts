@@ -2,6 +2,7 @@
 // or API_URL when running against a separate API locally.
 
 import { createSite, siteData } from "./app.ts";
+import type { PendingSubmission } from "./pending.ts";
 import index from "../templates/index.html";
 import news from "../templates/news.html";
 import robots from "../static/robots.txt";
@@ -23,6 +24,11 @@ export default {
         const r = env.API ? await env.API.fetch("https://api/export") : await fetch(`${env.API_URL}/export`);
         if (!r.ok) throw new Error(`API /export ${r.status}`);
         return siteData(await r.json());
+      },
+      loadPending: async () => {
+        const r = env.API ? await env.API.fetch("https://api/pending") : await fetch(`${env.API_URL}/pending`);
+        if (!r.ok) throw new Error(`API /pending ${r.status}`);
+        return ((await r.json()) as { pending: PendingSubmission[] }).pending;
       },
       templates: { index, news },
       statics: {

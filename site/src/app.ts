@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import type { Article, PublicItem } from "@agent-hacker/core";
 import { renderSite, type SiteData, type SiteFiles, type Templates } from "./render/pages.ts";
 import { markdownHome, wantsMarkdown, withAgentHints } from "./agents.ts";
+import { renderPending, withPendingLink, type PendingSubmission } from "./pending.ts";
 
 /** The address v1 writes into its pages; replaced per response by the serving origin. */
 export const V1_ORIGIN = "https://news.ujjalb.com";
@@ -39,6 +40,8 @@ export interface SiteOptions {
   templates: Templates;
   /** Static files by path, e.g. "/robots.txt". */
   statics: Record<string, string>;
+  /** Submissions waiting for review, as GET /pending returns them. Omit to hide the page. */
+  loadPending?: () => Promise<PendingSubmission[]>;
   now?: () => number;
 }
 
@@ -64,6 +67,18 @@ export function createSite(o: SiteOptions) {
     return pending;
   }
 
+  // Pending work, cached like the pages. A failure shows nothing pending
+  // rather than breaking the published pages.
+  let pendingCache: { at: number; list: PendingSubmission[] } | null = null;
+  async function waiting(): Promise<PendingSubmission[]> {
+    if (!o.loadPending) return [];
+    if (pendingCache && now() - pendingCache.at < FRESH_MS) return pendingCache.list;
+    const list = await o.loadPending().catch(() => pendingCache?.list ?? []);
+    pendingCache = { at: now(), list };
+    return list;
+  }
+  const pendingCount = async () => (await waiting()).reduce((n, s) => n + s.articles.length + s.items.length, 0);
+
   const app = new Hono();
   app.use("*", async (c, next) => {
     await next();
@@ -76,7 +91,8 @@ export function createSite(o: SiteOptions) {
   const here = (url: string, text: string) => text.replaceAll(V1_ORIGIN, new URL(url).origin);
   const page = (name: keyof SiteFiles, noCache: boolean) => async (c: { req: { url: string } }) => {
     const f = await files();
-    const body = here(c.req.url, name === "index.html" || name === "news.html" ? withAgentHints(f[name]) : f[name]);
+    const html = name === "index.html" || name === "news.html";
+    const body = here(c.req.url, html ? withPendingLink(withAgentHints(f[name]), await pendingCount()) : f[name]);
     return new Response(body, {
       headers: { "Content-Type": TYPES[name], ...(noCache ? { "Cache-Control": "no-cache, must-revalidate" } : {}) },
     });
@@ -92,6 +108,11 @@ export function createSite(o: SiteOptions) {
   app.get("/news-data.js", page("news-data.js", true));
   app.get("/syntheses-archive.json", page("syntheses-archive.json", true));
   app.get("/sitemap.xml", page("sitemap.xml", false));
+  app.get("/pending", async (c) =>
+    o.loadPending
+      ? c.html(renderPending(await waiting()), 200, { "Cache-Control": "no-cache, must-revalidate", "X-Robots-Tag": "noindex, nofollow" })
+      : c.notFound(),
+  );
   app.get("/index.html", (c) => c.redirect("/", 308));
   app.get("/news.html", (c) => c.redirect("/news", 308));
   // Agents need only this site's address: the guides and the API are here.

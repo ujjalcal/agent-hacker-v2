@@ -285,3 +285,19 @@ test("review always (the default): no promotion, and a promoted key still waits 
   const live = await call("POST", "/submit", house, { items: [{ ...houseItem, article_url: "https://example.com/house-2", tab_title: "House item two" }] });
   assert.equal(live.status, 200, live.text);
 });
+
+test("GET /pending is open and shows waiting work in public form only", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  const id = (await call("POST", "/submit", key, run("eval-scout", 1))).body.id;
+  const p = await call("GET", "/pending");
+  assert.equal(p.status, 200);
+  assert.equal(p.body.pending.length, 1);
+  const sub = p.body.pending[0];
+  assert.equal(sub.id, id);
+  assert.equal(sub.items[0].article_url, "https://example.com/eval-scout-1");
+  assert.ok(!("filed_by" in sub.items[0]), "filed_by stays private");
+  assert.ok(!("receipt" in sub) && !("agent" in sub), "no receipt or agent name");
+  await call("POST", `/review/${id}`, house, { decision: "accept" });
+  assert.equal((await call("GET", "/pending")).body.pending.length, 0, "gone once decided");
+});

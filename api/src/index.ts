@@ -5,7 +5,7 @@
 
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { DOC_TYPES, ARTICLE_KINDS, SCOPES, applySubmission, checkDataset, type Lane, type Scope } from "@agent-hacker/core";
+import { DOC_TYPES, ARTICLE_KINDS, SCOPES, applySubmission, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Scope } from "@agent-hacker/core";
 import { sqlStore, type KeyInfo, type Store } from "./store.ts";
 import { bearer, KEY_NAME, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
@@ -195,6 +195,25 @@ export function createApp(o: AppOptions) {
   app.get("/agents", async (c) => {
     const agents = await storeFor(c).listAgents();
     return c.json({ agents: limits.promoteAfter === null ? agents.map((a) => ({ ...a, publishes: "after review" as const })) : agents });
+  });
+
+  // Work waiting for review, in the same public form as /export: items
+  // without filed_by, articles without their signature. It passed every
+  // rule but nobody has checked it yet; the site shows it marked as such.
+  app.get("/pending", async (c) => {
+    const rows = await storeFor(c).listSubmissions({ status: "pending", limit: Math.max(1, intParam(c, "limit", 20, 50)) });
+    const pending = await Promise.all(
+      rows.map(async (r) => {
+        const d = (r.doc ?? {}) as { items?: Item[]; articles?: { slug: string; markdown: string }[] };
+        return {
+          id: r.id,
+          submitted_at: r.created_at,
+          items: await Promise.all((d.items ?? []).map(async (i) => publicItem(i, await itemId(i.article_url)))),
+          articles: (d.articles ?? []).map((a) => ({ slug: a.slug, markdown: stripSignature(a.markdown) })),
+        };
+      }),
+    );
+    return c.json({ pending });
   });
 
   // Who changed what: the write log. Admin only, since it names the house agent.

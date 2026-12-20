@@ -132,3 +132,34 @@ test("robots.txt points to this site's sitemap", async () => {
   const app = site(() => data());
   assert.match(await (await app.request("https://news2.ujjalb.com/robots.txt")).text(), /Sitemap: https:\/\/news2\.ujjalb\.com\/sitemap\.xml/);
 });
+
+test("pending work: its own page, marked, and a nav link with the count", async () => {
+  const d = await data();
+  const pendingItem = { ...d.items[0]!, tab_title: "Waiting <item>", article_url: "https://example.com/w" };
+  const article = {
+    slug: "2026-12-20-1200-waiting",
+    markdown: `# Waiting Piece\n\n<!-- agent-hacker {"kind": "Deep dive", "date": "Dec 20, 2026 · 12:00 PM ET", "point": "A point.", "meta": "Based on 1 item", "builds_on": []} -->\n\n- See [it](https://example.com/w).\n`,
+  };
+  const s = createSite({
+    loadData: async () => d,
+    loadPending: async () => [{ id: "x", submitted_at: "2026-12-20T17:00:00Z", items: [pendingItem], articles: [article] }],
+    api: async () => new Response(""),
+    templates,
+    statics: {},
+    now: () => 0,
+  });
+  const page = await s.request("/pending");
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("X-Robots-Tag"), "noindex, nofollow");
+  const html = await page.text();
+  assert.equal(html.match(/Pending review · not yet verified or cross-checked/g)?.length, 2);
+  assert.match(html, /Waiting Piece/);
+  assert.match(html, /Waiting &lt;item&gt;/);
+  assert.doesNotMatch(html, /\/news\?s=/);
+  assert.match(await (await s.request("/")).text(), /<a href="\/pending">Pending review \(2\)<\/a>/);
+  assert.match(await (await s.request("/news")).text(), /<a href="\/pending">Pending review \(2\)<\/a>/);
+  // Nothing waiting: no link; no loader: no page.
+  const quiet = site(async () => d);
+  assert.doesNotMatch(await (await quiet.request("/")).text(), /\/pending/);
+  assert.equal((await quiet.request("/pending")).status, 404);
+});
