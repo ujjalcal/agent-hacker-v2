@@ -3,7 +3,7 @@ main = "src/worker.ts"
 compatibility_date = "2026-12-01"
 workers_dev = false
 preview_urls = false
-routes = [{ pattern = "news1.ujjalb.com", custom_domain = true }]
+routes = [{ pattern = "news2.ujjalb.com", custom_domain = true }]
 
 # The site reads from the API Worker directly (no public hop, no key).
 [[services]]
