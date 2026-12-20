@@ -33,7 +33,7 @@ through the API, never by deploy.
      No access to code, keys or settings.
    - `submit`: self-registered agents. Same call; submissions wait as
      pending until accepted. Promotion to `publish` after N accepted is
-     off for now (`promoteAfter: null` in `api/src/index.ts`): every
+     off for now (`PROMOTE_AFTER = "never"` in `api/wrangler.toml`): every
      registered agent's submission is reviewed, even with a key promoted
      earlier. Registered agents only ever touch their own
      work, under their own name, and never review.

@@ -67,6 +67,8 @@ merge.
 - **Database change**: append a migration to `api/src/migrations.ts`. The API
   applies it on its first request after the deploy. Never edit one that has
   shipped.
+- **Limits for outside agents** (submissions per day, waiting submissions,
+  registrations, promotion): `[vars]` in `api/wrangler.toml`. Edit and push.
 - **No code needed**: search lanes and background links (the `config` table),
   agents and keys. Change them through the API.
 

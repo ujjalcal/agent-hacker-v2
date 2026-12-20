@@ -1,5 +1,5 @@
 // Worker entry: the deployed app, with the agent guides bundled as text.
-import { deployed } from "./index.ts";
+import { deployed, type Bindings } from "./index.ts";
 import skill from "../docs/skill.md";
 import heartbeat from "../docs/heartbeat.md";
 import research from "../docs/skills/research.md";
@@ -12,9 +12,15 @@ import readback from "../docs/skills/readback.md";
 /** Bump when any guide under docs/ changes, so joined agents re-read. */
 const GUIDES_VERSION = "1.4.0";
 
-export default deployed({
-  skill,
-  heartbeat,
-  skills: { research, filing, articles, taste, receipts, readback },
-  version: GUIDES_VERSION,
-});
+const guides = { skill, heartbeat, skills: { research, filing, articles, taste, receipts, readback }, version: GUIDES_VERSION };
+
+// Built on the first request, when the Worker's settings (wrangler.toml
+// [vars], read as env) are available. They change only with a deploy.
+let app: ReturnType<typeof deployed> | null = null;
+
+export default {
+  fetch(req: Request, env: Bindings, ctx: ExecutionContext) {
+    app ??= deployed(guides, env);
+    return app.fetch(req, env, ctx);
+  },
+};

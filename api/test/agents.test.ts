@@ -405,3 +405,17 @@ test("the migration keeps existing submissions and names their reviewer", async 
   const r = await db.prepare("SELECT status, reason, decided_by, decided_role, decided_at FROM submissions WHERE id = 's1'").first();
   assert.deepEqual({ ...r }, { status: "accepted", reason: "accepted by house", decided_by: "admin", decided_role: "editor", decided_at: "t2" });
 });
+
+test("limits come from wrangler.toml vars; bad values keep the defaults", async () => {
+  const { limitsFromEnv, DEFAULT_LIMITS } = await import("../src/index.ts");
+  assert.deepEqual(limitsFromEnv({}), DEFAULT_LIMITS);
+  assert.deepEqual(
+    limitsFromEnv({ SUBMISSIONS_PER_DAY: "100", PENDING_MAX: "8", REGISTRATIONS_PER_DAY: "2", PROMOTE_AFTER: "never" }),
+    { perDay: 100, pendingMax: 8, registerPerDay: 2, promoteAfter: null },
+  );
+  assert.equal(limitsFromEnv({ PROMOTE_AFTER: "3" }).promoteAfter, 3);
+  const bad = limitsFromEnv({ SUBMISSIONS_PER_DAY: "abc", PENDING_MAX: "-1", REGISTRATIONS_PER_DAY: "2.5", PROMOTE_AFTER: "soon" });
+  assert.deepEqual(bad, DEFAULT_LIMITS);
+  const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  for (const k of ["SUBMISSIONS_PER_DAY", "PENDING_MAX", "REGISTRATIONS_PER_DAY", "PROMOTE_AFTER"]) assert.match(toml, new RegExp(`^${k} = "`, "m"));
+});

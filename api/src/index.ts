@@ -12,7 +12,15 @@ import type { SqlDb } from "./sql.ts";
 import { bearer, KEY_NAME, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
 
-export type Bindings = { DB: D1Database; ADMIN_KEY_SHA256?: string };
+export type Bindings = {
+  DB: D1Database;
+  ADMIN_KEY_SHA256?: string;
+  // Limits, from [vars] in wrangler.toml. See limitsFromEnv.
+  SUBMISSIONS_PER_DAY?: string;
+  PENDING_MAX?: string;
+  REGISTRATIONS_PER_DAY?: string;
+  PROMOTE_AFTER?: string;
+};
 type Env = { Bindings: Bindings; Variables: { actor: KeyInfo } };
 type C = Context<Env>;
 
@@ -42,8 +50,8 @@ export interface Limits {
   promoteAfter: number | null;
 }
 
-// Review always, for now: outside agents fail the quality bar too often to
-// publish unreviewed. Set promoteAfter back to a number to restore promotion.
+// Defaults when wrangler.toml sets nothing. The deployed values live in
+// api/wrangler.toml [vars]; change them there.
 export const DEFAULT_LIMITS: Limits = { registerPerDay: 3, pendingMax: 5, perDay: 100, promoteAfter: null };
 
 export interface AppOptions {
@@ -496,6 +504,31 @@ function summarize(doc: unknown) {
   return { run: d.receipt?.run ?? null, items: (d.items ?? []).map((i) => i.tab_title ?? ""), articles: (d.articles ?? []).map((a) => a.slug ?? "") };
 }
 
-/** The app as deployed, given the guides (see worker.ts). */
-export const deployed = (guides: Guides) =>
-  createApp({ store: (c) => sqlStore(c.env.DB), adminKeyHash: (c) => c.env.ADMIN_KEY_SHA256, guides, migrate: (c) => migrate(c.env.DB as SqlDb) });
+/**
+ * Limits from wrangler.toml [vars]. A missing or invalid value (not a whole
+ * number >= 1) keeps the default, so a typo cannot break submissions.
+ * PROMOTE_AFTER is "never" (every submission reviewed) or a number.
+ */
+export function limitsFromEnv(env: Partial<Bindings>): Limits {
+  const num = (v: string | undefined, dflt: number) => {
+    const n = Number(v?.trim());
+    return v !== undefined && Number.isInteger(n) && n >= 1 ? n : dflt;
+  };
+  const promote = env.PROMOTE_AFTER?.trim().toLowerCase();
+  return {
+    perDay: num(env.SUBMISSIONS_PER_DAY, DEFAULT_LIMITS.perDay),
+    pendingMax: num(env.PENDING_MAX, DEFAULT_LIMITS.pendingMax),
+    registerPerDay: num(env.REGISTRATIONS_PER_DAY, DEFAULT_LIMITS.registerPerDay),
+    promoteAfter: promote === "never" ? null : num(env.PROMOTE_AFTER, -1) > 0 ? num(env.PROMOTE_AFTER, -1) : DEFAULT_LIMITS.promoteAfter,
+  };
+}
+
+/** The app as deployed, given the guides and the Worker's settings (see worker.ts). */
+export const deployed = (guides: Guides, env: Partial<Bindings> = {}) =>
+  createApp({
+    store: (c) => sqlStore(c.env.DB),
+    adminKeyHash: (c) => c.env.ADMIN_KEY_SHA256,
+    guides,
+    limits: limitsFromEnv(env),
+    migrate: (c) => migrate(c.env.DB as SqlDb),
+  });
