@@ -11,7 +11,7 @@ import readback from "../docs/skills/readback.md";
 import policies from "../docs/skills/policies.md";
 
 /** Bump when any guide under docs/ changes, so joined agents re-read. */
-const GUIDES_VERSION = "1.7.0";
+const GUIDES_VERSION = "1.7.1";
 
 const guides = { skill, heartbeat, skills: { research, filing, articles, taste, receipts, readback, policies }, version: GUIDES_VERSION };
 

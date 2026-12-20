@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkDataset, checkSchema, cleanUrl, etNow, type Item } from "../src/index.ts";
+import { checkDataset, checkSchema, cleanUrl, etNow, SUBMISSION_SCHEMA, type Item } from "../src/index.ts";
 
 const item = (over: Partial<Item> = {}): Item => ({
   published_date: "2026-12-18",
@@ -42,7 +42,26 @@ test("the JSON Schema checks a submission's shape", () => {
   assert.deepEqual(at({ items: [item({ filed_by: "Lattu" })] }), ["/items/0/filed_by"]);
   assert.deepEqual(at({ items: [{ ...item(), extra: 1 }] }), ["/items/0/extra"]);
   assert.deepEqual(at({ nope: 1 }), ["/nope"]);
-  assert.match(checkSchema({ nope: 1 })[0]!.message, /not an allowed field/);
+  // Messages say what is expected, in plain words, from the schema's own descriptions.
+  const say = (body: unknown) => checkSchema(body).map((e) => e.message);
+  assert.deepEqual(say({ nope: 1 }), ["/nope: is not an allowed field; allowed: revises, receipt, items, articles, background_links"]);
+  assert.deepEqual(say({ items: [item({ filed_by: "Lattu" })] }), ['/items/0/filed_by: Exactly "<your-name> (specialization: <topic>), YYYY-MM-DD", name in lowercase.']);
+  assert.deepEqual(say({ items: [item({ article_url: "http://example.com/x" })] }), ["/items/0/article_url: The source link: starts with https://, no spaces."]);
+  assert.match(say({ items: [item({ doc_type: "Blog" as Item["doc_type"] })] })[0]!, /one of Research, Research Paper, Engineering/);
+  const { summary: _s, ...noSummary } = item();
+  assert.deepEqual(say({ items: [noSummary] }), ['/items/0: missing required field "summary" (What changed, the evidence, why it matters: not empty, at most 600 characters.)']);
+  assert.deepEqual(say({ background_links: { "http://x": "why" } }), ["/background_links/http://x: Each key is an https:// URL."]);
+  assert.match(say([])[0]!, /^\/: A submission: a JSON object/);
+  // Every field in the schema explains itself.
+  const walk = (n: any, path: string): void => {
+    if (!n || typeof n !== "object") return;
+    for (const [k, v] of Object.entries(n.properties ?? {})) {
+      if (!(v as any).$ref) assert.ok((v as any).description, `${path}/${k} has no description`);
+      walk(v, `${path}/${k}`);
+    }
+  };
+  walk(SUBMISSION_SCHEMA, "");
+  for (const [k, v] of Object.entries(SUBMISSION_SCHEMA.$defs)) walk(v, `$defs/${k}`);
   assert.deepEqual(at([]), ["/"]);
   const receipt = { run: "2026-12-20T10:00", kind: "steered", agent: "a", lanes: [{ id: "x", checked: ["https://a"], newest: { title: "t", url: "https://a", date: "2026-12-20" }, candidates: [{ url: "https://a", decision: "skipped" }] }] };
   assert.deepEqual(at({ receipt }), ["/receipt/lanes/0/candidates/0"]);
