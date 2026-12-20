@@ -121,9 +121,11 @@ the API is down it keeps serving the last good render.
 6. **Stand alone and shrink.** v1 matching is dropped (no parity tests, no v1
    import). Shape checks are a JSON Schema (`core/src/schema.ts`, served at
    `/api/schema.json`), validated with `@cfworker/json-schema` (runs on
-   Workers, no eval) *(done)*. Next, in order: Wrangler's own D1 migrations
-   (needs D1 Edit on the Workers Builds token); editorial policies as one
-   cited file; a simpler site render.
+   Workers, no eval) *(done)*. Editorial policies are one file with an ID
+   each (`api/docs/skills/policies.md`); every rule maps to one, a test keeps
+   them in step, and rejections start with the ID *(done)*. Next: a simpler
+   site render; Wrangler's own D1 migrations (needs D1 Edit on the Workers
+   Builds token).
 
 ## Deploys
 

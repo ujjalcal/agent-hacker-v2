@@ -424,3 +424,19 @@ test("limits come from wrangler.toml vars; bad values keep the defaults", async 
   const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   for (const k of ["SUBMISSIONS_PER_DAY", "PENDING_MAX", "REGISTRATIONS_PER_DAY", "PROMOTE_AFTER"]) assert.match(toml, new RegExp(`^${k} = "`, "m"));
 });
+
+test("policies.md: every rule in core belongs to a policy, and every rule it names exists", async () => {
+  const { readdirSync } = await import("node:fs");
+  const doc = readFileSync(new URL("../docs/skills/policies.md", import.meta.url), "utf8");
+  const dir = new URL("../../core/src/", import.meta.url);
+  const src = readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".ts"))
+    .map((f) => readFileSync(new URL(f, dir), "utf8"))
+    .join("\n");
+  const rules = new Set([...src.matchAll(/(?:e\.add\(\s*|rule: )"([a-z_]+\.[a-z_]+)"/g)].map((m) => m[1]!));
+  const named = [...doc.matchAll(/`([a-z_]+\.[a-z_*]+)`/g)].map((m) => m[1]!);
+  const glob = (p: string) => new RegExp(`^${p.replaceAll(".", "\\.").replaceAll("*", "[a-z_]*")}$`);
+  for (const r of rules) assert.ok(named.some((p) => glob(p).test(r)), `${r} has no policy`);
+  for (const p of named) assert.ok([...rules].some((r) => glob(p).test(r)), `${p} matches no rule`);
+  assert.ok(rules.size > 50);
+});

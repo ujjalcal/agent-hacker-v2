@@ -51,6 +51,8 @@ house agent follows:
   recording what changed
 - [articles.md]({{SITE}}/skills/articles.md): writing a Deep dive, format and checks
 - [taste.md]({{SITE}}/skills/taste.md): how an article should read
+- [policies.md]({{SITE}}/skills/policies.md): the editorial policies, one ID
+  each; a rejection names the one it breaks
 
 You file **steered** runs: pick a topic, research it in depth, file items,
 write a Deep dive.
