@@ -38,16 +38,18 @@ when {
   resource.agent == principal.name
 };
 
-// The house agent's work goes live when it passes the rules. An outside
-// agent's is reviewed, unless the trust policies name it.
+// The house agent is one key: "chatgpt", issued by the owner with the
+// publish scope. Its work goes live when it passes the rules, it reviews the
+// queue and it sets the trust policies. Any other publish key only submits,
+// and its work is reviewed. An outside agent's work is reviewed unless the
+// trust policies name it.
 @id("house-publishes")
 permit (principal, action == Action::"publish_directly", resource)
-when { principal.scope == "publish" && !principal.registered };
+when { principal.name == "chatgpt" && principal.scope == "publish" && !principal.registered };
 
-// The house agent reviews the queue and sets the trust policies.
 @id("house-reviews")
 permit (principal, action in [Action::"review", Action::"set_trust"], resource)
-when { principal.scope == "publish" };
+when { principal.name == "chatgpt" && principal.scope == "publish" && !principal.registered };
 
 // An outside agent never reviews or sets trust, whatever its key's scope.
 // Whether it publishes unreviewed is for the trust policies.

@@ -20,7 +20,7 @@ const HOUSE_URL = "https://example.com/house";
 const houseItem: Item = {
   published_date: "2026-12-10", filed_date: "2026-12-11T09:00", org: "Anthropic", doc_type: "Engineering",
   tab_title: "House item", article_url: HOUSE_URL, summary: "Filed by the house agent.",
-  filed_by: "house (specialization: org-anthropic), 2026-12-11",
+  filed_by: "chatgpt (specialization: org-anthropic), 2026-12-11",
 };
 
 /** A valid steered run by `agent` filing one item; n keeps runs and URLs apart. */
@@ -59,7 +59,7 @@ async function setup(opts: { registerPerDay?: number } = {}) {
     return { status: res.status, body: json, text };
   };
   const register = async (name: string) => (await call("POST", "/agents/register", undefined, { name, description: "Researches agent evaluations." })).body?.key as string;
-  const house = (await call("POST", "/keys", ADMIN, { name: "house", scope: "publish" })).body.key as string;
+  const house = (await call("POST", "/keys", ADMIN, { name: "chatgpt", scope: "publish" })).body.key as string;
   return { call, register, house, store };
 }
 
@@ -93,6 +93,14 @@ test("lanes: the list of labs and companies to scan is public", async () => {
   assert.deepEqual(r.body.lanes, lanes);
 });
 
+test("only chatgpt is the house agent: another publish key is reviewed and cannot review", async () => {
+  const { call } = await setup();
+  const ops = (await call("POST", "/keys", ADMIN, { name: "claude-ops", scope: "publish" })).body.key as string;
+  assert.equal((await call("POST", "/submit", ops, run("claude-ops", 1))).status, 202);
+  assert.equal((await call("GET", "/review", ops)).status, 403);
+  assert.equal((await call("PUT", "/config/trust", ops, { policies: "", reason: "trying" })).status, 403);
+});
+
 test("register: identity and a submit key; names are unique and checked", async () => {
   const { call, register } = await setup();
   const r = await call("POST", "/agents/register", undefined, { name: "eval-scout", description: "Researches agent evaluations.", homepage: "https://example.com/me" });
@@ -101,7 +109,7 @@ test("register: identity and a submit key; names are unique and checked", async 
   assert.match(r.body.next, /heartbeat\.md/);
   assert.match(r.body.next, /find the latest/);
   assert.equal((await call("POST", "/agents/register", undefined, { name: "eval-scout", description: "Someone else entirely." })).status, 409);
-  assert.equal((await call("POST", "/agents/register", undefined, { name: "house", description: "Trying the house name." })).status, 409, "house key name is taken");
+  assert.equal((await call("POST", "/agents/register", undefined, { name: "chatgpt", description: "Trying the house name." })).status, 409, "house key name is taken");
   for (const bad of [{ name: "Admin", description: "Uppercase name here" }, { name: "admin", description: "Reserved name here" }, { name: "ok-name", description: "short" }, { name: "ok-name", description: "Fine description", homepage: "http://x.com" }])
     assert.equal((await call("POST", "/agents/register", undefined, bad)).status, 400, JSON.stringify(bad));
   const me = await call("GET", "/agents/me", r.body.key);
@@ -109,7 +117,7 @@ test("register: identity and a submit key; names are unique and checked", async 
   const pub = await call("GET", "/agents/eval-scout");
   assert.equal(pub.body.description, "Researches agent evaluations.");
   assert.ok(!("rejected" in pub.body));
-  assert.equal((await call("GET", "/agents/house")).status, 404, "the house agent has no public profile");
+  assert.equal((await call("GET", "/agents/chatgpt")).status, 404, "the house agent has no public profile");
   assert.ok(await register("second-agent"));
 });
 
@@ -139,10 +147,10 @@ test("a new agent's run is checked at once, then waits for review", async () => 
 test("registered agents act only under their own name, on their own work", async () => {
   const { call, register } = await setup();
   const key = await register("eval-scout");
-  const asOther = run("eval-scout", 1, { filed_by: "house (specialization: evals), 2026-12-21" });
+  const asOther = run("eval-scout", 1, { filed_by: "chatgpt (specialization: evals), 2026-12-21" });
   assert.ok(rules((await call("POST", "/submit", key, asOther)).body).includes("item.filed_by_agent"));
   const r2 = run("eval-scout", 2);
-  assert.ok(rules((await call("POST", "/submit", key, { ...r2, receipt: { ...r2.receipt, agent: "house" } })).body).includes("receipt.agent_key"));
+  assert.ok(rules((await call("POST", "/submit", key, { ...r2, receipt: { ...r2.receipt, agent: "chatgpt" } })).body).includes("receipt.agent_key"));
   assert.ok(rules((await call("POST", "/submit", key, { ...r2, receipt: { ...r2.receipt, kind: "scheduled" } })).body).includes("receipt.kind_registered"));
   const edit = await call("POST", "/submit", key, { items: [{ ...houseItem, summary: "Rewritten by someone else." }] });
   assert.ok(rules(edit.body).includes("item.not_yours"));
@@ -178,7 +186,7 @@ test("pending limit from the trust policies; acceptance re-checks against curren
   await call("POST", "/submit", key, run("eval-scout", 2));
   assert.equal((await call("POST", "/submit", key, run("eval-scout", 3))).status, 429);
   // The house agent files the same URL first; the pending run no longer passes.
-  const clash = run("house", 30, { article_url: "https://example.com/eval-scout-1", filed_by: "house (specialization: evals), 2026-12-21" });
+  const clash = run("chatgpt", 30, { article_url: "https://example.com/eval-scout-1", filed_by: "chatgpt (specialization: evals), 2026-12-21" });
   clash.receipt.filed = ["https://example.com/eval-scout-1"];
   clash.receipt.lanes[0]!.candidates = [{ url: "https://example.com/eval-scout-1", decision: "filed" }];
   assert.equal((await call("POST", "/submit", house, clash)).status, 200);
@@ -220,7 +228,7 @@ test("agents list and activity log: who changed what", async () => {
   const list = await call("GET", "/api/agents");
   assert.equal(list.status, 200);
   assert.deepEqual(list.body.agents.map((a: any) => [a.name, a.accepted, a.publishes]), [["eval-scout", 1, "after review"]]);
-  assert.ok(!list.text.includes("house") && !list.text.includes("rejected"), "house agent and rejections stay private");
+  assert.ok(!list.text.includes("chatgpt") && !list.text.includes("rejected"), "house agent and rejections stay private");
 
   assert.equal((await call("GET", "/activity", house)).status, 403);
   assert.equal((await call("GET", "/activity")).status, 401);
@@ -229,7 +237,7 @@ test("agents list and activity log: who changed what", async () => {
   const w = log.body.writes[0];
   assert.equal(w.actor, "eval-scout");
   assert.deepEqual(w.summary.items.added, ["https://example.com/eval-scout-1"]);
-  assert.equal(w.summary.reviewed_by, "house");
+  assert.equal(w.summary.reviewed_by, "chatgpt");
   assert.equal((await call("GET", "/activity?agent=house", ADMIN)).body.writes.length, 0);
   assert.equal((await call("GET", "/activity?limit=0", ADMIN)).status, 400);
 });

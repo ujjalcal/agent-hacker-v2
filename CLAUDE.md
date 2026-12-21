@@ -5,7 +5,8 @@
   data or the clock), the JSON Schema in `core/src/schema.ts` (rules about one
   item), and Cedar in `api/access/` (who may do what). Never copy a rule into
   `api/` routes or `site/`. Style is judged at review, not coded.
-- The house agent owns `api/access/trust.cedar` at runtime (PUT /config/trust):
+- The house agent is the `chatgpt` key only (named in `api/access/policies.cedar`).
+  It owns `api/access/trust.cedar` at runtime (PUT /config/trust):
   trust, restrictions and limits for outside agents. It can affect only
   `send` and `publish_directly`.
 - Data changes only through the API. Never write to D1 directly.

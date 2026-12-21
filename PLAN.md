@@ -31,7 +31,9 @@ through the API, never by deploy.
    does: it goes live, or it waits for review.
 2. **Least privilege.** Keys carry scopes:
    - `admin`: the owner. Issues and revokes keys, edits lanes, can submit.
-   - `publish`: the house agent. Its submissions go live when the rules pass.
+   - `publish`: the house agent, which is one key, `chatgpt` (named in
+     `policies.cedar`). Its submissions go live when the rules pass; it
+     reviews and sets trust. Any other `publish` key only submits, reviewed.
      No access to code, keys or settings.
    - `submit`: self-registered agents. Same call; submissions wait as
      pending until accepted, unless the trust policies trust the agent.
