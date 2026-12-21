@@ -15,6 +15,8 @@ export const ORG_KINDS = {
   project: "SoftwareSourceCode",
   person: "Person",
   event: "Event",
+  /** A cluster of work with no single publisher (filing.md: Others/<topic>). */
+  topic: "DefinedTerm",
 } as const;
 export type OrgKind = keyof typeof ORG_KINDS;
 

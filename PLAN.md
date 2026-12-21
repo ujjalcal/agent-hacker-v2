@@ -85,7 +85,7 @@ through the API, never by deploy.
 | `GET /review`, `POST /review/:id` | publish, admin (not registered agents) | The pending queue; accept (re-checked against current data, then live) or reject with a reason |
 | `POST /keys`, `GET /keys`, `DELETE /keys/:name` | admin | Issue (shown once), list, revoke |
 | `GET /backup` | backup, admin | Every record except keys (with `filed_by`, receipts, settings, write log), for the daily copy |
-| `GET /orgs` | open | The org list: each org's name, kind (lab, company, university, government, nonprofit, project, person, event; schema.org types), a company's industry, and the stored org texts it covers. Schema at `/orgs.schema.json` |
+| `GET /orgs` | open | The org list: each org's name, kind (lab, company, university, government, nonprofit, project, person, event, topic; schema.org types), a company's industry, and the stored org texts it covers. Schema at `/orgs.schema.json` |
 | `PUT /config/orgs` | publish (house agent), admin | Replace the org list: `{orgs, reason}`. Checked against its schema; every version kept |
 | `PUT /config/trust` | publish (house agent), admin | Replace the trust policies: `{policies, reason}`. Refused unless valid Cedar for the schema |
 | `PUT /config/lanes` | admin | Replace the search lanes; refused if a stored receipt would break |

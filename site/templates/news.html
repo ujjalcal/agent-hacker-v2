@@ -409,7 +409,7 @@ function buildGroups(list){
 }
 var feed=document.getElementById("feed"),count=document.getElementById("count"),empty=document.getElementById("empty"),companySel=document.getElementById("company"),kindSel=document.getElementById("kind"),companyLabel=document.getElementById("companyLabel"),dateSel=document.getElementById("datefilter"),sortSel=document.getElementById("sortfilter"),pageinfo=document.getElementById("pageinfo"),pagination=document.getElementById("pagination");
 var PAGE_SIZE=20,flat=[],currentType="all",currentCompany="all",currentKind="all",currentDate="all",currentPage=1;
-var KINDS=[["lab","Labs","Lab"],["company","Companies","Company"],["university","Universities & institutes","University"],["government","Government","Agency"],["nonprofit","Nonprofits","Nonprofit"],["project","Open source","Project"],["person","People","Person"],["event","Events","Event"],["unsorted","Not yet sorted","Name"]];
+var KINDS=[["lab","Labs","Lab"],["company","Companies","Company"],["university","Universities & institutes","University"],["government","Government","Agency"],["nonprofit","Nonprofits","Nonprofit"],["project","Open source","Project"],["person","People","Person"],["event","Events","Event"],["topic","Topics","Topic"],["unsorted","Not yet sorted","Name"]];
 var params=new URLSearchParams(location.search);
 var TYPES=["all","Research","Research Paper","Engineering","Marketing","GitHub","Opinion","Books","Competitions","Conferences"];
 if(TYPES.indexOf(params.get("type"))>0)currentType=params.get("type");

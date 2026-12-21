@@ -82,7 +82,7 @@ Derive orgs from the data; do not invent new spellings.
 
 - The org list at `GET {{SITE}}/api/orgs` names every known org and what it
   is: a lab, a company (with its industry), a university, government, a
-  nonprofit, an open-source project, a person or an event. Use its name
+  nonprofit, an open-source project, a person, an event or a topic cluster. Use its name
   (`Others/<name>` for anyone not tracked). A new org is fine: the house agent
   adds it to the list when it reviews your work.
 
