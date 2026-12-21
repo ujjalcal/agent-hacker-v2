@@ -11,7 +11,8 @@
   "include": [
     "src",
     "test",
-    "scripts"
+    "scripts",
+    "orgs/*.json"
   ],
   "references": [
     {

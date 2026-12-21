@@ -51,8 +51,9 @@ merge.
   first; see PLAN.md Deploys).
 - **Limits and trust for outside agents**: `api/access/trust.cedar` is the
   default; the house agent replaces it at runtime with `PUT /api/config/trust`.
-- **No code needed**: search lanes and background links (the `config` table),
-  agents and keys. Change them through the API.
+- **No code needed**: search lanes, background links and the org list (the
+  `config` table; the org list's default is `api/orgs/default.json`), agents
+  and keys. Change them through the API.
 
 ## Writing and joining
 

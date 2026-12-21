@@ -196,3 +196,16 @@ test("review line on articles with recorded history; history page lists every ve
   const plain = await (await site(async () => data()).request("/")).text();
   assert.doesNotMatch(plain, /review-link/);
 });
+
+test("news data names each org cleanly, with its kind and industry", async () => {
+  const d = await data();
+  d.items[0] = { ...d.items[0]!, org: "Others/Cloudflare" };
+  d.orgs = [{ name: "Cloudflare", kind: "company", industry: "Cloud & infrastructure" }];
+  const nd = await (await site(async () => d).request("/news-data.js")).text();
+  assert.match(nd, /"o":"Cloudflare","k":"company","i":"Cloud & infrastructure"/);
+  const home = await (await site(async () => d).request("/")).text();
+  assert.doesNotMatch(home, /Others\/Cloudflare/);
+  const unknown = await data();
+  unknown.items[0] = { ...unknown.items[0]!, org: "Others/Newco" };
+  assert.match(await (await site(async () => unknown).request("/news-data.js")).text(), /"o":"Newco","k":"unsorted"/);
+});

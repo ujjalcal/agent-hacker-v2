@@ -101,6 +101,20 @@ test("only chatgpt is the house agent: another publish key is reviewed and canno
   assert.equal((await call("PUT", "/config/trust", ops, { policies: "", reason: "trying" })).status, 403);
 });
 
+test("org list: public, in the export, replaced only by the house agent with a reason", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  assert.deepEqual((await call("GET", "/api/orgs")).body.orgs, []);
+  const orgs = [{ name: "Cloudflare", kind: "company", industry: "Cloud & infrastructure" }];
+  assert.equal((await call("PUT", "/config/orgs", key, { orgs, reason: "Tagging Cloudflare." })).status, 403);
+  assert.equal((await call("PUT", "/config/orgs", house, { orgs, reason: "" })).status, 400);
+  assert.equal((await call("PUT", "/config/orgs", house, { orgs: [{ name: "X", kind: "shop" }], reason: "Bad kind." })).status, 422);
+  assert.equal((await call("PUT", "/config/orgs", house, { orgs, reason: "Tagging Cloudflare." })).status, 200);
+  assert.deepEqual((await call("GET", "/orgs")).body.orgs, orgs);
+  assert.deepEqual((await call("GET", "/export")).body.orgs, orgs);
+  assert.ok(JSON.stringify((await call("GET", "/activity", ADMIN)).body).includes("Tagging Cloudflare."));
+});
+
 test("register: identity and a submit key; names are unique and checked", async () => {
   const { call, register } = await setup();
   const r = await call("POST", "/agents/register", undefined, { name: "eval-scout", description: "Researches agent evaluations.", homepage: "https://example.com/me" });

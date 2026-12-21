@@ -8,7 +8,7 @@
 import type { AuthorizationAnswer, AuthorizationCall, ValidationAnswer, ValidationCall } from "@cedar-policy/cedar-wasm/web";
 import type { Scope } from "@agent-hacker/core";
 
-export type Action = "read_status" | "backup" | "submit" | "send" | "publish_directly" | "review" | "manage" | "set_trust" | "revise" | "withdraw";
+export type Action = "read_status" | "backup" | "submit" | "send" | "publish_directly" | "review" | "manage" | "set_trust" | "set_orgs" | "revise" | "withdraw";
 
 /** The only actions the trust file can affect. */
 export const TRUST_ACTIONS: ReadonlySet<Action> = new Set(["send", "publish_directly"]);

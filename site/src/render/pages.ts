@@ -1,7 +1,7 @@
 // The site's generated files, from public data only: the two pages (data
 // filled into templates/), their data files and the sitemap.
 
-import { DOC_TYPES, type Article, type PublicItem } from "@agent-hacker/core";
+import { DOC_TYPES, orgIndex, type Article, type Org, type OrgInfo, type PublicItem } from "@agent-hacker/core";
 import { cleanLink } from "@agent-hacker/core";
 import { loadSyntheses, publicSynth, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
 import { addDays, cmpTuple, esc, fmtDate } from "./html.ts";
@@ -16,6 +16,8 @@ export const ARCHIVE_FILE = "syntheses-archive.json";
 export interface SiteData {
   items: PublicItem[];
   articles: SiteArticle[];
+  /** The org list (GET /orgs): each org's kind and industry. */
+  orgs?: Org[];
 }
 
 export interface Templates {
@@ -54,12 +56,13 @@ function citations(items: readonly PublicItem[], synths: readonly ParsedSynth[])
   return { citedMap, citedBy };
 }
 
-function newsArticles(items: readonly PublicItem[], citedBy: Map<string, [string, string][]>) {
+function newsArticles(items: readonly PublicItem[], citedBy: Map<string, [string, string][]>, org: (o: string) => OrgInfo) {
   const rows = [...items].sort(byPublished);
   const n = rows.length;
   return rows.map((r, i) => {
+    const who = org(r.org);
     const a: Record<string, unknown> = {
-      d: r.published_date, o: r.org, t: r.doc_type, title: r.tab_title, u: r.article_url,
+      d: r.published_date, o: who.name, k: who.kind, ...(who.industry ? { i: who.industry } : {}), t: r.doc_type, title: r.tab_title, u: r.article_url,
       s: r.summary, f: r.filed_date, q: n - 1 - i, id: cardId(r),
     };
     const cited = citedBy.get(r.article_url);
@@ -112,6 +115,7 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
   const synths = loadSyntheses(data.articles);
   if (!synths.length) throw new Error("no articles");
   const { citedMap, citedBy } = citations(rows, synths);
+  const org = orgIndex(data.orgs ?? []);
 
   // --- Analysis home (/)
   let text = t.index;
@@ -124,7 +128,7 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
     .slice(0, 5)
     .map(([r]) => r);
   const li = recent
-    .map((r) => `<li><a href="/news?sort=added#${cardId(r)}">${esc(r.tab_title)}</a><span class="rmeta">${esc(r.org)} · ${esc(r.doc_type)} · ${fmtDate(r.published_date)}</span></li>`)
+    .map((r) => `<li><a href="/news?sort=added#${cardId(r)}">${esc(r.tab_title)}</a><span class="rmeta">${esc(org(r.org).name)} · ${esc(r.doc_type)} · ${fmtDate(r.published_date)}</span></li>`)
     .join("");
   let n = 0;
   text = text.replace(/(<ul id="recentList">)[\s\S]*?(<\/ul>)/g, (_m, a: string, b: string) => (n++, a + li + b));
@@ -138,7 +142,7 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
   const index = text;
 
   // --- News page (/news) and its data file
-  const newsData = "var ARTICLES=" + dumps(newsArticles(rows, citedBy)) + ";\nvar CITED=" + dumps(citedMap) + ";\n";
+  const newsData = "var ARTICLES=" + dumps(newsArticles(rows, citedBy, org)) + ";\nvar CITED=" + dumps(citedMap) + ";\n";
   text = t.news.replace(/var REF="[^"]*", YEST="[^"]*", WEEKSTART="[^"]*";/g, () => `var REF="${ref}", YEST="${yest}", WEEKSTART="${week}";`);
   const counts = new Map<string, number>();
   for (const r of rows) counts.set(r.doc_type, (counts.get(r.doc_type) ?? 0) + 1);

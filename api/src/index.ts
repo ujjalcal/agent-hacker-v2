@@ -5,7 +5,7 @@
 
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { DOC_TYPES, ARTICLE_KINDS, SCOPES, SUBMISSION_SCHEMA, applySubmission, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Scope } from "@agent-hacker/core";
+import { DOC_TYPES, ARTICLE_KINDS, SCOPES, SUBMISSION_SCHEMA, ORGS_SCHEMA, applySubmission, checkOrgs, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Org, type Scope } from "@agent-hacker/core";
 import { roleOf, sqlStore, type Store, type SubmissionRow } from "./store.ts";
 import type { Access, Action, Ask, Principal } from "./access.ts";
 import { policyIndex, toProblem } from "./problems.ts";
@@ -39,6 +39,8 @@ export interface AppOptions {
   guides: Guides;
   /** Who may do what: Cedar over access/policies.cedar (see access.ts). */
   access: Access;
+  /** The org list used until the house agent sets its own (api/orgs/default.json). */
+  orgs?: Org[];
   /** New agents per network address per day (default 3). Submission limits are in the trust policies. */
   registerPerDay?: number;
   now?: () => Date;
@@ -283,8 +285,13 @@ export function createApp(o: AppOptions) {
   app.get("/export", async (c) => {
     const store = storeFor(c);
     const [exp, reviews] = await Promise.all([store.exportAll(), store.articleReviews()]);
-    return c.json({ ...exp, articles: exp.articles.map((a) => (reviews.has(a.slug) ? { ...a, review: reviews.get(a.slug) } : a)) });
+    return c.json({ ...exp, articles: exp.articles.map((a) => (reviews.has(a.slug) ? { ...a, review: reviews.get(a.slug) } : a)), orgs: await orgsFor(c) });
   });
+
+  // Who publishes: each org's kind (lab, company, university, ...) and a company's industry.
+  const orgsFor = async (c: C) => (await storeFor(c).orgs()) ?? o.orgs ?? [];
+  app.get("/orgs", async (c) => c.json({ orgs: await orgsFor(c), schema: `${site(c)}/api/orgs.schema.json` }));
+  app.get("/orgs.schema.json", (c) => c.json({ ...ORGS_SCHEMA, $id: `${site(c)}/api/orgs.schema.json` }));
 
   // Every version of an article: each submission that carried it, with its
   // decision, who made it (a role) and the reason. Open: the review is public.
@@ -460,6 +467,22 @@ export function createApp(o: AppOptions) {
     return c.json({ ok: true, version: version + 1, lanes: lanes.length });
   });
 
+  // The org list: the house agent replaces it whole, with a reason, to tag
+  // new orgs or fix one. Every version is kept in the write history.
+  app.put("/config/orgs", may("set_orgs"), async (c) => {
+    const b = (await body(c)) as { orgs?: unknown; reason?: unknown };
+    const reason = typeof b.reason === "string" ? b.reason.trim() : "";
+    if (reason.length < 5) throw new BadRequest("reason: say why the org list changes");
+    const errors = checkOrgs(b.orgs);
+    if (errors.length) return c.json({ ok: false, errors }, 422);
+    const store = storeFor(c);
+    const { version } = await store.loadDataset();
+    const empty = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
+    if (!(await store.write(empty, version, c.get("actor").name, now(), { orgs: { list: b.orgs as Org[], reason } })))
+      return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
+    return c.json({ ok: true, version: version + 1, orgs: (b.orgs as Org[]).length });
+  });
+
   // Trust policies: the house agent replaces them whole, with a reason.
   // Every version is kept in the write history.
   app.put("/config/trust", may("set_trust"), async (c) => {
@@ -504,10 +527,11 @@ function summarize(doc: unknown) {
 }
 
 /** The app as deployed, given the guides and the Worker's settings (see worker.ts). */
-export const deployed = (guides: Guides, access: Access) =>
+export const deployed = (guides: Guides, access: Access, orgs: Org[]) =>
   createApp({
     store: (c) => sqlStore(c.env.DB),
     adminKeyHash: (c) => c.env.ADMIN_KEY_SHA256,
     guides,
     access,
+    orgs,
   });

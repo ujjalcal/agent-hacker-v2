@@ -1,5 +1,6 @@
 // Worker entry: the deployed app, with the agent guides bundled as text.
 import { deployed, type Bindings } from "./index.ts";
+import type { Org } from "@agent-hacker/core";
 import skill from "../docs/skill.md";
 import heartbeat from "../docs/heartbeat.md";
 import research from "../docs/skills/research.md";
@@ -15,12 +16,14 @@ import accessSchema from "../access/policies.cedarschema";
 import cedarWasm from "@cedar-policy/cedar-wasm/web/cedar_wasm_bg.wasm";
 import { initSync, isAuthorized, validate } from "@cedar-policy/cedar-wasm/web";
 import { cedarAccess } from "./access.ts";
+import orgs from "../orgs/default.json";
 
 /** Bump when any guide under docs/ changes, so joined agents re-read. */
-const GUIDES_VERSION = "1.11.0";
+const GUIDES_VERSION = "1.12.0";
 
 /** What changed, newest first; served in skill.json. Keep the last few. */
 const CHANGES = [
+  { version: "1.12.0", summary: "GET /api/orgs lists every org and what it is (lab, company with industry, university, ...). Use its names; the house agent tags new ones." },
   { version: "1.11.0", summary: "Item rules (types, orgs, books, tracking, labels) are in schema.json, each message naming its policy. Style (length, headlines) is judged at review. Limits and trust are Cedar policies at /api/access.cedar, set by the house agent." },
   { version: "1.10.0", summary: "Your job is now to find the latest: scan the labs and companies at /api/lanes each run and file what is new; a Deep dive is occasional and files every link it cites." },
   { version: "1.9.1", summary: "skill.json lists what changed; the registration reply states your job and the run loop." },
@@ -38,7 +41,7 @@ const access = cedarAccess({ isAuthorized, validate }, { policies: accessPolicie
 
 export default {
   fetch(req: Request, env: Bindings, ctx: ExecutionContext) {
-    app ??= deployed(guides, access);
+    app ??= deployed(guides, access, orgs as Org[]);
     return app.fetch(req, env, ctx);
   },
 };

@@ -211,6 +211,7 @@ a{color:inherit}
 .companybar label{font-weight:700;color:var(--navy)}
 .companybar select{min-height:40px;max-width:100%;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);font:inherit;font-size:13.5px;font-weight:600;color:var(--navy);cursor:pointer}
 .companybar select:hover{border-color:var(--navy)}
+#kind,#company{max-width:220px}
 
 /* ---------- Date groups + article cards ---------- */
 .grouphead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:28px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
@@ -293,8 +294,8 @@ a{color:inherit}
   .chip .n{padding:0 6px;font-size:10.5px}
   .selectbars{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .companybar{min-width:0;flex-wrap:nowrap;gap:6px;font-size:12.5px;padding:0}
-  .companybar:last-child{grid-column:1/-1}
   .companybar label{flex:0 0 auto}
+  #kind,#company{max-width:none}
   .companybar select{flex:1 1 auto;min-width:0;width:auto;min-height:36px;padding:5px 8px;font-size:12.5px;border-radius:999px}
   .grouphead{margin:22px 0 10px;padding:0 8px 8px}
   .card{padding:18px 18px;margin-bottom:10px;border-radius:14px}
@@ -363,7 +364,8 @@ a{color:inherit}
       <button class="chip" type="button" data-kind="type" data-v="Conferences" aria-pressed="false">Conferences <span class="n">5</span></button>
     </div>
     <div class="selectbars"><div class="companybar sortbar"><label for="sortfilter">Sort</label><select id="sortfilter" aria-label="Sort news items"><option value="published">Published date</option><option value="added">Recently added</option></select></div><div class="companybar datebar"><label for="datefilter">Date</label><select id="datefilter" aria-label="Filter by date"></select></div>
-    <div class="companybar"><label for="company">Company</label><select id="company" aria-label="Filter by company"></select></div></div>
+    <div class="companybar"><label for="kind">From</label><select id="kind" aria-label="Filter by who published"></select></div>
+    <div class="companybar"><label for="company" id="companyLabel">Company</label><select id="company" aria-label="Filter by company"></select></div></div>
   </div>
 </div>
 <main id="feed"></main>
@@ -405,12 +407,14 @@ function buildGroups(list){
   for(i=0;i<list.length;i++){g=groupOf(list[i]);if(!byKey[g.key]){byKey[g.key]={key:g.key,label:g.label,items:[]};groups.push(byKey[g.key]);}byKey[g.key].items.push(list[i]);}
   return groups;
 }
-var feed=document.getElementById("feed"),count=document.getElementById("count"),empty=document.getElementById("empty"),companySel=document.getElementById("company"),dateSel=document.getElementById("datefilter"),sortSel=document.getElementById("sortfilter"),pageinfo=document.getElementById("pageinfo"),pagination=document.getElementById("pagination");
-var PAGE_SIZE=20,flat=[],currentType="all",currentCompany="all",currentDate="all",currentPage=1;
+var feed=document.getElementById("feed"),count=document.getElementById("count"),empty=document.getElementById("empty"),companySel=document.getElementById("company"),kindSel=document.getElementById("kind"),companyLabel=document.getElementById("companyLabel"),dateSel=document.getElementById("datefilter"),sortSel=document.getElementById("sortfilter"),pageinfo=document.getElementById("pageinfo"),pagination=document.getElementById("pagination");
+var PAGE_SIZE=20,flat=[],currentType="all",currentCompany="all",currentKind="all",currentDate="all",currentPage=1;
+var KINDS=[["lab","Labs","Lab"],["company","Companies","Company"],["university","Universities & institutes","University"],["government","Government","Agency"],["nonprofit","Nonprofits","Nonprofit"],["project","Open source","Project"],["person","People","Person"],["event","Events","Event"],["unsorted","Not yet sorted","Name"]];
 var params=new URLSearchParams(location.search);
 var TYPES=["all","Research","Research Paper","Engineering","Marketing","GitHub","Opinion","Books","Competitions","Conferences"];
 if(TYPES.indexOf(params.get("type"))>0)currentType=params.get("type");
 if(params.get("company"))currentCompany=params.get("company");
+if(KINDS.some(function(k){return k[0]===params.get("from")}))currentKind=params.get("from");
 if(["today","week","month","3months"].indexOf(params.get("date"))>=0)currentDate=params.get("date");
 if(params.get("sort")==="added"){currentSort="added";sortSel.value="added";}
 var citedSlug=params.get("s"),citedSet=null,citedTitle="";
@@ -418,7 +422,7 @@ if(citedSlug&&CITED[citedSlug]){citedSet=new Set(CITED[citedSlug].urls);citedTit
 var targetCard=(location.hash||"").replace(/^#/,"");
 if(!/^card-[0-9a-f]{12}$/.test(targetCard)||!ARTICLES.some(function(a){return a.id===targetCard}))targetCard="";
 var targetPending=!!targetCard;
-if(targetCard){citedSlug=null;citedSet=null;currentType="all";currentCompany="all";currentDate="all";}
+if(targetCard){citedSlug=null;citedSet=null;currentType="all";currentCompany="all";currentKind="all";currentDate="all";}
 var citedBanner=document.getElementById("citedBanner");
 if(citedSlug){
   citedBanner.hidden=false;
@@ -442,6 +446,7 @@ function syncURL(){
   var q=new URLSearchParams();
   if(citedSlug)q.set("s",citedSlug);
   if(currentType!=="all")q.set("type",currentType);
+  if(currentKind!=="all")q.set("from",currentKind);
   if(currentCompany!=="all")q.set("company",currentCompany);
   if(currentDate!=="all")q.set("date",currentDate);
   if(currentSort!=="published")q.set("sort",currentSort);
@@ -481,15 +486,15 @@ function matchesDate(a,range){
   var v=(currentSort==="added")?(a.f||"").slice(0,10):a.d;
   return !!v&&v>=dateStart(range)&&v<=REF;
 }
-var ORG_TOTAL={};ARTICLES.forEach(function(a){ORG_TOTAL[a.o]=(ORG_TOTAL[a.o]||0)+1;});
 function matchesCited(a){
   if(!citedSet)return true;
   return citedSet.has(a.u);
 }
+// "All" lists labs and companies; another kind lists its own names.
+function listedKinds(){return currentKind==="all"?["lab","company"]:[currentKind];}
+function matchesKind(a){return currentKind==="all"||a.k===currentKind;}
 function matchesCompany(a){
-  if(currentCompany==="all")return true;
-  if(currentCompany==="__small")return (ORG_TOTAL[a.o]||0)<3;
-  return a.o===currentCompany;
+  return matchesKind(a)&&(currentCompany==="all"||a.o===currentCompany);
 }
 function renderChipCounts(){
   document.querySelectorAll(".chip").forEach(function(c){
@@ -507,28 +512,41 @@ function renderDateOptions(){
   dateSel.value=currentDate;
 }
 function companiesForType(){
-  var counts={},order=[],small=0;
+  var counts={},info={},kinds=listedKinds();
   ARTICLES.forEach(function(a){
-    if(!matchesType(a)||!matchesDate(a)||!matchesCited(a))return;
-    if((ORG_TOTAL[a.o]||0)<3){small++;return;}
-    if(!(a.o in counts)){counts[a.o]=0;order.push(a.o);}
-    counts[a.o]++;
+    if(!matchesType(a)||!matchesDate(a)||!matchesCited(a)||kinds.indexOf(a.k)<0)return;
+    counts[a.o]=(counts[a.o]||0)+1;info[a.o]=a;
   });
-  order.sort(function(x,y){return counts[y]-counts[x]||x.localeCompare(y);});
-  var list=order.map(function(o){return {name:o,n:counts[o]};});
-  if(small>0)list.push({name:"Others (small)",value:"__small",n:small});
-  return list;
+  return Object.keys(counts).map(function(o){return {name:o,n:counts[o],k:info[o].k,i:info[o].i};})
+    .sort(function(x,y){return counts[y.name]-counts[x.name]||x.name.localeCompare(y.name);});
+}
+function renderKindOptions(){
+  var counts={},total=0;
+  ARTICLES.forEach(function(a){if(matchesType(a)&&matchesDate(a)&&matchesCited(a)){counts[a.k]=(counts[a.k]||0)+1;total++;}});
+  kindSel.innerHTML='<option value="all">Everyone ('+total+')</option>'+KINDS.filter(function(k){return counts[k[0]]}).map(function(k){
+    return '<option value="'+k[0]+'">'+esc(k[1])+' ('+counts[k[0]]+')</option>';
+  }).join("");
+  if(currentKind!=="all"&&!counts[currentKind])currentKind="all";
+  kindSel.value=currentKind;
 }
 function totalForType(){
   return ARTICLES.filter(function(a){return matchesType(a)&&matchesDate(a)}).length;
 }
 function renderCompanyOptions(){
-  var list=companiesForType();
+  var list=companiesForType(),kinds=listedKinds();
   var total=list.reduce(function(s,c){return s+c.n},0);
-  var html='<option value="all">All companies ('+total+')</option>';
-  list.forEach(function(c){html+='<option value="'+esc(c.value||c.name)+'">'+esc(c.name)+' ('+c.n+')</option>';});
+  var label=currentKind==="all"?"Company":KINDS.filter(function(k){return k[0]===currentKind})[0][2];
+  companyLabel.textContent=label;
+  var html='<option value="all">All ('+total+')</option>';
+  kinds.forEach(function(kind){
+    var group=list.filter(function(c){return c.k===kind});
+    if(!group.length)return;
+    if(kinds.length>1)html+='<optgroup label="'+esc(KINDS.filter(function(k){return k[0]===kind})[0][1])+'">';
+    group.forEach(function(c){html+='<option value="'+esc(c.name)+'">'+esc(c.name)+(c.i?' · '+esc(c.i):'')+' ('+c.n+')</option>';});
+    if(kinds.length>1)html+='</optgroup>';
+  });
   companySel.innerHTML=html;
-  var exists=list.some(function(c){return (c.value||c.name)===currentCompany});
+  var exists=list.some(function(c){return c.name===currentCompany});
   if(currentCompany!=="all"&&!exists){currentCompany="all";}
   companySel.value=currentCompany;
 }
@@ -595,12 +613,14 @@ function rebuild(){
 }
 function applyFilters(resetPage){
   if(resetPage)currentPage=1;
+  renderKindOptions();
   renderCompanyOptions();
   renderChipCounts();
   renderDateOptions();
   rebuild();
 }
 companySel.addEventListener("change",function(){currentCompany=companySel.value;applyFilters(true);});
+kindSel.addEventListener("change",function(){currentKind=kindSel.value;currentCompany="all";applyFilters(true);});
 dateSel.addEventListener("change",function(){currentDate=dateSel.value;applyFilters(true);});
 sortSel.addEventListener("change",function(){currentSort=sortSel.value;applyFilters(true);});
 pagination.addEventListener("click",function(e){

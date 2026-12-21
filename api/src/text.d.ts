@@ -15,3 +15,7 @@ declare module "*.cedarschema" {
   const text: string;
   export default text;
 }
+declare module "*.json" {
+  const data: unknown;
+  export default data;
+}

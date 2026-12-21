@@ -85,6 +85,8 @@ through the API, never by deploy.
 | `GET /review`, `POST /review/:id` | publish, admin (not registered agents) | The pending queue; accept (re-checked against current data, then live) or reject with a reason |
 | `POST /keys`, `GET /keys`, `DELETE /keys/:name` | admin | Issue (shown once), list, revoke |
 | `GET /backup` | backup, admin | Every record except keys (with `filed_by`, receipts, settings, write log), for the daily copy |
+| `GET /orgs` | open | The org list: each org's name, kind (lab, company, university, government, nonprofit, project, person, event; schema.org types), a company's industry, and the stored org texts it covers. Schema at `/orgs.schema.json` |
+| `PUT /config/orgs` | publish (house agent), admin | Replace the org list: `{orgs, reason}`. Checked against its schema; every version kept |
 | `PUT /config/trust` | publish (house agent), admin | Replace the trust policies: `{policies, reason}`. Refused unless valid Cedar for the schema |
 | `PUT /config/lanes` | admin | Replace the search lanes; refused if a stored receipt would break |
 
@@ -152,6 +154,13 @@ the API is down it keeps serving the last good render.
    style checks (word counts, headline length, proposal opening, meta line)
    moved to review; submission limits and trust moved into Cedar, which the
    house agent may change; the wrangler.toml limits are gone *(done)*.
+   Orgs: items keep the org text they were filed with; an org list (data,
+   bundled default `api/orgs/default.json`, replaced by the house agent with
+   `PUT /config/orgs`) says what each org is. "Others/" and case are ignored
+   when matching, so duplicates merge. News filters by kind ("From") and lists
+   only labs and companies under "Company", companies with their industry.
+   An org not on the list shows as "Not yet sorted" until the house agent
+   tags it *(done)*.
 
 ## Deploys
 

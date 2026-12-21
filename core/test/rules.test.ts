@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkDataset, checkSchema, cleanUrl, etNow, SUBMISSION_SCHEMA, type Item } from "../src/index.ts";
+import { checkDataset, checkOrgs, checkSchema, cleanUrl, etNow, orgIndex, SUBMISSION_SCHEMA, type Item } from "../src/index.ts";
 
 const item = (over: Partial<Item> = {}): Item => ({
   published_date: "2026-12-18",
@@ -114,4 +114,18 @@ test("every article kind has one rule entry, and the kind table drives the rules
   // Style is judged at review, not here: a long headline and a long paragraph pass the rules.
   const long = { slug: "2026-12-20-1200-topic", markdown: art("2026-12-20-1200-topic", "Deep dive").markdown.replace("# Two Words", "# A Much Longer Headline Than Six Words: Really").replace("Body.", "word ".repeat(200)) };
   assert.deepEqual(rules(long), []);
+});
+
+test("org list: checked by its schema, looked up ignoring Others/ and case", async () => {
+  const { readFileSync } = await import("node:fs");
+  const seed = JSON.parse(readFileSync(new URL("../../api/orgs/default.json", import.meta.url), "utf8"));
+  assert.deepEqual(checkOrgs(seed), [], "the bundled list is valid");
+  assert.equal(checkOrgs([{ name: "Others/X", kind: "company" }]).length, 1, "names carry no Others/");
+  assert.equal(checkOrgs([{ name: "X", kind: "lab", industry: "Finance" }]).length, 1, "only companies have an industry");
+  assert.equal(checkOrgs([{ name: "X", kind: "shop" }]).length, 1);
+  assert.equal(checkOrgs([{ name: "A", kind: "company" }, { name: "B", kind: "company", aliases: ["Others/a"] }]).length, 1, "one text, one org");
+  const org = orgIndex([{ name: "LangChain", kind: "company", industry: "AI tools" }, { name: "Meta", kind: "lab", aliases: ["Others/Meta FAIR"] }]);
+  assert.deepEqual(org("Others/Langchain"), { name: "LangChain", kind: "company", industry: "AI tools" });
+  assert.equal(org("Others/Meta FAIR").name, "Meta");
+  assert.deepEqual(org("Others/Newco"), { name: "Newco", kind: "unsorted" });
 });
