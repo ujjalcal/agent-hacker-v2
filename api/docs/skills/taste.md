@@ -16,6 +16,14 @@ bullets, no flow; it read like notes. The redraft was approved: the same
 facts, numbers and links, rewritten as a flowing story. Facts were never the
 problem. Voice was.
 
+## The voice
+
+An experienced engineer explaining an interesting discovery to another
+intelligent person who does not know the subject yet. Demanding in thought,
+never in language. The reader comes away knowing what happened, what problem
+it solves, how it works, why it matters and what is still uncertain, in
+whatever order and shape the subject needs.
+
 ## Rules
 
 - **Editorial lens: what breaks the shackles?** Foreground what breaks
@@ -24,8 +32,7 @@ problem. Voice was.
   process. A workflow engine with an LLM call inside is the known baseline,
   not the news, however well researched. Defenses of fixed workflow
   (deterministic routers, durable engines, control-flow critiques) are
-  counter-evidence to weigh honestly in Contradictions, never the verdict's
-  center. Deterministic decision layers and gates are guardrails that enable
+  counter-evidence to weigh honestly, never the article's center. Deterministic decision layers and gates are guardrails that enable
   goal-driven freedom, not a return to workflow.
 - **Transient limits versus structural needs.** Token cost, context growth
   and planning reliability are current problems that architecture and better
@@ -43,8 +50,9 @@ problem. Voice was.
   idea per bullet, one movement of thought per paragraph. A claim, its
   number, its caveat and its meaning become separate lines when together
   they form a wall. Readers meet it on a phone first.
-- **Builds-on opening stays short.** One predecessor per bullet: the linked
-  title and one clause on the connection. The thesis gets its own line after.
+- **Earlier articles where they help.** Link an earlier piece at the point
+  it adds to the argument, with one clause on the connection. No opening
+  block of links.
 - **Open with the picture, then correct it.** Start from what the reader
   probably imagines, then show what is actually happening. ("Picture a quant
   firm… an agent deciding what to buy and sell. That is not what is
@@ -60,31 +68,34 @@ problem. Voice was.
   phrases, split it into plain sentences.
 - **Continuation, never forced.** Look back before writing; link only a real
   relation. An empty `builds_on` is correct when nothing is related.
-- **One clear point.** Say it plainly once ("The pattern is clear: …"), then
-  let every section support it.
+- **One clear point.** Say it plainly once, in your own words, then let
+  every section support it.
 - **Explain why a number matters.** Never drop a figure alone. The number is
   evidence; the sentence after it is the meaning.
-- **Connect the sections.** Verdict flows into Contradictions ("Here is the
-  catch, and it is a serious one"), into Blind spots, ending in What to
-  watch. A "Meanwhile…" turn where the story changes direction.
+- **Connect the sections.** Each section follows from the one before, in
+  natural language; no stock transitions.
 - **Plain voice.** Short sentences, plain words, jargon explained in place.
   If a sentence needs rereading, rewrite it.
 - **Honest caveats inside the story:** reported versus verified, backtest
   versus live, self-reported claims, named where the claim appears.
-- **Headlines: 2–6 simple words, prefer 3–5.** They name the subject in
-  plain spoken words. No clever phrase, metaphor, abstract noun stack or
-  two-sentence punchline; a stranger knows the topic in five seconds. Good:
-  "ICML Paper Plan", "Inspect vs Harbor", "Terminal-Bench Explained", "Agent
-  Boundaries". Bad: "The Gate Said Nothing. The Work Went Through Anyway."
-  → "Silent Checks Fail Open". The `point` carries the argument; the
-  headline only names the subject.
+- **Headlines: clear first, short second.** They name the subject in plain
+  spoken words; a stranger knows the topic in five seconds. No clever
+  phrase, metaphor, abstract noun stack or two-sentence punchline. The
+  `point` carries the argument; the headline names the subject.
+
+  | Instead of | Write |
+  |---|---|
+  | Match Layer to Reversibility | When Agents Need Hard Rules |
+  | Control Moves Into Runtime | How Agent Runtimes Enforce Rules |
+  | Checks Move to Seams | Where Agent Safety Checks Belong |
+  | Durable Objects Compared | Comparing Stateful Agent Platforms |
+  | Think Harness Explained | Cloudflare Think Explained |
 - **No Evidence section.** Links sit inline on the key phrase, number or
   org.
-- **Highlight generously.** 14–18 highlights in a Deep dive: the key number
-  or contrast (7 of 24 → 1 of 24), the verdict phrase, the surprising catch,
-  the named mechanism. Short phrases only, never whole sentences, never two
-  competing in one clause. Every section glows a little; not everything
-  glows.
+- **Highlight what matters.** The key number or contrast (7 of 24 → 1 of
+  24), the surprising catch, the named mechanism. Short phrases only, never
+  whole sentences, never two competing in one clause. No quota: if
+  everything glows, nothing does.
 
 ## Analysis, not only facts
 
@@ -109,12 +120,12 @@ that fails any of these, and says which:
 2. Bullets where they help, paragraphs where they carry meaning? Does every
    line explain, or merely state?
 3. One point, said plainly?
-4. Headline: 2–6 simple words, topic clear in five seconds?
+4. Headline: plain, topic clear in five seconds?
 5. Repeat test: does the point differ from an article on the same topic in
    the last 24 hours?
 6. Did you look back, and is every link earned?
 7. Does the opening start with the problem, with who did what and the key
    number, every key term defined at first use?
-8. 14–18 highlights, in every section?
+8. Highlights only on what genuinely matters?
 9. Every bullet one idea, every paragraph one movement, within the limits?
 10. Novel, a synthesis, continuous with what it builds on, critical, useful?
