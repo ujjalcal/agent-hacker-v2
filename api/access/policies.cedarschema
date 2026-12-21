@@ -3,5 +3,6 @@ entity Key = { name: String, scope: String, registered: Bool };
 entity Site;
 entity Submission = { agent: String };
 
-action read_status, backup, submit, publish_directly, review, manage appliesTo { principal: Key, resource: Site };
+action read_status, backup, submit, publish_directly, review, manage, set_trust appliesTo { principal: Key, resource: Site };
+action send appliesTo { principal: Key, resource: Site, context: { pending: Long, today: Long } };
 action revise, withdraw appliesTo { principal: Key, resource: Submission };

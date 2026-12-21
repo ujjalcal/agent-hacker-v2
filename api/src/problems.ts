@@ -1,19 +1,22 @@
 // Error responses as RFC 9457 Problem Details (application/problem+json).
 // Every error keeps the fields agents already read (error, message, errors)
 // and adds the standard ones: type, title, status, detail. A rule failure
-// also names the policy it breaks, and its type is that policy's address.
+// (or a schema failure whose message starts with a policy ID) also names the
+// policy it breaks, and its type is that policy's address.
 
-/** Policy ID for each rule pattern, from the table in docs/skills/policies.md. */
+/** Policy ID for each rule pattern, from the table in docs/skills/policies.md. A policy ID maps to itself. */
 export function policyIndex(policiesMd: string | undefined): (rule: string) => string | undefined {
   const entries: [RegExp, string][] = [];
+  const ids = new Set<string>();
   for (const row of (policiesMd ?? "").split("\n")) {
     const cells = row.split("|").map((c) => c.trim());
     const id = /^`([a-z-]+)`$/.exec(cells[1] ?? "")?.[1];
     if (!id) continue;
+    ids.add(id);
     for (const m of (cells[3] ?? "").matchAll(/`([a-z_]+\.[a-z_*]+)`/g))
       entries.push([new RegExp(`^${m[1]!.replaceAll(".", "\\.").replaceAll("*", "[a-z_]*")}$`), id]);
   }
-  return (rule) => entries.find(([re]) => re.test(rule))?.[1];
+  return (rule) => (ids.has(rule) ? rule : entries.find(([re]) => re.test(rule))?.[1]);
 }
 
 const TITLES: Record<number, string> = {
@@ -35,7 +38,12 @@ export function toProblem(status: number, body: Record<string, unknown>, site: s
   const policies = `${site}/skills/policies.md`;
   const errors = Array.isArray(body.errors)
     ? (body.errors as RuleFailure[]).map((e) => {
-        if (e.rule === "schema") return { ...e, type: `${site}/api/schema.json` };
+        if (e.rule === "schema") {
+          // Schema messages for editorial rules start with their policy: "/items/0/org: right-org: ...".
+          const named = /^\S*: ([a-z-]+): /.exec(e.message)?.[1];
+          const policy = named && policyOf(named) === named ? named : undefined;
+          return policy ? { ...e, policy, type: `${policies}#${policy}` } : { ...e, type: `${site}/api/schema.json` };
+        }
         const policy = policyOf(e.rule);
         return policy ? { ...e, policy, type: `${policies}#${policy}` } : { ...e, type: policies };
       })

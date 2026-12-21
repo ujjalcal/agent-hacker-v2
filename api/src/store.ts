@@ -72,6 +72,8 @@ export interface ArticleReview {
 
 export interface WriteOptions {
   lanes?: Lane[];
+  /** New trust policies (access/trust.cedar format) and why; kept whole in the write log. */
+  trust?: { policies: string; reason: string };
   /** Extra statements for the same transaction. */
   extra?: Row[];
   /** Extra fields for the write log. */
@@ -305,6 +307,12 @@ export function sqlStore(db: SqlDb) {
     },
 
     /** Pending count for an agent, and how many it sent since `since`. */
+    /** The trust policies the house agent set, or null for the bundled default. */
+    async trust(): Promise<{ policies: string; reason: string } | null> {
+      const r = await db.prepare("SELECT doc FROM config WHERE key = 'trust'").first<{ doc: string }>();
+      return r ? (JSON.parse(r.doc) as { policies: string; reason: string }) : null;
+    },
+
     async submissionCounts(agent: string, since: string): Promise<{ pending: number; recent: number }> {
       const r = await db
         .prepare(
@@ -432,7 +440,7 @@ export function sqlStore(db: SqlDb) {
 
     /** Store checked changes as write `version + 1`, in one transaction. False if another write took that number. */
     async write(ch: Changes, version: number, actor: string, at: string, opts: WriteOptions = {}): Promise<boolean> {
-      const { lanes, extra = [], note = {} } = opts;
+      const { lanes, trust, extra = [], note = {} } = opts;
       const rows: Row[] = [];
       const summary = {
         items: { added: ch.added.items.map((i) => i.article_url), updated: ch.updated.items.map((i) => i.article_url) },
@@ -440,6 +448,7 @@ export function sqlStore(db: SqlDb) {
         receipt: ch.receipt?.name ?? null,
         background_links: Object.keys(ch.backgroundLinks),
         lanes: lanes ? lanes.length : null,
+        ...(trust ? { trust } : {}),
         ...note,
       };
       // Claim the version first: if taken, the whole batch fails and rolls back.
@@ -468,6 +477,7 @@ export function sqlStore(db: SqlDb) {
           args: [JSON.stringify(ch.backgroundLinks)],
         });
       }
+      if (trust) rows.push({ sql: "INSERT INTO config (key, doc) VALUES ('trust', ?) ON CONFLICT(key) DO UPDATE SET doc = excluded.doc", args: [JSON.stringify(trust)] });
       if (lanes) rows.push({ sql: "INSERT INTO config (key, doc) VALUES ('lanes', ?) ON CONFLICT(key) DO UPDATE SET doc = excluded.doc", args: [JSON.stringify(lanes)] });
       rows.push(...extra);
       try {

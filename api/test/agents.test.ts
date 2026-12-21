@@ -3,9 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item, Lane } from "@agent-hacker/core";
-import { createApp, type Limits } from "../src/index.ts";
+import { createApp } from "../src/index.ts";
 import { sqlStore } from "../src/store.ts";
-import { access } from "./access.ts";
+import { access, trustText } from "./access.ts";
 import { sqliteDb } from "../src/sqlite-node.ts";
 import { configRows, itemRows } from "../src/load.ts";
 import { sha256Hex } from "../src/auth.ts";
@@ -41,14 +41,14 @@ function run(agent: string, n: number, over: Partial<Item> = {}) {
   };
 }
 
-async function setup(limits: Partial<Limits> = {}) {
+async function setup(opts: { registerPerDay?: number } = {}) {
   const db = sqliteDb();
   db.exec(schema);
   const rows = [...(await itemRows([houseItem])), ...configRows(lanes, {})];
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0" }, limits: { registerPerDay: 100, ...limits }, now: () => new Date("2026-12-21T16:00:00Z") });
+  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0" }, registerPerDay: opts.registerPerDay ?? 100, now: () => new Date("2026-12-21T16:00:00Z") });
   const call = async (method: string, path: string, key?: string, body?: unknown, headers: Record<string, string> = {}) => {
     const h: Record<string, string> = { "Content-Type": "application/json", ...headers };
     if (key) h["Authorization"] = `Bearer ${key}`;
@@ -169,8 +169,10 @@ test("review: house agent decides; rejections teach; accepted work goes live", a
   assert.deepEqual([me.profile.accepted, me.profile.rejected], [1, 1]);
 });
 
-test("pending limit; acceptance re-checks against current data", async () => {
-  const { call, register, house } = await setup({ pendingMax: 2 });
+test("pending limit from the trust policies; acceptance re-checks against current data", async () => {
+  const { call, register, house } = await setup();
+  const tighter = trustText.replace("context.pending >= 5", "context.pending >= 2");
+  assert.equal((await call("PUT", "/config/trust", house, { policies: tighter, reason: "Queue is long; wait for decisions." })).status, 200);
   const key = await register("eval-scout");
   const first = (await call("POST", "/submit", key, run("eval-scout", 1))).body.id;
   await call("POST", "/submit", key, run("eval-scout", 2));
@@ -391,17 +393,33 @@ test("history is append-only in the database itself", async () => {
   await assert.rejects(db.prepare("UPDATE writes SET actor = 'y'").run(), /never edited/);
 });
 
-test("limits come from wrangler.toml vars; bad values keep the defaults", async () => {
-  const { limitsFromEnv, DEFAULT_LIMITS } = await import("../src/index.ts");
-  assert.deepEqual(limitsFromEnv({}), DEFAULT_LIMITS);
-  assert.deepEqual(
-    limitsFromEnv({ SUBMISSIONS_PER_DAY: "100", PENDING_MAX: "8", REGISTRATIONS_PER_DAY: "2" }),
-    { perDay: 100, pendingMax: 8, registerPerDay: 2 },
-  );
-  const bad = limitsFromEnv({ SUBMISSIONS_PER_DAY: "abc", PENDING_MAX: "-1", REGISTRATIONS_PER_DAY: "2.5" });
-  assert.deepEqual(bad, DEFAULT_LIMITS);
-  const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
-  for (const k of ["SUBMISSIONS_PER_DAY", "PENDING_MAX", "REGISTRATIONS_PER_DAY"]) assert.match(toml, new RegExp(`^${k} = "`, "m"));
+test("trust policies: the house agent trusts, restricts and limits outside agents; nothing else", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  const other = await register("other-scout");
+  const put = (k: string, policies: string, reason = "Clean record, no duplicates.") => call("PUT", "/config/trust", k, { policies, reason });
+  // Only the house agent (and the owner) set trust; the file must be valid Cedar for the schema.
+  assert.equal((await put(key, trustText)).status, 403);
+  assert.equal((await put(house, "permit (principal, action == Action::\"nope\", resource);")).status, 422);
+  assert.equal((await call("PUT", "/config/trust", house, { policies: trustText, reason: "" })).status, 400);
+  // Trusted: eval-scout's work goes live without review.
+  const trusted = `${trustText}\n@id("trusted") @reason("12 clean accepts")\npermit (principal, action == Action::"publish_directly", resource)\nwhen { principal.registered && ["eval-scout"].contains(principal.name) };\n`;
+  assert.equal((await put(house, trusted)).status, 200);
+  assert.equal((await call("POST", "/submit", key, run("eval-scout", 1))).status, 200);
+  assert.equal((await call("POST", "/submit", other, run("other-scout", 2))).status, 202, "others are still reviewed");
+  assert.match((await call("GET", "/access.cedar")).text, /12 clean accepts/);
+  // Restricted: other-scout may not send while anything waits.
+  const restricted = `${trustText}\n@id("restricted") @reason("spam")\nforbid (principal, action == Action::"send", resource)\nwhen { ["other-scout"].contains(principal.name) && context.pending >= 1 };\n`;
+  assert.equal((await put(house, restricted, "Sent near-duplicates.")).status, 200);
+  assert.equal((await call("POST", "/submit", other, run("other-scout", 3))).status, 429);
+  // A permit for any other action in the trust file grants nothing.
+  assert.equal((await put(house, `${trustText}\npermit (principal, action, resource);\n`, "Testing the guard.")).status, 200);
+  assert.equal((await call("GET", "/keys", key)).status, 403);
+  assert.equal((await call("GET", "/review", key)).status, 403);
+  assert.equal((await put(key, trustText)).status, 403);
+  // Every version is kept in the write history.
+  const writes = (await call("GET", "/activity", ADMIN)).body;
+  assert.ok(JSON.stringify(writes).includes("Sent near-duplicates."));
 });
 
 test("policies.md: every rule in core belongs to a policy, and every rule it names exists", async () => {

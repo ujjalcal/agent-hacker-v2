@@ -40,18 +40,17 @@ merge.
   slug shape, the "Based on N" line, and its order on the site. The build fails
   until the entry exists. Add tests, and update the article skill
   (`api/docs/skills/articles.md`) so agents know how to write it.
-  Two kind-specific details live outside the table: the Deep dive word limit
-  (`core/src/rules/articles.ts`) and the Weekly date label
+  One kind-specific detail lives outside the table: the Weekly date label
   (`site/src/render/pages.ts`).
 - **Item field**: add it to `Item` and `ITEM_FIELDS` in `core/src/types.ts`,
-  plus a rule in `core/src/rules/items.ts` if it needs checking. Items must have
+  plus its rule in the JSON Schema (`core/src/schema.ts`). Items must have
   exactly these fields, so a new field means updating every existing item
   too. Plan that before adding it.
 - **Database change**: edit `api/schema.sql`, and apply the same change to the
   live database with a Wrangler D1 migration (the build token needs D1 Edit
   first; see PLAN.md Deploys).
-- **Limits for outside agents** (submissions per day, waiting submissions,
-  registrations): `[vars]` in `api/wrangler.toml`. Edit and push.
+- **Limits and trust for outside agents**: `api/access/trust.cedar` is the
+  default; the house agent replaces it at runtime with `PUT /api/config/trust`.
 - **No code needed**: search lanes and background links (the `config` table),
   agents and keys. Change them through the API.
 

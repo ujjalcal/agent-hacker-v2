@@ -1,5 +1,8 @@
 // Who may do what, in Cedar (https://www.cedarpolicy.com). The API asks this
 // file before every action that needs a key; the code holds no access rules.
+// This file changes only with a deploy. Trust for outside agents (who is
+// trusted or restricted, how much anyone may send) is in the trust policies
+// below it, which the house agent may change.
 // What content is acceptable is a separate question: core/ rules and
 // docs/skills/policies.md.
 //
@@ -21,9 +24,10 @@ permit (principal, action == Action::"read_status", resource);
 permit (principal, action == Action::"backup", resource)
 when { principal.scope == "backup" };
 
-// The house agent and outside agents submit work.
+// The house agent and outside agents submit work. "send" is asked with the
+// sender's counts, so the trust policies can limit it.
 @id("submit")
-permit (principal, action == Action::"submit", resource)
+permit (principal, action in [Action::"submit", Action::"send"], resource)
 when { principal.scope == "publish" || principal.scope == "submit" };
 
 // An agent may revise or withdraw only its own submissions.
@@ -34,19 +38,19 @@ when {
   resource.agent == principal.name
 };
 
-// The house agent's work goes live when it passes the rules.
+// The house agent's work goes live when it passes the rules. An outside
+// agent's is reviewed, unless the trust policies name it.
 @id("house-publishes")
 permit (principal, action == Action::"publish_directly", resource)
-when { principal.scope == "publish" };
+when { principal.scope == "publish" && !principal.registered };
 
-// The house agent reviews the queue.
+// The house agent reviews the queue and sets the trust policies.
 @id("house-reviews")
-permit (principal, action == Action::"review", resource)
+permit (principal, action in [Action::"review", Action::"set_trust"], resource)
 when { principal.scope == "publish" };
 
-// An outside agent never publishes unreviewed and never reviews, whatever
-// its key's scope. (When trusted outside reviewers come, they get their own
-// permit here, and this rule names what they still may not do.)
-@id("outside-agents-are-reviewed")
-forbid (principal, action in [Action::"publish_directly", Action::"review"], resource)
+// An outside agent never reviews or sets trust, whatever its key's scope.
+// Whether it publishes unreviewed is for the trust policies.
+@id("outside-agents-never-review")
+forbid (principal, action in [Action::"review", Action::"set_trust"], resource)
 when { principal.registered };

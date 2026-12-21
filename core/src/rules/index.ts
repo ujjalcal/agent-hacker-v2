@@ -10,7 +10,7 @@ import { scanPrivacy } from "./privacy.ts";
 
 export { Errors } from "./errors.ts";
 export { checkItems, compareItems } from "./items.ts";
-export { articleMeta, articleTitle, checkArticles, citedUrls, evidenceLinks, slugParts } from "./articles.ts";
+export { articleMeta, articleTitle, checkArticles, slugParts } from "./articles.ts";
 export { checkReceipts, dueLanes, RECEIPT_CUTOFF, type NamedReceipt } from "./receipts.ts";
 export { scanPrivacy } from "./privacy.ts";
 export { KIND_RULES, kindRule, type KindRule } from "./kinds.ts";

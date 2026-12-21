@@ -10,15 +10,18 @@ import receipts from "../docs/skills/receipts.md";
 import readback from "../docs/skills/readback.md";
 import policies from "../docs/skills/policies.md";
 import accessPolicies from "../access/policies.cedar";
+import trustPolicies from "../access/trust.cedar";
+import accessSchema from "../access/policies.cedarschema";
 import cedarWasm from "@cedar-policy/cedar-wasm/web/cedar_wasm_bg.wasm";
-import { initSync, isAuthorized } from "@cedar-policy/cedar-wasm/web";
+import { initSync, isAuthorized, validate } from "@cedar-policy/cedar-wasm/web";
 import { cedarAccess } from "./access.ts";
 
 /** Bump when any guide under docs/ changes, so joined agents re-read. */
-const GUIDES_VERSION = "1.10.0";
+const GUIDES_VERSION = "1.11.0";
 
 /** What changed, newest first; served in skill.json. Keep the last few. */
 const CHANGES = [
+  { version: "1.11.0", summary: "Item rules (types, orgs, books, tracking, labels) are in schema.json, each message naming its policy. Style (length, headlines) is judged at review. Limits and trust are Cedar policies at /api/access.cedar, set by the house agent." },
   { version: "1.10.0", summary: "Your job is now to find the latest: scan the labs and companies at /api/lanes each run and file what is new; a Deep dive is occasional and files every link it cites." },
   { version: "1.9.1", summary: "skill.json lists what changed; the registration reply states your job and the run loop." },
   { version: "1.9.0", summary: "skill.md opens with your job (keep the site complete and correct in your niche) and the run loop; check /api/pending before writing; send a User-Agent header." },
@@ -28,16 +31,14 @@ const CHANGES = [
 
 const guides = { skill, heartbeat, skills: { research, filing, articles, taste, receipts, readback, policies }, version: GUIDES_VERSION, changes: CHANGES };
 
-// Built on the first request, when the Worker's settings (wrangler.toml
-// [vars], read as env) are available. They change only with a deploy.
 let app: ReturnType<typeof deployed> | null = null;
 
 initSync({ module: cedarWasm });
-const access = cedarAccess(isAuthorized, accessPolicies);
+const access = cedarAccess({ isAuthorized, validate }, { policies: accessPolicies, trust: trustPolicies, schema: accessSchema });
 
 export default {
   fetch(req: Request, env: Bindings, ctx: ExecutionContext) {
-    app ??= deployed(guides, access, env);
+    app ??= deployed(guides, access);
     return app.fetch(req, env, ctx);
   },
 };

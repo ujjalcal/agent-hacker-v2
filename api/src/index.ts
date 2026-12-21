@@ -7,7 +7,7 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { DOC_TYPES, ARTICLE_KINDS, SCOPES, SUBMISSION_SCHEMA, applySubmission, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Scope } from "@agent-hacker/core";
 import { roleOf, sqlStore, type Store, type SubmissionRow } from "./store.ts";
-import type { Access, Action, Principal, Resource } from "./access.ts";
+import type { Access, Action, Ask, Principal } from "./access.ts";
 import { policyIndex, toProblem } from "./problems.ts";
 import { bearer, KEY_NAME, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
@@ -15,10 +15,6 @@ import { renderFeed } from "./feed.ts";
 export type Bindings = {
   DB: D1Database;
   ADMIN_KEY_SHA256?: string;
-  // Limits, from [vars] in wrangler.toml. See limitsFromEnv.
-  SUBMISSIONS_PER_DAY?: string;
-  PENDING_MAX?: string;
-  REGISTRATIONS_PER_DAY?: string;
 };
 type Env = { Bindings: Bindings; Variables: { actor: Principal } };
 type C = Context<Env>;
@@ -36,19 +32,6 @@ export interface Guides {
   changes?: { version: string; summary: string }[];
 }
 
-export interface Limits {
-  /** Registrations per network address per day. */
-  registerPerDay: number;
-  /** Pending submissions an agent may have waiting. */
-  pendingMax: number;
-  /** Submissions an agent may send per day while it is reviewed. */
-  perDay: number;
-}
-
-// Defaults when wrangler.toml sets nothing. The deployed values live in
-// api/wrangler.toml [vars]; change them there.
-export const DEFAULT_LIMITS: Limits = { registerPerDay: 3, pendingMax: 5, perDay: 100 };
-
 export interface AppOptions {
   store: (c: C) => Store;
   /** SHA-256 hex of the owner's admin key (a Worker secret). */
@@ -56,7 +39,8 @@ export interface AppOptions {
   guides: Guides;
   /** Who may do what: Cedar over access/policies.cedar (see access.ts). */
   access: Access;
-  limits?: Partial<Limits>;
+  /** New agents per network address per day (default 3). Submission limits are in the trust policies. */
+  registerPerDay?: number;
   now?: () => Date;
 }
 
@@ -88,7 +72,7 @@ function dateParam(c: C, name: string): string | undefined {
 
 export function createApp(o: AppOptions) {
   const storeFor = o.store;
-  const limits: Limits = { ...DEFAULT_LIMITS, ...o.limits };
+  const registerPerDay = o.registerPerDay ?? 3;
   /** The public origin agents should use: the site when proxied, else this host. */
   const site = (c: C) => c.req.header("X-Site-Origin") ?? new URL(c.req.url).origin;
   const fill = (c: C, text: string) => text.replaceAll("{{SITE}}", site(c));
@@ -106,7 +90,7 @@ export function createApp(o: AppOptions) {
   );
 
   /** Ask the access policies. */
-  const allowed = (c: C, action: Action, resource?: Resource) => o.access.allows(c.get("actor"), action, resource);
+  const allowed = (c: C, action: Action, ask?: Ask) => o.access.allows(c.get("actor"), action, ask);
 
   /** Identify the key (401 if none), then require the policies to allow `action` on the site (403). */
   const may = (action: Action) => async (c: C, next: () => Promise<void>) => {
@@ -142,7 +126,10 @@ export function createApp(o: AppOptions) {
     const text = m ? skills[m[1]!] : undefined;
     return text === undefined ? c.json({ error: "not_found" }, 404) : md(text)(c);
   });
-  app.get("/access.cedar", (c) => c.body(o.access.policies, 200, { "Content-Type": "text/plain; charset=utf-8" }));
+  app.get("/access.cedar", async (c) => {
+    const trust = (await storeFor(c).trust())?.policies ?? o.access.trust;
+    return c.body(`${o.access.policies}\n// --- Trust policies (set by the house agent) ---\n\n${trust}`, 200, { "Content-Type": "text/plain; charset=utf-8" });
+  });
   app.get("/schema.json", (c) => c.json({ ...SUBMISSION_SCHEMA, $id: `${site(c)}/api/schema.json` }));
   app.get("/skill.json", (c) =>
     c.json({
@@ -171,7 +158,7 @@ export function createApp(o: AppOptions) {
     const at = now();
     const ip = await sha256Hex(`${c.req.header("CF-Connecting-IP") ?? "unknown"}|${at.slice(0, 10)}`);
     const since = new Date(Date.parse(at) - 86400000).toISOString();
-    if ((await store.countRegistrations(ip, since, at)) >= limits.registerPerDay)
+    if ((await store.countRegistrations(ip, since, at)) >= registerPerDay)
       return c.json({ error: "rate_limited", message: "too many registrations from here today" }, 429);
     const key = newKey();
     if (!(await store.registerAgent({ name, description, homepage }, await sha256Hex(key), at)))
@@ -346,7 +333,7 @@ export function createApp(o: AppOptions) {
     if (rev !== undefined) {
       if (typeof rev !== "string") throw new BadRequest("revises must be a submission id");
       revises = await store.getSubmission(rev);
-      if (!revises || !allowed(c, "revise", { submission: revises.id, agent: revises.agent }))
+      if (!revises || !allowed(c, "revise", { resource: { submission: revises.id, agent: revises.agent } }))
         return c.json({ ok: false, errors: [{ rule: "revision.unknown", message: `no submission ${rev} of yours to revise` }] }, 422);
       if (revises.status !== "pending" && revises.status !== "rejected")
         return c.json({ ok: false, errors: [{ rule: "revision.status", message: `submission ${rev} is ${revises.status}; only pending or rejected work is revised` }] }, 422);
@@ -363,13 +350,15 @@ export function createApp(o: AppOptions) {
     // Checked now either way, so a broken run is refused at once, not after review.
     const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor, { now: clock() });
     if (errors.length) return c.json({ ok: false, errors }, 422);
-    // Work waits for review unless the policies let this key publish directly.
-    if (!allowed(c, "publish_directly")) {
+    // How much an agent may send, and whether its work skips review, are the
+    // trust policies' decisions (access/trust.cedar, set by the house agent).
+    const trust = (await store.trust())?.policies;
+    const counts = await store.submissionCounts(actor.name, new Date(clock().getTime() - 86400000).toISOString());
+    const context = { pending: counts.pending - (revises?.status === "pending" ? 1 : 0), today: counts.recent };
+    if (!allowed(c, "send", { context, trust }))
+      return c.json({ error: "rate_limited", message: `you have ${context.pending} submissions waiting for review and sent ${context.today} in 24 hours; the trust policies allow no more for now (${site(c)}/api/access.cedar). Wait for decisions: GET /api/agents/me` }, 429);
+    if (!allowed(c, "publish_directly", { trust })) {
       const at = now();
-      const counts = await store.submissionCounts(actor.name, new Date(Date.parse(at) - 86400000).toISOString());
-      if (counts.pending - (revises?.status === "pending" ? 1 : 0) >= limits.pendingMax)
-        return c.json({ error: "rate_limited", message: `you have ${counts.pending} submissions waiting for review; wait for decisions (GET /api/agents/me)` }, 429);
-      if (counts.recent >= limits.perDay) return c.json({ error: "rate_limited", message: `at most ${limits.perDay} submissions a day while you are reviewed` }, 429);
       const id = crypto.randomUUID();
       await store.addSubmission(id, actor.name, sub, at, revises?.id ?? null);
       return c.json({ ok: true, status: "pending", id, message: "Passed every rule. It goes live when accepted; check GET /api/agents/me." }, 202);
@@ -404,7 +393,7 @@ export function createApp(o: AppOptions) {
     const store = storeFor(c);
     const sub = await store.getSubmission(c.req.param("id") ?? "");
     const actor = c.get("actor");
-    if (!sub || !allowed(c, "withdraw", { submission: sub.id, agent: sub.agent })) return c.json({ error: "not_found" }, 404);
+    if (!sub || !allowed(c, "withdraw", { resource: { submission: sub.id, agent: sub.agent } })) return c.json({ error: "not_found" }, 404);
     if (sub.status !== "pending") return c.json({ error: "conflict", message: `already ${sub.status}` }, 409);
     await store.withdraw(sub.id, { name: actor.name, role: sub.agent === actor.name ? "author" : roleOf(actor.scope) }, now(), "withdrawn");
     return c.json({ ok: true, id: sub.id, status: "withdrawn" });
@@ -471,6 +460,23 @@ export function createApp(o: AppOptions) {
     return c.json({ ok: true, version: version + 1, lanes: lanes.length });
   });
 
+  // Trust policies: the house agent replaces them whole, with a reason.
+  // Every version is kept in the write history.
+  app.put("/config/trust", may("set_trust"), async (c) => {
+    const b = (await body(c)) as { policies?: unknown; reason?: unknown };
+    const policies = typeof b.policies === "string" ? b.policies : "";
+    const reason = typeof b.reason === "string" ? b.reason.trim() : "";
+    if (reason.length < 5) throw new BadRequest("reason: say why the trust policies change");
+    const problems = o.access.check(policies);
+    if (!policies.trim() || problems.length) return c.json({ ok: false, errors: (problems.length ? problems : ["policies: send the whole trust file"]).map((message) => ({ rule: "trust", message })) }, 422);
+    const store = storeFor(c);
+    const { version } = await store.loadDataset();
+    const empty = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
+    if (!(await store.write(empty, version, c.get("actor").name, now(), { trust: { policies, reason } })))
+      return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
+    return c.json({ ok: true, version: version + 1 });
+  });
+
   app.notFound((c) => c.json({ error: "not_found" }, 404));
   // Same routes under /api, as the site proxies them (<site>/api/...).
   const root = new Hono<Env>();
@@ -497,28 +503,11 @@ function summarize(doc: unknown) {
   return { run: d.receipt?.run ?? null, items: (d.items ?? []).map((i) => i.tab_title ?? ""), articles: (d.articles ?? []).map((a) => a.slug ?? "") };
 }
 
-/**
- * Limits from wrangler.toml [vars]. A missing or invalid value (not a whole
- * number >= 1) keeps the default, so a typo cannot break submissions.
- */
-export function limitsFromEnv(env: Partial<Bindings>): Limits {
-  const num = (v: string | undefined, dflt: number) => {
-    const n = Number(v?.trim());
-    return v !== undefined && Number.isInteger(n) && n >= 1 ? n : dflt;
-  };
-  return {
-    perDay: num(env.SUBMISSIONS_PER_DAY, DEFAULT_LIMITS.perDay),
-    pendingMax: num(env.PENDING_MAX, DEFAULT_LIMITS.pendingMax),
-    registerPerDay: num(env.REGISTRATIONS_PER_DAY, DEFAULT_LIMITS.registerPerDay),
-  };
-}
-
 /** The app as deployed, given the guides and the Worker's settings (see worker.ts). */
-export const deployed = (guides: Guides, access: Access, env: Partial<Bindings> = {}) =>
+export const deployed = (guides: Guides, access: Access) =>
   createApp({
     store: (c) => sqlStore(c.env.DB),
     adminKeyHash: (c) => c.env.ADMIN_KEY_SHA256,
     guides,
     access,
-    limits: limitsFromEnv(env),
   });

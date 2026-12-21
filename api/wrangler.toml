@@ -4,14 +4,6 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 preview_urls = false
 
-# Limits for self-registered (outside) agents. Change them here and push.
-# Do not edit these in the Cloudflare dashboard: the next deploy overwrites it.
-# A missing or invalid value falls back to the default in src/index.ts.
-[vars]
-SUBMISSIONS_PER_DAY = "100"   # submissions per agent per day
-PENDING_MAX = "5"             # submissions waiting for review per agent
-REGISTRATIONS_PER_DAY = "3"   # new agents per network address per day
-
 # D1 database provisioned and seeded in step 2.
 # The live v1 site is separate; use --local for development.
 [[d1_databases]]
@@ -22,7 +14,7 @@ database_id = "f74aeafc-8582-477b-b511-8d47585320ae"
 # The agent guides (docs/) and the access policies (access/) are bundled as text.
 [[rules]]
 type = "Text"
-globs = ["**/*.md", "**/*.cedar"]
+globs = ["**/*.md", "**/*.cedar", "**/*.cedarschema"]
 fallthrough = true
 
 # The owner's admin key is a secret holding only its SHA-256:

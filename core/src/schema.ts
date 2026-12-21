@@ -11,6 +11,11 @@ const text = (description: string) => ({ type: "string", pattern: "\\S", descrip
 const https = (description: string) => ({ type: "string", pattern: "^https://\\S+$", description });
 const web = (description: string) => ({ type: "string", pattern: "^https?://", description });
 const day = (description: string) => ({ type: "string", format: "date", description });
+/** If these fields match `test`, they must also match `then`. */
+const when = (test: Record<string, object>, then: Record<string, object>) => ({
+  if: { required: Object.keys(test), properties: test },
+  then: { properties: then },
+});
 const oneOf = (values: readonly string[], what: string) => ({ enum: [...values], description: `${what}: one of ${values.join(", ")}.` });
 
 export const SUBMISSION_SCHEMA = {
@@ -44,17 +49,46 @@ export const SUBMISSION_SCHEMA = {
           pattern: "^\\d{4}-\\d{2}-\\d{2}(T([01]\\d|2[0-3]):[0-5]\\d)?$",
           description: "When you filed it, New York time: YYYY-MM-DDTHH:MM (24-hour).",
         },
-        org: text("The company, or Others/<name>; not empty."),
+        org: {
+          type: "string",
+          pattern: "\\S",
+          not: { enum: ["Others", "Others/Agent Memory", "Others/Agent Skills", "Others/ResearchWorld"] },
+          description: "right-org: the company, or Others/<name> (never bare Others, never a topic).",
+        },
         doc_type: oneOf(DOC_TYPES, "The kind of source"),
-        tab_title: text("The headline, stating the finding; not empty."),
-        article_url: https("The source link: starts with https://, no spaces."),
-        summary: { type: "string", pattern: "\\S", maxLength: 600, description: "What changed, the evidence, why it matters: not empty, at most 600 characters." },
+        tab_title: {
+          type: "string",
+          pattern: "^(?!(?:[\\p{L}\\p{N}_]+ )?Angle:|Industry:)(?![\\s\\S]*(?:[Cc]orroborated|[Dd]ate (?:note|unverified|unknown)))[\\s\\S]*\\S",
+          description: "plain-title: the headline states the finding; no internal labels (Angle:, Industry:) or date notes.",
+        },
+        article_url: {
+          type: "string",
+          pattern: "^https://(?![^#]*[?&](?:utm_[^=&#]*|ref|scid)=)\\S+$",
+          description: "clean-links: the source link starts with https://, has no spaces and no tracking parameters (utm_*, ref, scid).",
+        },
+        summary: {
+          type: "string",
+          pattern: "^(?!(?:[\\p{L}\\p{N}_]+ )?angle:|Industry:)[\\s\\S]*\\S",
+          maxLength: 600,
+          description: "What changed, the evidence, why it matters: not empty, at most 600 characters, no internal labels.",
+        },
         filed_by: {
           type: "string",
           pattern: "^[a-z0-9][a-z0-9-]* \\(specialization: [^)]+\\), \\d{4}-\\d{2}-\\d{2}$",
           description: "Exactly \"<your-name> (specialization: <topic>), YYYY-MM-DD\", name in lowercase.",
         },
       },
+      // Editorial rules across fields. Each description names its policy (policies.md).
+      allOf: [
+        when({ article_url: { pattern: "^https://([^/?#]*\\.)?github\\.com([/:?#]|$)" } }, { doc_type: { const: "GitHub", description: "clean-links: github.com links are doc_type GitHub." } }),
+        when({ article_url: { pattern: "^https://([^/?#]*\\.)?arxiv\\.org([/:?#]|$)" } }, { doc_type: { const: "Research Paper", description: "clean-links: arxiv.org links are doc_type Research Paper." } }),
+        when({ doc_type: { enum: ["Opinion", "Books"] } }, { org: { pattern: "^Others/", description: "right-org: Opinion and Books name the author as Others/<author> (Books may use Others/<publisher>)." } }),
+        when({ doc_type: { const: "Books" } }, {
+          summary: { pattern: "ISBN[: ]?[0-9][0-9-]{9,16}[0-9Xx]", description: "right-org: a Books summary carries a verifiable ISBN." },
+          article_url: { not: { pattern: "^https://[^/?#]*amazon\\." }, description: "right-org: Books link to the publisher or author, never Amazon." },
+        }),
+        when({ org: { pattern: "^Others/" } }, { doc_type: { not: { const: "Marketing" }, description: "signal: marketing from Others/ is not filed; skip it." } }),
+      ],
     },
     article: {
       type: "object",
@@ -139,6 +173,17 @@ function nodeAt(pointer: string): Node | undefined {
   return n;
 }
 
+/** The schema node holding the keyword at a keywordLocation like "#/properties/items/items/$ref/allOf/0/then/properties/doc_type/const". */
+function keywordNode(location: string): Node | undefined {
+  let n: unknown = SUBMISSION_SCHEMA;
+  const segs = location.replace(/^#\//, "").split("/").slice(0, -1);
+  for (const seg of segs) {
+    if (seg === "$ref") n = deref(n as Node);
+    else n = n && typeof n === "object" ? (n as Record<string, unknown>)[seg] : undefined;
+  }
+  return n as Node | undefined;
+}
+
 const quoted = (s: string) => /"([^"]+)"/.exec(s)?.[1] ?? "";
 
 /** Plain-English reason for one validator error, from the schema's own descriptions. */
@@ -157,7 +202,7 @@ function explain(keyword: string, at: string, error: string, where: string): str
     const node = nodeAt(at);
     return node?.description ?? `wrong type (${error})`;
   }
-  return nodeAt(at)?.description ?? error;
+  return keywordNode(where)?.description ?? nodeAt(at)?.description ?? error;
 }
 
 /** Schema errors for a submission body, one per failing value (rule "schema"). */

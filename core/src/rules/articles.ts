@@ -1,13 +1,12 @@
-// Article rules. Articles are kept as their full markdown source, and the
-// rules read that text.
+// Article rules: format the site needs, citations and links that keep the
+// site connected, and who wrote what. Style (length, headline words, tone)
+// is judged at review against taste.md, not here.
 
 import { ARTICLE_KINDS, type Article, type Item } from "../types.ts";
 import { kindRule } from "./kinds.ts";
 import type { Errors } from "./errors.ts";
 import { cleanLink } from "./urls.ts";
 
-const words = (s: string): string[] => s.split(/\s+/u).filter(Boolean);
-const quote = (s: string): string => JSON.stringify(s);
 const cut = (s: string, n: number): string => [...s].slice(0, n).join("");
 
 const SLUG = /^(\d{4}-\d{2}-\d{2})(?:-(\d{4}))?(?:-(.+))?$/;
@@ -42,32 +41,7 @@ export function articleMeta(markdown: string): Record<string, unknown> | null {
   return m ? (JSON.parse(m[1]!) as Record<string, unknown>) : null;
 }
 
-/** External links before "## Since published": the evidence an article cites. */
-export function evidenceLinks(markdown: string): string[] {
-  const head = markdown.split("## Since published")[0] ?? "";
-  return [...head.matchAll(EXT_LINK)].map((m) => m[1]!);
-}
-
-/** Item URLs an article cites, in order, unique. */
-export function citedUrls(markdown: string, items: readonly Item[]): string[] {
-  const byKey = new Map(items.map((r) => [cleanLink(r.article_url), r.article_url]));
-  const out: string[] = [];
-  for (const link of evidenceLinks(markdown)) {
-    const u = byKey.get(cleanLink(link));
-    if (u && !out.includes(u)) out.push(u);
-  }
-  return out;
-}
-
 const tupleGt = (a: [string, string], b: [string, string]) => (a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1]);
-
-function wordCount(s: string): number {
-  return words(s.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replaceAll("==", "")).length;
-}
-
-function stripForCount(text: string): string {
-  return text.replace(/<!--[\s\S]*?-->/g, "").replace(/```mermaid[\s\S]*?```/g, "");
-}
 
 interface Parsed {
   meta: Record<string, unknown>;
@@ -102,13 +76,6 @@ export function checkArticles(
 
     const title = articleTitle(a.markdown);
     if (title === null) e.add("article.title_missing", `${name}: missing H1 headline`, a.slug);
-    else {
-      const n = words(title.replace(/\?+$/, "")).length;
-      if (n < 2 || n > 6)
-        e.add("article.title_words", `${name}: headline ${quote(title)} is ${n} words; want 2-6 simple words`, a.slug);
-      if (/[.;:]/.test(title))
-        e.add("article.title_punct", `${name}: headline ${quote(title)} has sentence punctuation; use simple words only`, a.slug);
-    }
 
     if (!META.test(a.markdown)) continue;
     let meta: Record<string, unknown>;
@@ -127,8 +94,6 @@ export function checkArticles(
     } else if (!rule.slugOk(parts.hhmm, topic)) {
       e.add("article.kind_shape", rule.slugError(name), a.slug);
     }
-    if ((parts.hhmm || topic?.toUpperCase() === "WEEKLY") && !meta.point)
-      e.add("article.point", `${name}: new synthesis must carry a one-sentence point`, a.slug);
     parsed.set(a.slug, { meta, parts, text: a.markdown });
     const heads = [...a.markdown.matchAll(/^## (.+)$/gm)].map((m) => m[1]!);
     if (heads.includes("Since published") && heads[heads.length - 1] !== "Since published")
@@ -175,74 +140,6 @@ export function checkArticles(
         if (!bullet.includes("Revised at the editor's request:") && !/\]\((https:\/\/|#s\/)/.test(bullet))
           e.add("article.since_link", `${name}: Since published bullet needs a link: ${cut(bullet, 70)}`, slug);
       }
-    }
-    const metaText = typeof meta.meta === "string" ? meta.meta : "";
-    if (/rotated|folded in|\bthin\b|\brun\b|angle|lane/i.test(metaText))
-      e.add(
-        "article.meta_notes",
-        `${name}: meta carries run notes (spec #57): ${quote(cut(metaText, 80))}; meta is 'Based on N items' plus an optional plain topic phrase`,
-        slug,
-      );
-    if (tupleGt(stamp, ["2026-12-16", "1050"])) {
-      for (const block of stripForCount(text).split(/\n\s*\n/)) {
-        const b = block.trim();
-        if (!b || b.startsWith("#") || b.startsWith("Filed by") || b === "---") continue;
-        const lines = b.split(/\r\n|\r|\n/);
-        if (lines.some((ln) => ln.startsWith("- "))) {
-          const units: string[] = [];
-          for (const ln of lines) {
-            if (ln.startsWith("- ")) units.push(ln.slice(2));
-            else if (units.length) units[units.length - 1] += " " + ln.trim();
-          }
-          for (const u of units) {
-            const n = wordCount(u);
-            if (n > 45) e.add("article.bullet_words", `${name}: bullet ${n} words > 45 (spec #55): ${cut(u, 70)}`, slug);
-          }
-        } else {
-          const n = wordCount(b);
-          if (n > 70) e.add("article.paragraph_words", `${name}: paragraph ${n} words > 70 (spec #55): ${cut(b, 70)}`, slug);
-        }
-      }
-    }
-    if (meta.kind === "Deep dive" && tupleGt(stamp, ["2026-12-16", "1418"])) {
-      const body = stripForCount(text)
-        .replace(/^# .*$/gm, "")
-        .replace(/^Filed by .*$/gm, "")
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
-      const n = words(body.replaceAll("==", "")).length;
-      if (n > 1500) e.add("article.deep_dive_words", `${name}: Deep dive ${n} words > 1500 (spec #62)`, slug);
-    }
-    if (typeof meta.point === "string" && meta.point.startsWith("Proposal:")) {
-      const opening = cut(text, 3000).toLowerCase();
-      if (!opening.includes("observed") || !opening.includes("composed"))
-        e.add("article.proposal_opening", `${name}: Proposal point but opening does not separate observed from composed (spec #62)`, slug);
-    }
-  }
-
-  // "Based on N items" must equal the items linked in the body
-  for (const [slug, { meta, text }] of parsed) {
-    const rule = kindRule(meta.kind);
-    const metaText = typeof meta.meta === "string" ? meta.meta : "";
-    const citedN = citedUrls(text, items).length;
-    // An unknown kind was already reported; check its count the plain way.
-    const mm = (rule?.metaCount ?? /^Based on (\d+) items?(?: · .+)?$/).exec(metaText);
-    if (!mm) {
-      e.add(
-        "article.meta_count_shape",
-        `synthesis ${slug}: meta must state cited count ('Based on N items', Weekly/Daily 'Based on N cited items · P filed ...'): ${quote(cut(metaText, 80))}`,
-        slug,
-      );
-      continue;
-    }
-    if (+mm[1]! !== citedN)
-      e.add(
-        "article.meta_count",
-        `synthesis ${slug}: meta cited ${mm[1]} != ${citedN} catalog rows linked in body (/news?s=${slug} count)`,
-        slug,
-      );
-    if (rule?.periodCount) {
-      const periodN = +mm[2]!;
-      if (periodN < citedN) e.add("article.meta_period", `synthesis ${slug}: meta period count ${periodN} < cited ${citedN}`, slug);
     }
   }
 }

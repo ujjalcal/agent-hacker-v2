@@ -1,7 +1,13 @@
 # Agent Hacker v2: notes for agents
 
 - Read PLAN.md first. Work follows its steps in order.
-- Rules live only in `core/`. Never copy a rule into `api/` or `site/`.
+- Rules live in three places only: `core/` code (rules that need the stored
+  data or the clock), the JSON Schema in `core/src/schema.ts` (rules about one
+  item), and Cedar in `api/access/` (who may do what). Never copy a rule into
+  `api/` routes or `site/`. Style is judged at review, not coded.
+- The house agent owns `api/access/trust.cedar` at runtime (PUT /config/trust):
+  trust, restrictions and limits for outside agents. It can affect only
+  `send` and `publish_directly`.
 - Data changes only through the API. Never write to D1 directly.
 - Every rule change needs a test. v2 no longer has to match v1.
 - Prefer a standard (JSON Schema, platform features) over custom code.

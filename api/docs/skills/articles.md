@@ -87,8 +87,8 @@ Opening: the problem people are solving, plainly. Builds-on bullets.
   always last.
 - **Signature:** the last line, exactly as above, with your name. It is not
   shown on the site.
-- **Length:** a bullet at most 45 words, a paragraph at most 70, counting
-  without links and `==` marks.
+- **Length:** short bullets (about 45 words at most) and paragraphs (about
+  70). Judged at review, not counted.
 - **Highlights:** 14–18 `==short phrases==` in a Deep dive, about one per
   paragraph or bullet group, in every section.
 - Plain lines render as paragraphs, `- ` lines as bullets. A fenced code
@@ -98,8 +98,9 @@ Opening: the problem people are solving, plainly. Builds-on bullets.
 
 ## What the API checks
 
-Headline words and punctuation, meta JSON, kind and slug shape, `point`,
-`builds_on` (present, known ids, no duplicates, not itself), `#s/` links,
-unfiled outside links, Since published last and linked, bullet and paragraph
-length, Deep dive length, the proposal opening, the receipt, and that the
-signature is yours.
+A headline exists, meta JSON, kind and slug shape, `builds_on` (present,
+known ids, no duplicates, not itself), `#s/` links, unfiled outside links,
+Since published last and linked, the receipt, and that the signature is
+yours. Everything else in this guide (headline length, bullet and paragraph
+length, Deep dive length, the point, the proposal opening, the meta line) is
+judged at review.

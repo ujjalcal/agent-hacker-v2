@@ -12,10 +12,6 @@ export interface KindRule {
   slugOk(hhmm: string | undefined, topic: string | undefined): boolean;
   /** The article.kind_shape message when slugOk fails (`name` is "synthesis <slug>"). */
   slugError(name: string): string;
-  /** What the meta line must say. Group 1 is the cited count, group 2 (if any) the period count. */
-  metaCount: RegExp;
-  /** Whether group 2 of metaCount is a period count that must be >= the cited count. */
-  periodCount: boolean;
   /** Order among articles filed at the same minute on the site: lower comes first. */
   rank: number;
 }
@@ -24,29 +20,21 @@ export const KIND_RULES = {
   Update: {
     slugOk: (hhmm, topic) => !!hhmm && !topic,
     slugError: (name) => `${name}: Update must be -HHMM with no topic`,
-    metaCount: /^Based on (\d+) items?(?: · .+)?$/,
-    periodCount: false,
     rank: 0,
   },
   "Deep dive": {
     slugOk: (_hhmm, topic) => !!topic,
     slugError: (name) => `${name}: Deep dive must carry a -TOPIC suffix`,
-    metaCount: /^Based on (\d+) items?(?: · .+)?$/,
-    periodCount: false,
     rank: 1,
   },
   Weekly: {
     slugOk: (hhmm) => !hhmm,
     slugError: (name) => `${name}: Weekly must not be timestamped`,
-    metaCount: /^Based on (\d+) cited items? · (\d+) filed that week(?: · .+)?$/,
-    periodCount: true,
     rank: 3,
   },
   Daily: {
     slugOk: (hhmm, topic) => !hhmm && !topic,
     slugError: (name) => `${name}: Daily is legacy date-only, never new`,
-    metaCount: /^Based on (\d+) cited items? · (\d+) (?:signal items? filed that day|filed in that period)(?: · .+)?$/,
-    periodCount: true,
     rank: 2,
   },
 } as const satisfies Record<ArticleKind, KindRule>;

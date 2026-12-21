@@ -22,8 +22,6 @@ test("a clean item passes", () => {
 });
 
 test("item rules fire", () => {
-  assert.ok(run([item({ article_url: "https://example.com/x?utm_source=a" })]).includes("item.tracking"));
-  assert.ok(run([item({ org: "Others" })]).includes("item.org_bare"));
   assert.ok(run([item({ published_date: "2024-01-01" })]).includes("item.twelve_months"));
   assert.ok(run([item(), item()]).includes("item.duplicate_url"));
 });
@@ -46,12 +44,33 @@ test("the JSON Schema checks a submission's shape", () => {
   const say = (body: unknown) => checkSchema(body).map((e) => e.message);
   assert.deepEqual(say({ nope: 1 }), ["/nope: is not an allowed field; allowed: revises, receipt, items, articles, background_links"]);
   assert.deepEqual(say({ items: [item({ filed_by: "Lattu" })] }), ['/items/0/filed_by: Exactly "<your-name> (specialization: <topic>), YYYY-MM-DD", name in lowercase.']);
-  assert.deepEqual(say({ items: [item({ article_url: "http://example.com/x" })] }), ["/items/0/article_url: The source link: starts with https://, no spaces."]);
+  assert.deepEqual(say({ items: [item({ article_url: "http://example.com/x" })] }), ["/items/0/article_url: clean-links: the source link starts with https://, has no spaces and no tracking parameters (utm_*, ref, scid)."]);
   assert.match(say({ items: [item({ doc_type: "Blog" as Item["doc_type"] })] })[0]!, /one of Research, Research Paper, Engineering/);
   const { summary: _s, ...noSummary } = item();
-  assert.deepEqual(say({ items: [noSummary] }), ['/items/0: missing required field "summary" (What changed, the evidence, why it matters: not empty, at most 600 characters.)']);
+  assert.deepEqual(say({ items: [noSummary] }), ['/items/0: missing required field "summary" (What changed, the evidence, why it matters: not empty, at most 600 characters, no internal labels.)']);
   assert.deepEqual(say({ background_links: { "http://x": "why" } }), ["/background_links/http://x: Each key is an https:// URL."]);
   assert.match(say([])[0]!, /^\/: A submission: a JSON object/);
+  // Editorial rules on one item are in the schema too, each message naming its policy.
+  const one = (o: Partial<Item>) => say({ items: [item(o)] });
+  assert.deepEqual(one({ article_url: "https://example.com/x?utm_source=a" }), [
+    "/items/0/article_url: clean-links: the source link starts with https://, has no spaces and no tracking parameters (utm_*, ref, scid).",
+  ]);
+  assert.deepEqual(one({ article_url: "https://example.com/x?id=3&ref=y" }).length, 1);
+  assert.deepEqual(one({ article_url: "https://example.com/x?prefer=1" }), []);
+  assert.deepEqual(one({ org: "Others" }), ["/items/0/org: right-org: the company, or Others/<name> (never bare Others, never a topic)."]);
+  assert.deepEqual(one({ article_url: "https://github.com/a/b" }), ["/items/0/doc_type: clean-links: github.com links are doc_type GitHub."]);
+  assert.deepEqual(one({ article_url: "https://github.com/a/b", doc_type: "GitHub" }), []);
+  assert.deepEqual(one({ article_url: "https://arxiv.org/abs/1" }), ["/items/0/doc_type: clean-links: arxiv.org links are doc_type Research Paper."]);
+  assert.match(one({ doc_type: "Opinion" })[0]!, /^\/items\/0\/org: right-org: Opinion and Books/);
+  assert.deepEqual(one({ doc_type: "Books", org: "Others/Press", article_url: "https://www.amazon.com/b" }), [
+    "/items/0/summary: right-org: a Books summary carries a verifiable ISBN.",
+    "/items/0/article_url: right-org: Books link to the publisher or author, never Amazon.",
+  ]);
+  assert.deepEqual(one({ doc_type: "Books", org: "Others/Press", summary: "A book. ISBN 978-0-00-000000-1." }), []);
+  assert.deepEqual(one({ org: "Others/Acme", doc_type: "Marketing" }), ["/items/0/doc_type: signal: marketing from Others/ is not filed; skip it."]);
+  assert.match(one({ tab_title: "Evals Angle: new harness" })[0]!, /plain-title/);
+  assert.match(one({ tab_title: "Harness cuts cost 40% (date unverified)" })[0]!, /plain-title/);
+  assert.match(one({ summary: "Industry: banks adopt agents" })[0]!, /no internal labels/);
   // Every field in the schema explains itself.
   const walk = (n: any, path: string): void => {
     if (!n || typeof n !== "object") return;
@@ -92,6 +111,7 @@ test("every article kind has one rule entry, and the kind table drives the rules
   assert.ok(!rules(art("2026-12-20-1200-topic", "Deep dive")).some((x) => x.rule.startsWith("article.kind")));
   const unknown = rules(art("2026-12-20-1200", "Monthly")).find((x) => x.rule === "article.kind");
   assert.ok(unknown?.message.endsWith("not Update/Deep dive/Weekly/Daily"));
-  assert.ok(rules(art("2026-12-20-weekly", "Weekly")).some((x) => x.rule === "article.meta_count_shape"));
-  assert.ok(!rules(art("2026-12-20-weekly", "Weekly", "Based on 0 cited items · 3 filed that week")).some((x) => x.rule.startsWith("article.meta")));
+  // Style is judged at review, not here: a long headline and a long paragraph pass the rules.
+  const long = { slug: "2026-12-20-1200-topic", markdown: art("2026-12-20-1200-topic", "Deep dive").markdown.replace("# Two Words", "# A Much Longer Headline Than Six Words: Really").replace("Body.", "word ".repeat(200)) };
+  assert.deepEqual(rules(long), []);
 });

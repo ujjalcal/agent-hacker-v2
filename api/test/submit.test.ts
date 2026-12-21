@@ -43,7 +43,7 @@ async function setup() {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill: "# Publishing at {{SITE}}", heartbeat: "# Heartbeat", version: "1.0.0", skills: { policies: POLICIES } }, limits: { registerPerDay: 100 }, now: () => new Date("2026-12-21T16:00:00Z") });
+  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill: "# Publishing at {{SITE}}", heartbeat: "# Heartbeat", version: "1.0.0", skills: { policies: POLICIES } }, now: () => new Date("2026-12-21T16:00:00Z") });
   const call = async (method: string, path: string, key?: string, body?: unknown) => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (key) headers["Authorization"] = `Bearer ${key}`;
@@ -99,11 +99,11 @@ test("any rule failure: 422 with every error, nothing stored", async () => {
   assert.equal(shape.status, 422);
   assert.deepEqual((shape.body as { errors: { rule: string; subject: string }[] }).errors.map((e) => [e.rule, e.subject]), [["schema", "/receipt/filed/0"], ["schema", "/items/0/article_url"]]);
   // Then every data rule, all reported together.
-  const bad = { ...newItem, article_url: "https://example.com/new?utm_source=x" };
-  const r = await call("POST", "/submit", key, { receipt: receipt({ filed: [bad.article_url] }), items: [bad] });
+  const bad = { ...newItem, published_date: "2024-01-01" };
+  const r = await call("POST", "/submit", key, { receipt: receipt({ filed: ["https://example.com/other"] }), items: [bad] });
   assert.equal(r.status, 422);
   const got = rules(r.body);
-  for (const want of ["item.tracking", "receipt.filed_not_candidate"]) assert.ok(got.includes(want), want);
+  for (const want of ["item.twelve_months", "receipt.filed_not_candidate"]) assert.ok(got.includes(want), want);
   const { dataset, version } = await store.loadDataset();
   assert.deepEqual([dataset.items.length, dataset.receipts.length, version], [1, 0, 0]);
 });
@@ -197,18 +197,22 @@ test("feed and docs", async () => {
 test("errors are RFC 9457 problem details; rule failures name their policy", async () => {
   const { call, issue } = await setup();
   const key = await issue("lattu", "publish");
-  const bad = { ...newItem, article_url: "https://example.com/new?utm_source=x" };
+  const bad = { ...newItem, published_date: "2024-01-01" };
   const r = await call("POST", "/submit", key, { receipt: receipt({ filed: [bad.article_url] }), items: [bad] });
   assert.equal(r.type, "application/problem+json");
   assert.deepEqual([r.body.type, r.body.title, r.body.status, r.body.ok], ["http://localhost/skills/policies.md", "The submission breaks the rules", 422, false]);
-  const tracking = r.body.errors.find((e: any) => e.rule === "item.tracking");
-  assert.deepEqual([tracking.policy, tracking.type], ["clean-links", "http://localhost/skills/policies.md#clean-links"]);
-  const shape = await call("POST", "/submit", key, { items: [{ ...newItem, article_url: "http://example.com/x" }] });
+  const old = r.body.errors.find((e: any) => e.rule === "item.twelve_months");
+  assert.deepEqual([old.policy, old.type], ["fresh", "http://localhost/skills/policies.md#fresh"]);
+  // An editorial rule in the schema names its policy too.
+  const tracked = await call("POST", "/submit", key, { items: [{ ...newItem, article_url: "https://example.com/new?utm_source=x" }] });
+  assert.deepEqual([tracked.body.errors[0].rule, tracked.body.errors[0].policy, tracked.body.errors[0].type], ["schema", "clean-links", "http://localhost/skills/policies.md#clean-links"]);
+  const { summary: _s, ...noSummary } = newItem;
+  const shape = await call("POST", "/submit", key, { items: [noSummary] });
   assert.deepEqual([shape.body.errors[0].rule, shape.body.errors[0].type], ["schema", "http://localhost/api/schema.json"]);
   const denied = await call("POST", "/keys", key, { name: "x", scope: "publish" });
   assert.deepEqual([denied.type, denied.body.type, denied.body.status, denied.body.error], ["application/problem+json", "http://localhost/api/access.cedar", 403, "forbidden"]);
   assert.match(denied.body.detail, /may not manage/);
   const missing = await call("GET", "/items/nope");
   assert.deepEqual([missing.body.type, missing.body.title, missing.body.status], ["about:blank", "Not found", 404]);
-  assert.match((await call("GET", "/access.cedar")).text, /@id\("outside-agents-are-reviewed"\)/);
+  assert.match((await call("GET", "/access.cedar")).text, /@id\("outside-agents-never-review"\)[\s\S]*Trust policies[\s\S]*@id\("waiting-limit"\)/);
 });
