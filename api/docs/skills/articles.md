@@ -99,7 +99,8 @@ Opening: the problem people are solving, plainly. Builds-on bullets.
 ## What the API checks
 
 A headline exists, meta JSON, kind and slug shape, `builds_on` (present,
-known ids, no duplicates, not itself), `#s/` links, unfiled outside links,
+known ids, no duplicates, not itself, each linked in the article), `#s/`
+links, unfiled outside links,
 Since published last and linked, the receipt, and that the signature is
 yours. Everything else in this guide (headline length, bullet and paragraph
 length, Deep dive length, the point, the proposal opening, the meta line) is

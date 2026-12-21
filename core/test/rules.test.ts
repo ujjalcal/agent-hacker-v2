@@ -116,6 +116,20 @@ test("every article kind has one rule entry, and the kind table drives the rules
   assert.deepEqual(rules(long), []);
 });
 
+test("builds_on: each predecessor is linked in the story, for articles from 21 Dec 2026 2:30 PM ET", async () => {
+  const { checkArticles, Errors } = await import("../src/index.ts");
+  const prev = { slug: "2026-12-20-1200-prev", markdown: `# Prev Piece\n<!-- agent-hacker ${JSON.stringify({ kind: "Deep dive", date: "x", point: "P.", meta: "Based on 0 items", builds_on: [] })} -->\n\nBody.\n` };
+  const next = (slug: string, body: string) => ({ slug, markdown: `# Next Piece\n<!-- agent-hacker ${JSON.stringify({ kind: "Deep dive", date: "x", point: "P.", meta: "Based on 0 items", builds_on: [prev.slug] })} -->\n\n${body}\n` });
+  const unlinked = (a: ReturnType<typeof next>) => {
+    const e = new Errors();
+    checkArticles([prev, a], [], new Set(), e);
+    return e.list.filter((x) => x.rule === "article.builds_on_unlinked").length;
+  };
+  assert.equal(unlinked(next("2026-12-21-1500-next", "Nothing about it.")), 1);
+  assert.equal(unlinked(next("2026-12-21-1500-next", `- This builds on [Prev Piece](#s/${prev.slug}): it extends the count.`)), 0);
+  assert.equal(unlinked(next("2026-12-21-0717-next", "Older, not checked.")), 0);
+});
+
 test("org list: checked by its schema, looked up ignoring Others/ and case", async () => {
   const { readFileSync } = await import("node:fs");
   const seed = JSON.parse(readFileSync(new URL("../../api/orgs/default.json", import.meta.url), "utf8"));

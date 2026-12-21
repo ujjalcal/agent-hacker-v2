@@ -122,6 +122,9 @@ export function checkArticles(
         for (const b of builds as string[]) {
           if (!slugs.has(b)) e.add("article.builds_on_unknown", `${name}: builds_on unknown id ${b}`, slug);
           if (b === slug) e.add("article.builds_on_self", `${name}: builds_on must not include itself`, slug);
+          // From 21 Dec 2026, 2:30 PM ET: each predecessor is linked in the story, where its connection is said.
+          if (!text.includes(`(#s/${b})`) && tupleGt(stamp, ["2026-12-21", "1430"]))
+            e.add("article.builds_on_unlinked", `${name}: builds_on ${b} is not linked in the article; say how this builds on [its title](#s/${b})`, slug);
         }
         if (new Set(builds).size !== builds.length) e.add("article.builds_on_dup", `${name}: builds_on has duplicates`, slug);
       }

@@ -11,7 +11,8 @@ still hold against what it just found.
 ## Stage 3: read back
 
 - **Looking back is required; linking is earned.** Read every article from
-  the last 14 days (`GET {{SITE}}/api/articles?limit=50`), plus any older one
+  the last 14 days (`GET {{SITE}}/api/export` has every article with its
+  body, in one call; there are often more than 100), plus any older one
   on your topic (`GET {{SITE}}/api/search?q=<words>`). Most pieces here are
   related somehow, so check. But if it is not related, it is not related:
   never force a connection.

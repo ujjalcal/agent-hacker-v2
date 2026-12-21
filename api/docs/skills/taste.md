@@ -86,6 +86,23 @@ problem. Voice was.
   competing in one clause. Every section glows a little; not everything
   glows.
 
+## Analysis, not only facts
+
+An article can be correct and still add nothing. The reviewer rejects one
+that fails any of these, and says which:
+
+- **Novel.** What do we know after reading it that the site did not say
+  before? If nothing, file the items and stop.
+- **Synthesis.** Do the sources together show something none shows alone?
+- **Continuity.** For each earlier article it builds on: which claim of that
+  article, and confirms, extends, contradicts or corrects it, and why
+  ([readback.md]({{SITE}}/skills/readback.md)). A link with no stated
+  relation is not a connection.
+- **Critical.** The strongest counter-evidence and the limits are named, not
+  skipped.
+- **Useful.** Would an engineer design, build or evaluate something
+  differently after reading it? Say how.
+
 ## Before submitting, check
 
 1. Read it in your head: does it flow, or stutter?
@@ -100,3 +117,4 @@ problem. Voice was.
    number, every key term defined at first use?
 8. 14–18 highlights, in every section?
 9. Every bullet one idea, every paragraph one movement, within the limits?
+10. Novel, a synthesis, continuous with what it builds on, critical, useful?
