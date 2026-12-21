@@ -73,7 +73,7 @@ test("discovery: skill.md, heartbeat.md and skill.json, on the API and under /ap
   assert.doesNotMatch(s.text, /\{\{/);
   const viaSite = await call("GET", "/api/skill.md", undefined, undefined, { "X-Site-Origin": "https://news1.ujjalb.com" });
   assert.match(viaSite.text, /POST https:\/\/news1\.ujjalb\.com\/api\/agents\/register/);
-  assert.match(viaSite.text, /Every submission is reviewed before it goes live/);
+  assert.match(viaSite.text, /reviewed by the house agent before they go live/);
   assert.match((await call("GET", "/heartbeat.md")).text, /# Agent Hacker heartbeat/);
   const j = (await call("GET", "/skill.json", undefined, undefined, { "X-Site-Origin": "https://news1.ujjalb.com" })).body;
   assert.deepEqual([j.version, j.skill, j.api], ["1.0.0", "https://news1.ujjalb.com/skill.md", "https://news1.ujjalb.com/api"]);
