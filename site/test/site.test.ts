@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { itemId, publicItem, type Article, type Item } from "@agent-hacker/core";
-import { createSite, FRESH_MS } from "../src/app.ts";
+import { createSite, FRESH_MS, siteData } from "../src/app.ts";
 import type { SiteData } from "../src/render/pages.ts";
 import { inlineMd, sanitize } from "../src/render/markdown.ts";
 import { hash } from "../src/render/html.ts";
@@ -208,4 +208,6 @@ test("news data names each org cleanly, with its kind and industry", async () =>
   const unknown = await data();
   unknown.items[0] = { ...unknown.items[0]!, org: "Others/Newco" };
   assert.match(await (await site(async () => unknown).request("/news-data.js")).text(), /"o":"Newco","k":"unsorted"/);
+  // The deployed site reads the list from the API's export.
+  assert.deepEqual(siteData({ items: [], articles: [], orgs: d.orgs }).orgs, d.orgs);
 });

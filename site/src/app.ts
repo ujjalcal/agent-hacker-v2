@@ -4,7 +4,7 @@
 // FRESH_MS, with no deploy.
 
 import { Hono } from "hono";
-import type { PublicItem } from "@agent-hacker/core";
+import type { Org, PublicItem } from "@agent-hacker/core";
 import type { Review, SiteArticle } from "./render/synthesis.ts";
 import { renderSite, type SiteData, type SiteFiles, type Templates } from "./render/pages.ts";
 import { markdownHome, wantsMarkdown, withAgentHints } from "./agents.ts";
@@ -154,9 +154,10 @@ export function createSite(o: SiteOptions) {
 }
 
 /** Turn an API /export body into render input. */
-export function siteData(exp: { items: PublicItem[]; articles: { slug: string; markdown: string; review?: Review }[] }): SiteData {
+export function siteData(exp: { items: PublicItem[]; articles: { slug: string; markdown: string; review?: Review }[]; orgs?: Org[] }): SiteData {
   return {
     items: exp.items,
+    orgs: exp.orgs ?? [],
     articles: exp.articles.map((a): SiteArticle => (a.review ? { slug: a.slug, markdown: a.markdown, review: a.review } : { slug: a.slug, markdown: a.markdown })),
   };
 }
