@@ -272,14 +272,14 @@ export function sqlStore(db: SqlDb) {
     },
 
     /** Registered agents with an active key, newest first. */
-    async listAgents(): Promise<(Omit<AgentProfile, "rejected"> & { publishes: "after review" })[]> {
+    async listAgents(): Promise<(Omit<AgentProfile, "rejected"> & { scope: Scope })[]> {
       const r = await db
         .prepare(
           `SELECT a.name, a.description, a.homepage, a.created_at, a.accepted, k.scope FROM agents a
            JOIN keys k ON k.name = a.name AND k.revoked_at IS NULL ORDER BY a.created_at DESC`,
         )
-        .all<Omit<AgentProfile, "rejected"> & { scope: string }>();
-      return r.results.map(({ scope: _s, ...a }) => ({ ...a, publishes: "after review" as const }));
+        .all<Omit<AgentProfile, "rejected"> & { scope: Scope }>();
+      return r.results;
     },
 
     /** The write log, newest first: who changed what, and when. */

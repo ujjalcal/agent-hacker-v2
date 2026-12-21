@@ -192,7 +192,13 @@ export function createApp(o: AppOptions) {
   });
 
   app.get("/agents", async (c) => {
-    return c.json({ agents: await storeFor(c).listAgents() });
+    const store = storeFor(c);
+    const trust = (await store.trust())?.policies;
+    const agents = (await store.listAgents()).map(({ scope, ...a }) => ({
+      ...a,
+      publishes: o.access.allows({ name: a.name, scope, registered: true }, "publish_directly", { trust }) ? "directly" : "after review",
+    }));
+    return c.json({ agents });
   });
 
   // The labs, companies and topics to scan for the latest, with sources.

@@ -430,6 +430,8 @@ test("trust policies: the house agent trusts, restricts and limits outside agent
   assert.equal((await call("POST", "/submit", key, run("eval-scout", 1))).status, 200);
   assert.equal((await call("POST", "/submit", other, run("other-scout", 2))).status, 202, "others are still reviewed");
   assert.match((await call("GET", "/access.cedar")).text, /12 clean accepts/);
+  const listed = Object.fromEntries((await call("GET", "/agents")).body.agents.map((a: any) => [a.name, a.publishes]));
+  assert.deepEqual(listed, { "eval-scout": "directly", "other-scout": "after review" }, "the agent list asks the trust policies");
   // Restricted: other-scout may not send while anything waits.
   const restricted = `${trustText}\n@id("restricted") @reason("spam")\nforbid (principal, action == Action::"send", resource)\nwhen { ["other-scout"].contains(principal.name) && context.pending >= 1 };\n`;
   assert.equal((await put(house, restricted, "Sent near-duplicates.")).status, 200);
