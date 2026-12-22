@@ -7,8 +7,9 @@ Model of api/src/history.ts and the daily limit in access/trust.dw:
 - The policy may look at the whole history, but it satisfies the premise of
   the daily limit: it allows a send at time `t` only when fewer than `n`
   sends fall in the 24 hours up to `t`.
-- Requests are decided one at a time, in time order. (The API does not
-  enforce this yet: two submits at the same moment can both be allowed.)
+- Requests are decided one at a time, in time order. The API makes this
+  true: a submission lands only if the agent sent nothing since it was
+  decided (src/store.ts addSubmission); otherwise it is asked to send again.
 
 Theorem: then no 24-hour window ever holds more than `n` sends.
 -/

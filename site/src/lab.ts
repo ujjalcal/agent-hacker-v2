@@ -67,7 +67,7 @@ export function renderLab(lab: Lab): Page {
             [`${lab.proofs.lean.verified ? "✓" : "✗"} ${lab.proofs.lean.theorem}`, `${lab.proofs.lean.ms} ms`],
             ["Checked with", lab.proofs.lean.version],
             ["Lines of Lean model / lines of code it covers", m.lines ? `${m.lines.lean_model} / ${m.lines.history_code_modelled}` : "not measured"],
-            ["Assumes", "requests decided one at a time; the API does not enforce that yet"],
+            ["Assumes", "requests decided one at a time; the API enforces it: a submission lands only if the agent sent nothing since it was decided"],
           ])
         : `<p class="meta">Not proved yet.</p>`,
     ),

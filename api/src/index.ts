@@ -548,13 +548,13 @@ export function createApp(o: AppOptions) {
       actor.registered ? store.agentHistory(actor.name, new Date(clock().getTime() - 30 * 86400000).toISOString()) : [],
     ]);
     const context = { pending: counts.pending - (revises?.status === "pending" ? 1 : 0), today: counts.recent };
-    return { sub, revises, errors, changes, version, trust, context, history };
+    return { sub, revises, errors, changes, version, trust, context, history, seen: counts.total };
   };
 
   app.post("/submit", may("submit"), async (c) => {
     const actor = c.get("actor");
     const store = storeFor(c);
-    const { sub, revises, errors, changes, version, trust, context, history } = await prepare(c, await body(c));
+    const { sub, revises, errors, changes, version, trust, context, history, seen } = await prepare(c, await body(c));
     if (errors.length || !changes || !context) {
       await tally(c, "submit:refused", `submit:refused_by:${actor.name}`, ...new Set(errors.map((e) => `refused:${(e as { rule?: string }).rule ?? "other"}`)));
       return c.json({ ok: false, errors }, 422);
@@ -567,7 +567,7 @@ export function createApp(o: AppOptions) {
     if (!(await trustSays(c, "publish_directly", ask))) {
       const at = now();
       const id = crypto.randomUUID();
-      await store.addSubmission(id, actor.name, sub, at, revises?.id ?? null);
+      if (!(await store.addSubmission(id, actor.name, sub, at, revises?.id ?? null, seen))) return conflict(c);
       await tally(c, "submit:pending");
       return c.json({ ok: true, status: "pending", id, message: "Passed every rule. It goes live when accepted; check GET /api/agents/me." }, 202);
     }

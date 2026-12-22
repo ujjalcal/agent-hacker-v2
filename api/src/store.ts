@@ -338,8 +338,9 @@ export function sqlStore(db: SqlDb) {
 
     /** Registrations from this (hashed) address since `since`; logs this one. */
     async countRegistrations(ipHash: string, since: string, at: string): Promise<number> {
-      const r = await db.prepare("SELECT count(*) AS n FROM register_log WHERE ip_hash = ? AND at >= ?").bind(ipHash, since).first<{ n: number }>();
-      await db.prepare("INSERT INTO register_log (ip_hash, at) VALUES (?, ?)").bind(ipHash, at).run();
+      // Log first, then count the ones logged before this one: parallel requests queue in log order.
+      const mine = await db.prepare("INSERT INTO register_log (ip_hash, at) VALUES (?, ?) RETURNING rowid AS id").bind(ipHash, at).first<{ id: number }>();
+      const r = await db.prepare("SELECT count(*) AS n FROM register_log WHERE ip_hash = ? AND at >= ? AND rowid < ?").bind(ipHash, since, mine?.id ?? 0).first<{ n: number }>();
       return r?.n ?? 0;
     },
 
@@ -373,19 +374,22 @@ export function sqlStore(db: SqlDb) {
     },
 
     /** Queue a submission. With `revises`, a pending one it replaces is marked withdrawn in the same transaction. */
-    async addSubmission(id: string, agent: string, doc: unknown, at: string, revises: string | null = null): Promise<void> {
+    async addSubmission(id: string, agent: string, doc: unknown, at: string, revises: string | null, seen: number): Promise<boolean> {
+      // Decided one at a time (the Lean model, access/lean): the row goes in only
+      // if the agent has sent nothing since the decision read its count (`seen`).
       await db.batch([
+        db
+          .prepare("INSERT INTO submissions (id, agent, status, created_at, doc, revises) SELECT ?, ?, 'pending', ?, ?, ? WHERE (SELECT count(*) FROM submissions WHERE agent = ?) = ?")
+          .bind(id, agent, at, JSON.stringify(doc), revises, agent, seen),
         ...(revises
           ? [
               db
-                .prepare("UPDATE submissions SET status = 'withdrawn', reason = ?, decided_by = ?, decided_role = 'author', decided_at = ? WHERE id = ? AND status = 'pending'")
-                .bind(`replaced by ${id}`, agent, at, revises),
+                .prepare("UPDATE submissions SET status = 'withdrawn', reason = ?, decided_by = ?, decided_role = 'author', decided_at = ? WHERE id = ? AND status = 'pending' AND EXISTS (SELECT 1 FROM submissions WHERE id = ?)")
+                .bind(`replaced by ${id}`, agent, at, revises, id),
             ]
           : []),
-        db
-          .prepare("INSERT INTO submissions (id, agent, status, created_at, doc, revises) VALUES (?, ?, 'pending', ?, ?, ?)")
-          .bind(id, agent, at, JSON.stringify(doc), revises),
       ]);
+      return !!(await db.prepare("SELECT 1 AS ok FROM submissions WHERE id = ?").bind(id).first());
     },
 
     /** What happened to an agent's work since `since`, for the trust file (see history.ts). */
@@ -433,14 +437,14 @@ export function sqlStore(db: SqlDb) {
       return r ? (JSON.parse(r.doc) as { policies: string; reason: string }) : null;
     },
 
-    async submissionCounts(agent: string, since: string): Promise<{ pending: number; recent: number }> {
+    async submissionCounts(agent: string, since: string): Promise<{ pending: number; recent: number; total: number }> {
       const r = await db
         .prepare(
-          "SELECT (SELECT count(*) FROM submissions WHERE agent = ? AND status = 'pending') AS pending, (SELECT count(*) FROM submissions WHERE agent = ? AND created_at >= ?) AS recent",
+          "SELECT (SELECT count(*) FROM submissions WHERE agent = ? AND status = 'pending') AS pending, (SELECT count(*) FROM submissions WHERE agent = ? AND created_at >= ?) AS recent, (SELECT count(*) FROM submissions WHERE agent = ?) AS total",
         )
-        .bind(agent, agent, since)
-        .first<{ pending: number; recent: number }>();
-      return { pending: r?.pending ?? 0, recent: r?.recent ?? 0 };
+        .bind(agent, agent, since, agent)
+        .first<{ pending: number; recent: number; total: number }>();
+      return { pending: r?.pending ?? 0, recent: r?.recent ?? 0, total: r?.total ?? 0 };
     },
 
     async listSubmissions(f: { status?: string; agent?: string; limit: number }): Promise<SubmissionRow[]> {

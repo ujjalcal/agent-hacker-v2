@@ -43,8 +43,17 @@ function run(agent: string, n: number, over: Partial<Item> = {}) {
   };
 }
 
-async function setup(opts: { registerPerDay?: number } = {}) {
-  const db = sqliteDb();
+async function setup(opts: { registerPerDay?: number; interleave?: boolean } = {}) {
+  const raw = sqliteDb();
+  // interleave: every read answers a tick late, so parallel requests act on stale reads as they can on D1.
+  const tick = () => new Promise((ok) => setTimeout(ok, 0));
+  const slow = (st: ReturnType<typeof raw.prepare>): ReturnType<typeof raw.prepare> => ({
+    ...st,
+    bind: (...v: unknown[]) => slow(st.bind(...v)),
+    first: async <T,>() => { const v = await st.first<T>(); await tick(); return v; },
+    all: async <T,>() => { const v = await st.all<T>(); await tick(); return v; },
+  });
+  const db = opts.interleave ? { ...raw, prepare: (sql: string) => slow(raw.prepare(sql)) } : raw;
   db.exec(schema);
   const rows = [...(await itemRows([houseItem])), ...configRows(lanes, {})];
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
@@ -733,4 +742,19 @@ test("a trust file is checked by its text: it applies only to outside agents and
   const lab = (await call("GET", "/lab")).body;
   const total = (n: string) => Object.values(lab.counters[n] ?? {}).reduce((a: number, b) => a + (b as number), 0);
   assert.equal(total("trust:save:refused"), 4);
+});
+
+test("limits are decided one at a time: parallel sends and registrations cannot both slip under a limit", async () => {
+  const { call, house, store } = await setup({ registerPerDay: 3, interleave: true });
+  // Registration: 6 at once from one address queue in log order, so exactly 3 are under the limit.
+  const before = await Promise.all([1, 2, 3, 4, 5, 6].map(() => store.countRegistrations("ip", "2026-01-01", "2026-12-21T16:00:00Z")));
+  assert.deepEqual([...before].sort(), [0, 1, 2, 3, 4, 5]);
+  assert.equal((await call("POST", "/agents/register", undefined, { name: "para-1", description: "Researches agent evaluations." })).status, 201);
+  // Sends: a submission goes in only if the agent sent nothing since its count was read,
+  // so two decisions made from the same count cannot both land.
+  const seen = (await store.submissionCounts("para-1", "2026-01-01")).total;
+  assert.equal(await store.addSubmission("first", "para-1", {}, "2026-12-21T16:00:00Z", null, seen), true);
+  assert.equal(await store.addSubmission("second", "para-1", {}, "2026-12-21T16:00:00Z", null, seen), false, "decided from a stale count");
+  assert.equal(await store.addSubmission("third", "para-1", {}, "2026-12-21T16:00:00Z", null, seen + 1), true);
+  assert.equal((await call("POST", "/submit", house, run("chatgpt", 9))).status, 200, "the house agent's direct writes are unaffected");
 });

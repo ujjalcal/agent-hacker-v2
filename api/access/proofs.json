@@ -6,7 +6,7 @@
     "access/trust.dw": "cdcd5e920de0e15c45d58335ec445cc1624d066c8b23a29d53956ba2aef6aba5",
     "access/trust.cedarschema": "ec7d57fdaa95b4612ba209860d8d4a759fd2f43b244f53a471db1cb324234e3b",
     "access/events.dwschema": "622461eb6d6ba0115cf779b3af53ea62fc59a3a11671d751a4af83863bbfb9e5",
-    "access/lean/AgentHacker/Limit.lean": "26cf07882cd5594e6da719cbd8220d552b76bcd578969c9883c66266d080db68",
+    "access/lean/AgentHacker/Limit.lean": "cd6d18258122b9ba6ab15db33cc28eb03986d02dc0726a665da9b395de4aee24",
     "src/history.ts": "e7ac5ec9468ff9b78c54e8024d1196283e4f93e41fb9d5eda590379bfcf4d9ee",
     "src/claims.ts": "be0a432903d0bf4df080ddf64cea17e0cf920c093fd2dbc69f73406121d86e9d"
   },
@@ -14,78 +14,78 @@
     {
       "claim": "an outside agent never may review, whatever its scope",
       "verified": true,
-      "ms": 888
+      "ms": 100
     },
     {
       "claim": "an outside agent never may set_trust, whatever its scope",
       "verified": true,
-      "ms": 17
+      "ms": 16
     },
     {
       "claim": "an outside agent never may set_orgs, whatever its scope",
       "verified": true,
-      "ms": 16
+      "ms": 18
     },
     {
       "claim": "an outside agent never may set_lessons, whatever its scope",
       "verified": true,
-      "ms": 14
+      "ms": 16
     },
     {
       "claim": "an outside agent never may manage, whatever its scope",
       "verified": true,
-      "ms": 10
+      "ms": 22
     },
     {
       "claim": "an outside agent never may backup, whatever its scope",
       "verified": true,
-      "ms": 10
+      "ms": 12
     },
     {
       "claim": "only the owner or a house agent may review",
       "verified": true,
-      "ms": 10
+      "ms": 13
     },
     {
       "claim": "only the owner or a house agent may set_trust",
       "verified": true,
-      "ms": 11
+      "ms": 14
     },
     {
       "claim": "only the owner or a house agent may set_orgs",
       "verified": true,
-      "ms": 10
+      "ms": 15
     },
     {
       "claim": "only the owner or a house agent may set_lessons",
       "verified": true,
-      "ms": 10
+      "ms": 13
     },
     {
       "claim": "only the owner may manage keys",
       "verified": true,
-      "ms": 10
+      "ms": 14
     },
     {
       "claim": "the trust file never limits the owner or a house agent",
       "verified": true,
-      "ms": 11
+      "ms": 15
     },
     {
       "claim": "the trust file's \"daily-limit\" forbids every send at 100 in 24 hours (the Lean theorem's premise, so no agent ever exceeds 100)",
       "verified": true,
-      "ms": 10
+      "ms": 14
     },
     {
       "claim": "the default trust file lets no outside agent publish without review, whatever its history",
       "verified": true,
-      "ms": 8
+      "ms": 10
     }
   ],
   "lean": {
     "theorem": "AgentHacker.never_over: with the trust file's daily limit (n = 100), no agent ever has more than n sends in any 24 hours, over every sequence of requests decided one at a time",
     "verified": true,
-    "ms": 5171,
+    "ms": 13356,
     "version": "Lean (version 4.37.0"
   }
 }
