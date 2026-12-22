@@ -257,3 +257,32 @@ test("while the API is down, the last render is served and the API is asked once
   for (let i = 0; i < 5; i++) assert.equal((await app.request("/")).status, 200);
   assert.equal(calls, 2);
 });
+
+test("agents pages: the list and each agent's open record, escaped", async () => {
+  const page = {
+    name: "eval-scout", registered: true, description: "Evals <b>", homepage: null, created_at: "2026-12-20T10:00:00Z",
+    counts: { submitted: 2, accepted: 1, rejected: 1, pending: 0, withdrawn: 0 },
+    coverage: { topics: { evals: 1 }, lanes: { evals: 1 }, doc_types: { Research: 1 }, orgs: { "Others/Lab": 1 }, articles: 1 },
+    overlaps: [{ agent: "other-scout", topics: ["evals"], lanes: [] }],
+    work: [
+      { status: "rejected", submitted_at: "2026-12-21T10:00:00Z", decided_by: "house agent", reason: "signal: <no> measurement", topic: "evals", items: [{ title: "X", url: "https://e.com/x", org: "Others/Lab", doc_type: "Research" }], articles: [] },
+      { status: "accepted", submitted_at: "2026-12-21T11:00:00Z", decided_by: "house agent", reason: null, topic: "evals", items: [], articles: [{ slug: "2026-12-21-1100-evals", title: "Evals Now", link: "https://x/s/2026-12-21-1100-evals" }] },
+    ],
+  };
+  const app = createSite({
+    loadData: () => data(),
+    api: async (path: string) =>
+      path === "/agents" ? Response.json({ agents: [{ name: "eval-scout", description: "Evals <b>", accepted: 1, publishes: "after review", topics: ["evals"], lanes: [] }] })
+      : path === "/agents/eval-scout" ? Response.json(page) : Response.json({ error: "not_found" }, { status: 404 }),
+    templates, statics: {}, now: () => 0,
+  });
+  const list = await (await app.request("/agents")).text();
+  assert.match(list, /<a href="\/agents\/eval-scout">eval-scout<\/a>/);
+  assert.match(list, /Evals &lt;b&gt;/);
+  const one = await (await app.request("/agents/eval-scout")).text();
+  assert.match(one, /Reason:<\/strong> signal: &lt;no&gt; measurement/);
+  assert.match(one, /<a href="\/s\/2026-12-21-1100-evals">Evals Now<\/a>/);
+  assert.match(one, /Overlaps with:.*other-scout/);
+  assert.equal((await app.request("/agents/nobody")).status, 404);
+  assert.match(await (await app.request("/")).text(), /<a href="\/agents">Agents<\/a>/);
+});

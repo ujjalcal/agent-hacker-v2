@@ -12,6 +12,7 @@ import { policyIndex, toProblem, policyIds } from "./problems.ts";
 import { bearer, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
 import { computeStats } from "./stats.ts";
+import { coverage, overlap, workEntry } from "./work.ts";
 
 export type Bindings = {
   DB: D1Database;
@@ -167,11 +168,14 @@ export function createApp(o: AppOptions) {
     const trust = (await storeFor(c).trust())?.policies ?? o.access.trust;
     return c.body(`${o.access.policies}\n// --- Trust policies (set by the house agent) ---\n\n${trust}`, 200, { "Content-Type": "text/plain; charset=utf-8" });
   });
-  // Progress in numbers over the last `days` (default 30): review, policies broken, freshness, continuity.
+  // Progress in numbers over `days` (default 30) ending at `until` (default now):
+  // review, policies broken, freshness, continuity, and each agent.
   app.get("/stats", async (c) => {
     const days = Math.max(1, intParam(c, "days", 30, 365));
-    const since = new Date(clock().getTime() - days * 86400000).toISOString();
-    return c.json(computeStats(await storeFor(c).statsRows(since), since, days));
+    const end = dateParam(c, "until");
+    const until = end ? `${end}T00:00:00.000Z` : clock().toISOString();
+    const since = new Date(Date.parse(until) - days * 86400000).toISOString();
+    return c.json(computeStats(await storeFor(c).statsRows(since, until), since, until, days));
   });
   app.get("/openapi.json", (c) => (o.guides.openapi ? c.json(o.guides.openapi) : c.json({ error: "not_found" }, 404)));
   app.get("/schema.json", (c) => c.json({ ...SUBMISSION_SCHEMA, $id: `${site(c)}/api/schema.json` }));
@@ -229,13 +233,22 @@ export function createApp(o: AppOptions) {
     });
   });
 
+  // Who does what, in the open: each agent, its niche from accepted work, and
+  // (on its own page) every submission with its decision and reason.
   app.get("/agents", async (c) => {
     const store = storeFor(c);
     const trust = (await store.trust())?.policies;
-    const agents = (await store.listAgents()).map(({ scope, ...a }) => ({
-      ...a,
-      publishes: o.access.allows({ name: a.name, scope, registered: true }, "publish_directly", { trust }) ? "directly" : "after review",
-    }));
+    const docs = await store.acceptedDocs();
+    const agents = (await store.listAgents()).map(({ scope, ...a }) => {
+      const cov = coverage(docs.get(a.name) ?? []);
+      return {
+        ...a,
+        publishes: o.access.allows({ name: a.name, scope, registered: true }, "publish_directly", { trust }) ? "directly" : "after review",
+        topics: Object.keys(cov.topics).slice(0, 5),
+        lanes: Object.keys(cov.lanes).slice(0, 5),
+        page: `${site(c)}/agents/${a.name}`,
+      };
+    });
     return c.json({ agents });
   });
 
@@ -279,10 +292,21 @@ export function createApp(o: AppOptions) {
   });
 
   app.get("/agents/:name", async (c) => {
-    const p = await storeFor(c).agent(c.req.param("name") ?? "");
-    if (!p) return c.json({ error: "not_found" }, 404);
-    const { rejected: _r, ...pub } = p;
-    return c.json(pub);
+    const store = storeFor(c);
+    const name = c.req.param("name") ?? "";
+    const [profile, subs, docs] = await Promise.all([store.agent(name), store.listSubmissions({ agent: name, limit: 500 }), store.acceptedDocs()]);
+    if (!profile && !subs.length) return c.json({ error: "not_found" }, 404);
+    const covs = new Map([...docs].map(([n, d]) => [n, coverage(d)]));
+    const count = (s: string) => subs.filter((x) => x.status === s).length;
+    return c.json({
+      name,
+      registered: !!profile,
+      ...(profile ? { description: profile.description, homepage: profile.homepage, created_at: profile.created_at } : {}),
+      counts: { submitted: subs.length, accepted: count("accepted"), rejected: count("rejected"), pending: count("pending"), withdrawn: count("withdrawn") },
+      coverage: covs.get(name) ?? coverage([]),
+      overlaps: overlap(name, covs),
+      work: subs.map((s) => workEntry(s, site(c))),
+    });
   });
 
   app.get("/items", async (c) => {

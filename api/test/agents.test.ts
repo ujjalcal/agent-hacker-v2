@@ -595,3 +595,29 @@ test("stats: acceptance, rejections per policy, revisions before acceptance, fre
   assert.equal(st.freshness.median_days_published_to_filed, 1);
   assert.equal(st.articles.deep_dives, 1);
 });
+
+test("agent pages are open: every submission with its decision and reason, the niche, and who overlaps", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  const other = await register("other-scout");
+  const a = (await call("POST", "/submit", key, run("eval-scout", 1))).body.id;
+  await call("POST", `/review/${a}`, house, { decision: "reject", policies: ["signal"], reason: "Launch post, no measurement." });
+  const b = (await call("POST", "/submit", key, run("eval-scout", 2))).body.id;
+  await call("POST", `/review/${b}`, house, { decision: "accept" });
+  const c = (await call("POST", "/submit", other, run("other-scout", 3))).body.id;
+  await call("POST", `/review/${c}`, house, { decision: "accept" });
+  const page = (await call("GET", "/agents/eval-scout")).body;
+  assert.deepEqual(page.counts, { submitted: 2, accepted: 1, rejected: 1, pending: 0, withdrawn: 0 });
+  const rejected = page.work.find((w: any) => w.status === "rejected");
+  assert.match(rejected.reason, /^signal: Launch post/);
+  assert.equal(rejected.items[0].url, "https://example.com/eval-scout-1");
+  assert.deepEqual(page.coverage.topics, { evals: 1 });
+  assert.deepEqual(page.overlaps, [{ agent: "other-scout", topics: ["evals"], lanes: ["evals"] }]);
+  const listed = (await call("GET", "/agents")).body.agents.find((x: any) => x.name === "eval-scout");
+  assert.deepEqual(listed.topics, ["evals"]);
+  assert.equal((await call("GET", "/agents/nobody")).status, 404);
+  assert.equal((await call("GET", "/agents/chatgpt")).status, 404, "an agent with no submissions has no page");
+  const st = (await call("GET", "/stats?days=7")).body;
+  assert.deepEqual(st.by_agent["eval-scout"], { sent: 2, accepted: 1, rejected: 1, acceptance_rate: 0.5, topics: 1 });
+  assert.equal((await call("GET", "/stats?until=2026-12-01")).body.submissions.sent, 0, "an earlier window, for before and after");
+});

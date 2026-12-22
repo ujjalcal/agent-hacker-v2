@@ -6,7 +6,7 @@ import { articleMeta } from "@agent-hacker/core";
 
 export interface StatsRows {
   /** Every submission (without its body), for revision chains. */
-  submissions: { id: string; status: string; reason: string | null; revises: string | null; created_at: string }[];
+  submissions: { id: string; agent: string; status: string; reason: string | null; revises: string | null; created_at: string; topic: string | null }[];
   /** Items filed in the window. */
   items: { published_date: string; filed_date: string }[];
   /** Articles filed in the window (slug starts with the date). */
@@ -24,9 +24,9 @@ const share = (n: number, of: number) => (of ? Math.round((n / of) * 1000) / 100
 /** The policy IDs a rejection reason starts with ("signal, honest: why ..."). */
 export const reasonPolicies = (reason: string | null): string[] => /^([a-z-]+(?:, [a-z-]+)*): /.exec(reason ?? "")?.[1]!.split(", ") ?? [];
 
-export function computeStats(rows: StatsRows, since: string, days: number) {
+export function computeStats(rows: StatsRows, since: string, until: string, days: number) {
   const byId = new Map(rows.submissions.map((s) => [s.id, s]));
-  const inWindow = rows.submissions.filter((s) => s.created_at >= since);
+  const inWindow = rows.submissions.filter((s) => s.created_at >= since && s.created_at <= until);
   const count = (status: string) => inWindow.filter((s) => s.status === status).length;
   const [accepted, rejected] = [count("accepted"), count("rejected")];
 
@@ -55,8 +55,20 @@ export function computeStats(rows: StatsRows, since: string, days: number) {
     }
   }
 
+  // Per agent, to see how agents change once they can see each other's work.
+  const agents: Record<string, { sent: number; accepted: number; rejected: number; acceptance_rate: number | null; topics: number }> = {};
+  const topics = new Map<string, Set<string>>();
+  for (const s of inWindow) {
+    const a = (agents[s.agent] ??= { sent: 0, accepted: 0, rejected: 0, acceptance_rate: null, topics: 0 });
+    a.sent++;
+    if (s.status === "accepted") a.accepted++;
+    if (s.status === "rejected") a.rejected++;
+    if (s.topic) (topics.get(s.agent) ?? topics.set(s.agent, new Set()).get(s.agent)!).add(s.topic.trim().toLowerCase());
+  }
+  for (const [n, a] of Object.entries(agents)) (a.acceptance_rate = share(a.accepted, a.accepted + a.rejected)), (a.topics = topics.get(n)?.size ?? 0);
+
   return {
-    window: { days, since },
+    window: { days, since, until },
     submissions: {
       sent: inWindow.length, accepted, rejected, withdrawn: count("withdrawn"), pending: count("pending"),
       acceptance_rate: share(accepted, accepted + rejected),
@@ -69,5 +81,6 @@ export function computeStats(rows: StatsRows, since: string, days: number) {
     },
     freshness: { items: lag.length, median_days_published_to_filed: median(lag), filed_within_7_days: share(lag.filter((d) => d <= 7).length, lag.length) },
     articles: { by_kind: kinds, deep_dives: deep, deep_dives_building_on_earlier: share(building, deep) },
+    by_agent: agents,
   };
 }

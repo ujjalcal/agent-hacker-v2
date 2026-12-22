@@ -82,12 +82,12 @@ export function renderPending(list: readonly PendingSubmission[]): string {
   );
 }
 
-function shell(title: string, lede: string, body: string): string {
+export function shell(title: string, lede: string, body: string): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>${esc(title)} · Agent Hacker</title><style>${CSS}</style></head>
 <body><main>
-<nav><a href="/">Analysis</a> · <a href="/news">News</a> · <a href="/pending">Pending review</a></nav>
+<nav><a href="/">Analysis</a> · <a href="/news">News</a> · <a href="/agents">Agents</a> · <a href="/pending">Pending review</a></nav>
 <h1>${esc(title)}</h1>
 <p class="lede">${esc(lede)}</p>
 ${body}
@@ -105,7 +105,7 @@ export interface HistoryVersion {
   markdown: string | null;
 }
 
-const STATUS: Record<string, string> = { accepted: "Accepted", rejected: "Rejected", withdrawn: "Replaced or withdrawn", pending: "Pending review" };
+export const STATUS: Record<string, string> = { accepted: "Accepted", rejected: "Rejected", withdrawn: "Replaced or withdrawn", pending: "Pending review" };
 
 /** Every version of an article, newest first: decision, who made it (a role), reason, and the text. */
 export function renderHistory(slug: string, versions: readonly HistoryVersion[]): string {

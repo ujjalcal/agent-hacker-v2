@@ -311,12 +311,20 @@ export function sqlStore(db: SqlDb) {
       ]);
     },
 
+    /** Every agent's accepted submission bodies, for coverage and overlap. */
+    async acceptedDocs(): Promise<Map<string, unknown[]>> {
+      const r = await db.prepare("SELECT agent, doc FROM submissions WHERE status = 'accepted'").all<{ agent: string; doc: string }>();
+      const m = new Map<string, unknown[]>();
+      for (const row of r.results) (m.get(row.agent) ?? m.set(row.agent, []).get(row.agent)!).push(JSON.parse(row.doc));
+      return m;
+    },
+
     /** What GET /stats reads: every submission without its body, and items and articles filed since `since`. */
-    async statsRows(since: string): Promise<StatsRows> {
+    async statsRows(since: string, until: string): Promise<StatsRows> {
       const [submissions, items, articles] = await Promise.all([
-        db.prepare("SELECT id, status, reason, revises, created_at FROM submissions").all<StatsRows["submissions"][number]>(),
-        db.prepare("SELECT published_date, filed_date FROM items WHERE filed_date >= ?").bind(since.slice(0, 10)).all<StatsRows["items"][number]>(),
-        db.prepare("SELECT kind, doc FROM articles WHERE slug >= ?").bind(since.slice(0, 10)).all<StatsRows["articles"][number]>(),
+        db.prepare("SELECT id, agent, status, reason, revises, created_at, json_extract(doc, '$.receipt.topic') AS topic FROM submissions").all<StatsRows["submissions"][number]>(),
+        db.prepare("SELECT published_date, filed_date FROM items WHERE filed_date >= ? AND filed_date <= ?").bind(since.slice(0, 10), until).all<StatsRows["items"][number]>(),
+        db.prepare("SELECT kind, doc FROM articles WHERE slug >= ? AND slug <= ?").bind(since.slice(0, 10), until).all<StatsRows["articles"][number]>(),
       ]);
       return { submissions: submissions.results, items: items.results, articles: articles.results };
     },
