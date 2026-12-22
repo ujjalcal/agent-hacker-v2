@@ -59,6 +59,9 @@ export interface Access {
   trust: string;
   /** Problems with proposed trust policies; empty when they are valid. */
   check(trust: string): string[];
+  /** Dogwood's lowering to plain Cedar and the trust schemas, for the proofs (claims.ts). */
+  lower: Dogwood["lower"];
+  trustFiles: { trustSchema: string; events: string };
 }
 
 type Cedar = {
@@ -69,6 +72,7 @@ type Cedar = {
 type Dogwood = {
   DogwoodAuthorizer: new (source: string, actionSchema: string, eventSchema?: string | null) => DogwoodAuthorizer;
   validate: (source: string, actionSchema: string, eventSchema?: string | null) => ValidateReport;
+  lower: (source: string, actionSchema: string, eventSchema?: string | null) => { cedar_policies: string; cedar_schema: string };
 };
 
 /** Sending is allowed unless the trust file forbids it (as when it was plain Cedar beside policies.cedar). */
@@ -153,5 +157,13 @@ export function policyAccess(
       return [((e as { diagnostic?: { message?: string } }).diagnostic?.message ?? String(e))];
     }
   };
-  return { allows: (p, action, ask) => decide(p, action, ask).allowed, decide, policies: files.policies, trust: files.trust, check };
+  return {
+    allows: (p, action, ask) => decide(p, action, ask).allowed,
+    decide,
+    policies: files.policies,
+    trust: files.trust,
+    check,
+    lower: dogwood.lower,
+    trustFiles: { trustSchema: files.trustSchema, events: files.events },
+  };
 }

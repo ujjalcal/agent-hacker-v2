@@ -1,0 +1,21 @@
+# The prover: deployed by its own Workers Builds trigger (root directory
+# prover/), so the container image is built only when this folder changes.
+name = "agent-hacker-prover"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+[[containers]]
+class_name = "Prover"
+image = "./Dockerfile"
+instance_type = "basic"
+max_instances = 2
+
+[[durable_objects.bindings]]
+class_name = "Prover"
+name = "PROVER"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Prover"]

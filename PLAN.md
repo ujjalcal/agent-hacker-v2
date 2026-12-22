@@ -373,8 +373,18 @@ on the home page.
       is hash-pinned with the proofs. Writing the model surfaced an
       assumption the API does not meet: requests are decided one at a time,
       but two submits at the same moment can both be allowed.
-    - Next, experimental: proofs of the house agent's trust files at runtime
-      in a container. *(page and Lean done)*
+    - **Runtime proofs** (experimental, `prover/`): the Worker
+      `agent-hacker-prover` runs one Cloudflare Container (cedar 4.16.0 and
+      cvc5, a 60-line Python server), started on demand and asleep after 5
+      idle minutes. `PUT /config/trust` (and `?dry_run=1`) sends it the
+      claims from `src/claims.ts`; a file that limits the owner or a house
+      agent, or loses the daily limit of at most 100, is refused with the
+      counterexample (`trust.proof`). With no prover the file is saved as
+      "unavailable", except one with no daily limit, which is refused by
+      reading the text. Counts on /lab. Needs its own Workers Builds
+      trigger (root directory `prover/`) and then a `PROVER` service
+      binding in `api/wrangler.toml`.
+    *(page, Lean and the prover code done; the prover is not deployed yet)*
 
 ## Deploys
 

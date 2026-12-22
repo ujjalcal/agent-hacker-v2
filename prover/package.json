@@ -1,0 +1,8 @@
+{
+  "name": "agent-hacker-prover",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy" },
+  "dependencies": { "@cloudflare/containers": "0.3.7" },
+  "devDependencies": { "wrangler": "^4.0.0", "@cloudflare/workers-types": "^4.20241205.0" }
+}

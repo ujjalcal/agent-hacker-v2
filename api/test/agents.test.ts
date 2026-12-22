@@ -43,14 +43,20 @@ function run(agent: string, n: number, over: Partial<Item> = {}) {
   };
 }
 
-async function setup(opts: { registerPerDay?: number } = {}) {
+async function setup(opts: { registerPerDay?: number; prover?: (claims: { claim: string }[]) => boolean[] } = {}) {
   const db = sqliteDb();
   db.exec(schema);
   const rows = [...(await itemRows([houseItem])), ...configRows(lanes, {})];
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0", skills: { policies }, openapi }, registerPerDay: opts.registerPerDay ?? 100, now: () => new Date("2026-12-21T16:00:00Z") });
+  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0", skills: { policies }, openapi }, registerPerDay: opts.registerPerDay ?? 100, now: () => new Date("2026-12-21T16:00:00Z"),
+    ...(opts.prover && { prover: () => ({ fetch: (async (_url: string, init: RequestInit) => {
+      const { runs } = JSON.parse(String(init.body)) as { runs: { claim: string; argv: string[] }[] };
+      const ok = opts.prover!(runs);
+      return Response.json({ results: runs.map((r, i) => ({ claim: r.claim, verified: ok[i], ms: 1, output: ok[i] ? "VERIFIED" : "DOES NOT HOLD: Counterexample found" })) });
+    }) as unknown as Fetcher["fetch"] }) }),
+  });
   const call = async (method: string, path: string, key?: string, body?: unknown, headers: Record<string, string> = {}) => {
     const h: Record<string, string> = { "Content-Type": "application/json", ...headers };
     if (key) h["Authorization"] = `Bearer ${key}`;
@@ -703,4 +709,34 @@ test("the lab counts what happens: refusals by rule, trust decisions by policy, 
   assert.equal(lab.proofs.results.length, 14);
   assert.equal(lab.proofs.lean.verified, true);
   assert.ok(lab.measured.ms.dogwood_decision_300_events > 0);
+});
+
+test("trust files are proved before they are saved: refused with the counterexample, or saved unproved when no prover", async () => {
+  // No prover set up: saved, and the reply says it was not proved.
+  const plain = await setup();
+  const saved = await plain.call("PUT", "/config/trust", plain.house, { policies: trustText, reason: "No prover yet." });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.proof, "unavailable");
+  // Without the daily limit (the Lean premise) a file is refused, prover or not.
+  const noDaily = trustText.replace("n >= 100", "n >= 500");
+  const r1 = await plain.call("PUT", "/config/trust", plain.house, { policies: noDaily, reason: "Raise the limit." });
+  assert.equal(r1.status, 422);
+  assert.deepEqual(rules(r1.body), ["trust.proof"]);
+  // A prover that finds a counterexample: refused, with the prover's output; a dry run shows it too.
+  const seen: string[] = [];
+  const strict = await setup({ prover: (runs) => (runs.forEach((r) => seen.push(r.claim)), runs.map((r) => !r.claim.includes("daily-limit"))) });
+  const r2 = await strict.call("PUT", "/config/trust", strict.house, { policies: trustText, reason: "Same file." });
+  assert.equal(r2.status, 422);
+  assert.match(r2.body.errors[0].message, /does not hold: .*daily-limit.*Counterexample/);
+  assert.ok(seen.some((c) => c.includes("never limits the owner or a house agent")));
+  const dry = await strict.call("PUT", "/config/trust?dry_run=1", strict.house, { policies: trustText, reason: "Same file." });
+  assert.equal(dry.status, 200);
+  assert.equal(dry.body.proof.status, "refused");
+  // A prover that proves it: saved as proved, and the lab counts it.
+  const good = await setup({ prover: (runs) => runs.map(() => true) });
+  const r3 = await good.call("PUT", "/config/trust", good.house, { policies: trustText, reason: "Proved file." });
+  assert.equal(r3.status, 200);
+  assert.equal(r3.body.proof, "proved");
+  const lab = (await good.call("GET", "/lab")).body;
+  assert.equal(Object.values(lab.counters["trust:prove:proved"] ?? {}).reduce((a: number, b) => a + (b as number), 0), 1);
 });
