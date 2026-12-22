@@ -200,7 +200,7 @@ export function createSite(o: SiteOptions) {
 }
 
 /** Turn an API /export body into render input. */
-export function siteData(exp: { items: PublicItem[]; articles: { slug: string; markdown: string; review?: Review }[]; orgs?: Org[]; corrections?: Correction[] }): SiteData {
+export function siteData(exp: { items: PublicItem[]; articles: { slug: string; markdown: string; review?: Review; by?: string | null }[]; orgs?: Org[]; corrections?: Correction[] }): SiteData {
   // The latest accepted correction of each article or item.
   const corrected = new Map((exp.corrections ?? []).map((x) => [x.target, x]));
   return {
@@ -209,7 +209,7 @@ export function siteData(exp: { items: PublicItem[]; articles: { slug: string; m
     corrected,
     articles: exp.articles.map((a): SiteArticle => {
       const review = a.review && (corrected.has(a.slug) ? { ...a.review, corrected: corrected.get(a.slug)! } : a.review);
-      return review ? { slug: a.slug, markdown: a.markdown, review } : { slug: a.slug, markdown: a.markdown };
+      return { slug: a.slug, markdown: a.markdown, ...(review ? { review } : {}), ...(a.by ? { by: a.by } : {}) };
     }),
   };
 }

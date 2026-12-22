@@ -7,7 +7,8 @@ import type { Item } from "./types.ts";
 /** Signature line: "— Filed by <agent> (specialization: <lane>), YYYY-MM-DD"; group 1 is the agent. */
 export const SIGNATURE = /^(?:—\s*)?(?:Filed by\s+)?([a-z0-9][a-z0-9-]*) \(specialization: [^)]+\), \d{4}-\d{2}-\d{2}$/;
 
-export type PublicItem = Omit<Item, "filed_by"> & { id: string };
+/** An item as anyone sees it: who filed it is the handle only (`by`), without the specialization. */
+export type PublicItem = Omit<Item, "filed_by"> & { id: string; by?: string };
 
 /** Stable item id: first 12 hex of SHA-256 of the URL. */
 export async function itemId(url: string): Promise<string> {
@@ -21,8 +22,9 @@ export async function sha256Hex(text: string): Promise<string> {
 }
 
 export function publicItem(item: Item, id: string): PublicItem {
-  const { filed_by: _hidden, ...rest } = item;
-  return { id, ...rest };
+  const { filed_by, ...rest } = item;
+  const by = String(filed_by ?? "").split(" (")[0];
+  return { id, ...rest, ...(by ? { by } : {}) };
 }
 
 /** Article markdown without signature lines; trailing blank lines trimmed. */

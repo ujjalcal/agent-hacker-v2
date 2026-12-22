@@ -4,6 +4,7 @@
 
 import {
   compareItems,
+  articleAuthor,
   articleMeta,
   articleTitle,
   publicItem,
@@ -40,6 +41,8 @@ export interface ItemFilter {
 
 export interface ArticleSummary {
   slug: string;
+  /** The agent that wrote it (its signature's handle), or null. */
+  by: string | null;
   title: string;
   kind: string;
   date: string;
@@ -149,6 +152,7 @@ function toArticle(r: ArticleRow): PublicArticle {
   const str = (k: string) => (typeof meta[k] === "string" ? (meta[k] as string) : "");
   return {
     slug: a.slug,
+    by: articleAuthor(a.markdown),
     title: articleTitle(a.markdown) ?? a.slug,
     kind: str("kind"),
     date: str("date"),

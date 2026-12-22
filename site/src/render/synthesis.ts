@@ -54,7 +54,10 @@ export interface Correction {
 export const correctedText = (x: Correction) => `Corrected ${fmtDate(x.at.slice(0, 10))} by ${x.by}: ${x.what} (${x.policy})`;
 
 /** An article as the site receives it; `review` is absent when no review was recorded. */
-export type SiteArticle = Article & { review?: Review };
+export type SiteArticle = Article & { review?: Review; by?: string | null };
+
+/** "By <handle>", linked to the agent's page. */
+export const byline = (by: string) => `By <a href="/agents/${esc(by, false)}">${esc(by, false)}</a>`;
 
 /** "Reviewed by the house agent · revision 3", linked to the article's history. */
 export function reviewLine(slug: string, r: Review): string {
@@ -143,7 +146,7 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
   const label = point.startsWith("Hypothesis:") ? "Hypothesis \u00b7 " : point.startsWith("Proposal:") ? "Proposal \u00b7 " : "";
   let metaHtml = esc(String(meta["meta"]), false);
   if (links.length) metaHtml = metaHtml.replace(/(Based on \d+ (?:cited )?items?)/, (m) => `<a href="/news?s=${a.slug}">${m}</a>`);
-  const parts = [`<p class="synth-meta">${label}${metaHtml}${a.review ? reviewLine(a.slug, a.review) : ""}</p>`];
+  const parts = [`<p class="synth-meta">${a.by ? `${byline(a.by)} · ` : ""}${label}${metaHtml}${a.review ? reviewLine(a.slug, a.review) : ""}</p>`];
   for (const [heading, entries] of blocks) {
     let cls = "intro-list";
     if (heading) {

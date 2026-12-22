@@ -3,7 +3,7 @@
 
 import { DOC_TYPES, orgIndex, type Org, type OrgInfo, type PublicItem } from "@agent-hacker/core";
 import { cleanLink } from "@agent-hacker/core";
-import { correctedText, loadSyntheses, type Correction, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
+import { byline, correctedText, loadSyntheses, type Correction, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
 import { addDays, cmpTuple, esc, fmtDate } from "./html.ts";
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -70,7 +70,7 @@ function newsArticles(items: readonly PublicItem[], citedBy: Map<string, [string
     const who = org(r.org);
     const a: Record<string, unknown> = {
       d: r.published_date, o: who.name, k: who.kind, ...(who.industry ? { i: who.industry } : {}), t: r.doc_type, title: r.tab_title, u: r.article_url,
-      s: r.summary, f: r.filed_date, q: n - 1 - i, id: cardId(r),
+      s: r.summary, f: r.filed_date, q: n - 1 - i, id: cardId(r), ...(r.by ? { b: r.by } : {}),
     };
     const cited = citedBy.get(r.article_url);
     if (cited?.length) a["c"] = cited.slice(0, 3);
@@ -168,7 +168,7 @@ export function renderSite(data: SiteData, t: Templates, now = Date.now()): Site
   const newsData = `var REF="${today}", YEST="${yest}", WEEKSTART="${week}";\nvar ARTICLES=` + dumps(newsArticles(rows, citedBy, org, data.corrected)) + ";\nvar CITED=" + dumps(citedMap) + ";\n";
   // The newest 20 as plain cards, for readers without scripts (news.js replaces them).
   const cards = [...rows].sort(byPublished).slice(0, 20).map((r) =>
-    `<article class="card"><div class="cardmeta"><span class="org">${esc(r.org)}</span><span class="date">${fmtDate(r.published_date)}</span></div>` +
+    `<article class="card"><div class="cardmeta"><span class="org">${esc(r.org)}</span><span class="date">${fmtDate(r.published_date)}</span>${r.by ? `<span class="by">${byline(r.by)}</span>` : ""}</div>` +
     `<h3 class="cardtitle"><a href="${esc(r.article_url)}" rel="noopener">${esc(r.tab_title)}</a></h3><p class="summary">${esc(r.summary)}</p></article>`);
   text = t.news.replace('<main id="feed"></main>', () => `<main id="feed">\n${cards.join("\n")}\n</main>`);
   const counts = new Map<string, number>();

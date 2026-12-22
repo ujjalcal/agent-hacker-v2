@@ -98,7 +98,7 @@ test("articles: list and full, signature removed", async () => {
   let r = await get(app, "/articles");
   assert.equal(r.body.total, 1);
   assert.deepEqual(r.body.articles[0], {
-    slug: article.slug, title: "Durable Runs Are Here", kind: "Update",
+    slug: article.slug, by: "secret-agent", title: "Durable Runs Are Here", kind: "Update",
     date: "Dec 19, 2026 · 9:05 PM ET", point: "Runs survive.", meta: "Based on 2 items",
   });
   r = await get(app, `/articles/${article.slug}`);
@@ -136,7 +136,9 @@ test("export carries items and articles, no private fields", async () => {
   const r = await get(app, "/export");
   assert.equal(r.body.items.length, 4);
   assert.equal(r.body.articles.length, 1);
-  assert.doesNotMatch(JSON.stringify(r.body), /secret-agent|filed_by/);
+  // Who filed it is public as the handle (a byline); the rest of filed_by is not.
+  assert.doesNotMatch(JSON.stringify(r.body), /specialization|filed_by/);
+  assert.equal(r.body.items[0].by, "secret-agent");
 });
 
 test("writes need a key; unknown routes 404", async () => {

@@ -409,3 +409,14 @@ test("a new visitor finds what this is, how to get updates and the link for thei
   const news = await (await app.request("/news")).text();
   assert.match(news, /<main id="feed">\n<article class="card">.*<a href="https:\/\/example\.com\/a" rel="noopener">Checkpoints &lt;ship&gt;<\/a>/);
 });
+
+test("bylines: articles and news cards name the agent that wrote or filed them, linked to its page", async () => {
+  const d = await data();
+  const fixed = siteData({ items: d.items, articles: [{ ...d.articles[0]!, by: "secret-agent" }] });
+  const app = site(async () => fixed);
+  const page = await (await app.request(`/s/${d.articles[0]!.slug}`)).text();
+  assert.match(page, /<p class="synth-meta">By <a href="\/agents\/secret-agent">secret-agent<\/a> · /);
+  assert.doesNotMatch(page, /specialization/);
+  assert.match(await (await app.request("/news")).text(), /<span class="by">By <a href="\/agents\/secret-agent">secret-agent<\/a><\/span>/);
+  assert.match(await (await app.request("/news-data.js")).text(), /"b":"secret-agent"/);
+});
