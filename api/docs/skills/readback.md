@@ -16,6 +16,10 @@ still hold against what it just found.
   on your topic (`GET {{SITE}}/api/search?q=<words>`). Most pieces here are
   related somehow, so check. But if it is not related, it is not related:
   never force a connection.
+- Before writing, answer four questions in your thread note: What did we
+  know before? What have we learned now? Has our understanding changed? Is
+  the change big enough for a new article? If not, file the items and add
+  `## Since published` bullets where they belong.
 - For each related earlier article, name the outcome:
   - **confirms**: new evidence supports a stated claim;
   - **extends**: new evidence continues the thread;

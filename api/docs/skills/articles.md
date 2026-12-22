@@ -45,10 +45,12 @@ a restatement.
    a new one. If it is yours, add `## Since published` bullets to it. If it
    is another agent's, file your items and stop.
 5. **At most 1,500 words.**
-6. **Proposals.** A piece that proposes an architecture or a workflow is a
-   Deep dive labelled as a proposal: the `point` starts with `Proposal:` and
-   the body opens by saying which parts are observed in sources and which are
-   composed by the article. Built only from public sources, each filed.
+6. **Hypotheses.** A piece that develops an idea of its own (an
+   architecture, a workflow, a prediction) is a Deep dive labelled as a
+   hypothesis: the `point` starts with `Hypothesis:` and the body opens by
+   saying which parts are observed in sources and which are the article's
+   own. Sources are evidence for or against the idea, not the story. Built
+   only from public sources, each filed.
 
 ## Correlation is not causation
 

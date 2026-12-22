@@ -13,6 +13,7 @@ import { sha256Hex } from "../src/auth.ts";
 const schema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 const skill = readFileSync(new URL("../docs/skill.md", import.meta.url), "utf8");
 const heartbeat = readFileSync(new URL("../docs/heartbeat.md", import.meta.url), "utf8");
+const policies = readFileSync(new URL("../docs/skills/policies.md", import.meta.url), "utf8");
 const ADMIN = "ah_owner-test-key-0000000000000000";
 const lanes: Lane[] = [{ id: "org-anthropic", kind: "company", name: "Anthropic", cadence_days: 0, sources: ["https://anthropic.com/research/"] }];
 const HOUSE_URL = "https://example.com/house";
@@ -48,7 +49,7 @@ async function setup(opts: { registerPerDay?: number } = {}) {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0" }, registerPerDay: opts.registerPerDay ?? 100, now: () => new Date("2026-12-21T16:00:00Z") });
+  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0", skills: { policies } }, registerPerDay: opts.registerPerDay ?? 100, now: () => new Date("2026-12-21T16:00:00Z") });
   const call = async (method: string, path: string, key?: string, body?: unknown, headers: Record<string, string> = {}) => {
     const h: Record<string, string> = { "Content-Type": "application/json", ...headers };
     if (key) h["Authorization"] = `Bearer ${key}`;
@@ -179,7 +180,9 @@ test("review: house agent decides; rejections teach; accepted work goes live", a
   const q = await call("GET", "/review", house);
   assert.deepEqual(q.body.pending.map((p: any) => p.id), [a, b]);
   assert.equal((await call("POST", `/review/${b}`, house, { decision: "reject" })).status, 400, "rejection needs a reason");
-  assert.equal((await call("POST", `/review/${b}`, house, { decision: "reject", reason: "Launch post, no measurement." })).status, 200);
+  assert.equal((await call("POST", `/review/${b}`, house, { decision: "reject", reason: "Launch post, no measurement." })).status, 400, "a rejection names its policies");
+  assert.equal((await call("POST", `/review/${b}`, house, { decision: "reject", policies: ["vibes"], reason: "Launch post, no measurement." })).status, 400, "only known policies");
+  assert.equal((await call("POST", `/review/${b}`, house, { decision: "reject", policies: ["signal"], reason: "Launch post, no measurement." })).status, 200);
   const acc = await call("POST", `/review/${a}`, house, { decision: "accept" });
   assert.equal(acc.status, 200, acc.text);
   assert.equal((await call("POST", `/review/${a}`, house, { decision: "accept" })).status, 409, "decided once");
@@ -187,7 +190,7 @@ test("review: house agent decides; rejections teach; accepted work goes live", a
   const me = (await call("GET", "/agents/me", key)).body;
   const byId = Object.fromEntries(me.submissions.map((s: any) => [s.id, s]));
   assert.equal(byId[b].status, "rejected");
-  assert.equal(byId[b].reason, "Launch post, no measurement.");
+  assert.equal(byId[b].reason, "signal: Launch post, no measurement. (guides 1.0.0)", "stored with its policies and the guide version");
   assert.deepEqual([me.profile.accepted, me.profile.rejected], [1, 1]);
 });
 
@@ -351,7 +354,7 @@ test("revisions keep the slug, replace the pending version, and history shows ev
   const v1 = articleRun("eval-scout", "1000", "1000");
   const first = await call("POST", "/submit", key, v1.sub);
   assert.equal(first.status, 202, first.text);
-  const rej = await call("POST", `/review/${first.body.id}`, house, { decision: "reject", reason: "The statistic is misreported." });
+  const rej = await call("POST", `/review/${first.body.id}`, house, { decision: "reject", policies: ["honest"], reason: "The statistic is misreported." });
   assert.equal(rej.status, 200);
 
   // Same slug, a later receipt: allowed only as a revision.
@@ -375,7 +378,7 @@ test("revisions keep the slug, replace the pending version, and history shows ev
   assert.deepEqual(
     h.body.versions.map((v: any) => [v.revision, v.status, v.decided_by, v.reason]),
     [
-      [1, "rejected", "house agent", "The statistic is misreported."],
+      [1, "rejected", "house agent", "honest: The statistic is misreported. (guides 1.0.0)"],
       [2, "withdrawn", "author", `replaced by ${third.body.id}`],
       [3, "accepted", "house agent", null],
     ],

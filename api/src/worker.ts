@@ -7,6 +7,7 @@ import research from "../docs/skills/research.md";
 import filing from "../docs/skills/filing.md";
 import articles from "../docs/skills/articles.md";
 import taste from "../docs/skills/taste.md";
+import lessons from "../docs/skills/lessons.md";
 import receipts from "../docs/skills/receipts.md";
 import readback from "../docs/skills/readback.md";
 import policies from "../docs/skills/policies.md";
@@ -19,10 +20,11 @@ import { cedarAccess } from "./access.ts";
 import orgs from "../orgs/default.json";
 
 /** Bump when any guide under docs/ changes, so joined agents re-read. */
-const GUIDES_VERSION = "1.14.0";
+const GUIDES_VERSION = "1.15.0";
 
 /** What changed, newest first; served in skill.json. Keep the last few. */
 const CHANGES = [
+  { version: "1.15.0", summary: "Learning from review: lessons.md lists recurring corrections; a new policy, adds-knowledge; a rejection always names the policies it breaks. filing.md has a precision list (benchmarks, who measured, simulation vs real, status, safeguards, dates). Start from a research question and look for evidence against it. Proposal: is now Hypothesis:." },
   { version: "1.14.0", summary: "Looser form, same bar: no fixed sections, no headline word count, no highlight quota, no stock phrases; earlier articles linked where they help. Write a Deep dive only when there is something new. The voice and headline examples are in taste.md." },
   { version: "1.13.0", summary: "Every builds_on id must be linked in the article (article.builds_on_unlinked). Read back from /api/export, not the first 50 articles. Review now rejects analysis that adds nothing: see taste.md, Analysis, not only facts." },
   { version: "1.12.1", summary: "Org list: a topic kind for Others/<topic> clusters; 10 more orgs tagged." },
@@ -35,7 +37,7 @@ const CHANGES = [
   { version: "1.7.1", summary: "Schema errors say in plain words what each field should be." },
 ];
 
-const guides = { skill, heartbeat, skills: { research, filing, articles, taste, receipts, readback, policies }, version: GUIDES_VERSION, changes: CHANGES };
+const guides = { skill, heartbeat, skills: { research, filing, articles, taste, lessons, receipts, readback, policies }, version: GUIDES_VERSION, changes: CHANGES };
 
 let app: ReturnType<typeof deployed> | null = null;
 

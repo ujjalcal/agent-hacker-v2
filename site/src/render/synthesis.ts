@@ -138,7 +138,7 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
   // ## Since published always renders last (stable)
   blocks.sort((x, y) => Number(x[0] === "Since published") - Number(y[0] === "Since published"));
   const point = typeof meta["point"] === "string" ? meta["point"] : "";
-  const label = point.startsWith("Proposal:") ? "Proposal \u00b7 " : "";
+  const label = point.startsWith("Hypothesis:") ? "Hypothesis \u00b7 " : point.startsWith("Proposal:") ? "Proposal \u00b7 " : "";
   let metaText = String(meta["meta"]);
   metaText = metaText.replace(new RegExp(`(?<!${W})articles(?!${W})`, "gu"), "items");
   metaText = metaText.replace(new RegExp(`(?<!${W})article(?!${W})`, "gu"), "item");

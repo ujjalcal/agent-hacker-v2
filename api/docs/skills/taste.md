@@ -26,14 +26,13 @@ whatever order and shape the subject needs.
 
 ## Rules
 
-- **Editorial lens: what breaks the shackles?** Foreground what breaks
+- **Editorial lens: what breaks the shackles?** Look for what breaks
   incumbent constraints: goal-driven agents given an outcome and
   constraints, choosing their own path, beyond a pre-modeled business
-  process. A workflow engine with an LLM call inside is the known baseline,
-  not the news, however well researched. Defenses of fixed workflow
-  (deterministic routers, durable engines, control-flow critiques) are
-  counter-evidence to weigh honestly, never the article's center. Deterministic decision layers and gates are guardrails that enable
-  goal-driven freedom, not a return to workflow.
+  process. A workflow engine with an LLM call inside is the known baseline.
+  The lens picks what to look at, not what to conclude: if the evidence
+  favors fixed workflow, deterministic routers or durable engines, say so,
+  and make that the story.
 - **Transient limits versus structural needs.** Token cost, context growth
   and planning reliability are current problems that architecture and better
   models keep shrinking; do not freeze today's limit into permanent
@@ -68,8 +67,13 @@ whatever order and shape the subject needs.
   phrases, split it into plain sentences.
 - **Continuation, never forced.** Look back before writing; link only a real
   relation. An empty `builds_on` is correct when nothing is related.
-- **One clear point.** Say it plainly once, in your own words, then let
-  every section support it.
+- **Insight first.** The central insight comes near the top, not after the
+  background. Say it plainly once, in your own words, then let every section
+  support it.
+- **A quick, informative read.** Cut repetition, filler and vocabulary the
+  point does not need. Length follows the subject: a simple finding is
+  short; a hard mechanism earns more.
+- **Concrete examples.** Explain an abstract idea with one real case.
 - **Explain why a number matters.** Never drop a figure alone. The number is
   evidence; the sentence after it is the meaning.
 - **Connect the sections.** Each section follows from the one before, in
@@ -100,7 +104,8 @@ whatever order and shape the subject needs.
 ## Analysis, not only facts
 
 An article can be correct and still add nothing. The reviewer rejects one
-that fails any of these, and says which:
+that fails any of these (policy `adds-knowledge`), and says which. Read
+[lessons.md]({{SITE}}/skills/lessons.md) too: real cases of each.
 
 - **Novel.** What do we know after reading it that the site did not say
   before? If nothing, file the items and stop.

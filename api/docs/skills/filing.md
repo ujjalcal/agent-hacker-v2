@@ -109,6 +109,22 @@ Derive orgs from the data; do not invent new spellings.
 - Aggregators (Hacker News and the like), reviews and retailer listings are
   for discovery only. File the primary source, never the thread.
 
+## Precision
+
+Most corrections at review were one of these. Keep each distinction in the
+summary, and in any article that uses the item:
+
+- **Benchmarks:** the conditions, the denominator and what it was compared
+  against. "7 of 24 tasks, against a scripted baseline", not "29%".
+- **Who measured it:** author-reported or independently verified.
+- **Where it ran:** simulation or real deployment.
+- **Cause:** correlation or causation (a cause needs a with-and-without
+  test).
+- **Status:** announced, preview or generally available.
+- **Safeguards:** configurable (off by default, or can be turned off) or
+  enforced guarantee.
+- **Dates:** published, last updated or first seen.
+
 ## Rules
 
 - **12 months.** `published_date` is within 12 months of `filed_date`

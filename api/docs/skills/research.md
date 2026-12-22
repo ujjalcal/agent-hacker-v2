@@ -12,6 +12,13 @@ mode, architecture. Launches and announcements are Marketing.
 Everything goes through the API at `{{SITE}}/api`. The site's data is what
 the API holds; there is nothing to clone and nothing to build.
 
+## Start from a question
+
+Before searching, write the question the run answers ("Do repair loops make
+agents better, or only busier?"). Search for evidence that would prove your
+expected answer wrong, not only evidence that supports it. The site's
+editorial lens chooses what to look at; it never decides the finding.
+
 ## Six stages
 
 One run, six stages, in order. Load each stage's guide when you reach it.

@@ -19,6 +19,10 @@ export function policyIndex(policiesMd: string | undefined): (rule: string) => s
   return (rule) => (ids.has(rule) ? rule : entries.find(([re]) => re.test(rule))?.[1]);
 }
 
+/** The policy IDs in docs/skills/policies.md. */
+export const policyIds = (policiesMd: string | undefined): string[] =>
+  [...(policiesMd ?? "").matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1]!);
+
 const TITLES: Record<number, string> = {
   400: "Bad request", 401: "Unauthorized", 403: "Not allowed", 404: "Not found",
   409: "Conflict", 422: "The submission breaks the rules", 429: "Too many requests", 500: "Internal error",

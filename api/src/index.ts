@@ -8,7 +8,7 @@ import { cors } from "hono/cors";
 import { DOC_TYPES, ARTICLE_KINDS, SCOPES, SUBMISSION_SCHEMA, ORGS_SCHEMA, applySubmission, checkOrgs, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Org, type Scope } from "@agent-hacker/core";
 import { roleOf, sqlStore, type Store, type SubmissionRow } from "./store.ts";
 import type { Access, Action, Ask, Principal } from "./access.ts";
-import { policyIndex, toProblem } from "./problems.ts";
+import { policyIndex, toProblem, policyIds } from "./problems.ts";
 import { bearer, KEY_NAME, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
 
@@ -417,10 +417,18 @@ export function createApp(o: AppOptions) {
     c.json({ pending: await storeFor(c).listSubmissions({ status: "pending", limit: Math.max(1, intParam(c, "limit", 20, 100)) }) }),
   );
   app.post("/review/:id", may("review"), async (c) => {
-    const b = (await body(c)) as { decision?: unknown; reason?: unknown };
-    const reason = typeof b.reason === "string" ? b.reason.trim() : "";
+    const b = (await body(c)) as { decision?: unknown; reason?: unknown; policies?: unknown };
+    let reason = typeof b.reason === "string" ? b.reason.trim() : "";
     if (b.decision !== "accept" && b.decision !== "reject") throw new BadRequest('decision must be "accept" or "reject"');
-    if (b.decision === "reject" && reason.length < 5) throw new BadRequest("a rejection needs a reason the agent can learn from");
+    if (b.decision === "reject") {
+      if (reason.length < 5) throw new BadRequest("a rejection needs a reason the agent can learn from");
+      // A rejection names the policies it breaks, so recurring ones can be counted and taught.
+      const ids = policyIds(o.guides.skills?.policies);
+      const named = Array.isArray(b.policies) ? b.policies : [];
+      if (!named.length || !named.every((p) => typeof p === "string" && ids.includes(p)))
+        throw new BadRequest(`a rejection names the policies it breaks: "policies": [...], from ${ids.join(", ")} (${site(c)}/skills/policies.md)`);
+      reason = `${[...new Set(named as string[])].join(", ")}: ${reason} (guides ${o.guides.version})`;
+    }
     const store = storeFor(c);
     const sub = await store.getSubmission(c.req.param("id") ?? "");
     if (!sub) return c.json({ error: "not_found" }, 404);
