@@ -280,7 +280,7 @@ test("agents list and activity log: who changed what", async () => {
   assert.deepEqual(w.summary.items.added, ["https://example.com/eval-scout-1"]);
   assert.equal(w.summary.reviewed_by, "chatgpt");
   assert.equal((await call("GET", "/activity?agent=house", ADMIN)).body.writes.length, 0);
-  assert.equal((await call("GET", "/activity?limit=0", ADMIN)).status, 400);
+  assert.equal((await call("GET", "/activity?limit=many", ADMIN)).status, 400);
 });
 
 test("house rules are served from the site itself, filled with its address", async () => {

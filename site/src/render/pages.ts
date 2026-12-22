@@ -1,7 +1,7 @@
 // The site's generated files, from public data only: the two pages (data
 // filled into templates/), their data files and the sitemap.
 
-import { DOC_TYPES, orgIndex, type Article, type Org, type OrgInfo, type PublicItem } from "@agent-hacker/core";
+import { DOC_TYPES, orgIndex, type Org, type OrgInfo, type PublicItem } from "@agent-hacker/core";
 import { cleanLink } from "@agent-hacker/core";
 import { loadSyntheses, publicSynth, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
 import { addDays, cmpTuple, esc, fmtDate } from "./html.ts";
@@ -89,26 +89,6 @@ function synthLabel(s: ParsedSynth): string {
 
 const footer = (text: string, ref: string) => text.replace(/Agent Hacker · Updated [^<]+/g, () => `Agent Hacker · Updated ${fmtDate(ref)}`);
 
-/** Replace the JSON value after `var NAME=` in a template. */
-function replaceVar(text: string, name: string, json: string): string {
-  const start = text.indexOf(`var ${name}=`);
-  if (start < 0) throw new Error(`template missing var ${name}`);
-  const i = start + name.length + 5;
-  let depth = 0, j = i, inStr = false;
-  for (; j < text.length; j++) {
-    const ch = text[j]!;
-    if (inStr) {
-      if (ch === "\\") j++;
-      else if (ch === '"') inStr = false;
-    } else if (ch === '"') inStr = true;
-    else if (ch === "[" || ch === "{") depth++;
-    else if (ch === "]" || ch === "}") {
-      if (--depth === 0) break;
-    }
-  }
-  return text.slice(0, i) + json + text.slice(j + 1);
-}
-
 /** The home page with `s` as the open article. */
 function openAt(text: string, s: ParsedSynth, body: string): string {
   return text
@@ -131,8 +111,8 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
   // --- Analysis home (/)
   let text = t.index;
   const [embedded, archive] = splitSyntheses(synths);
-  text = replaceVar(text, "SYNTHeses", dumps(embedded.map(publicSynth)));
-  text = text.replace(/var SYNTH_TOTAL=\d+, SYNTH_ARCHIVE="[^"]*";/g, () => `var SYNTH_TOTAL=${synths.length}, SYNTH_ARCHIVE="/${ARCHIVE_FILE}";`);
+  text = text.replace("var SYNTHeses=[];", () => `var SYNTHeses=${dumps(embedded.map(publicSynth))};`);
+  text = text.replace("var SYNTH_TOTAL=0;", () => `var SYNTH_TOTAL=${synths.length};`);
   const recent = rows
     .map((r, i) => [r, i] as const)
     .sort((a, b) => cmpTuple([b[0].filed_date, b[0].published_date, b[0].tab_title], [a[0].filed_date, a[0].published_date, a[0].tab_title]) || a[1] - b[1])

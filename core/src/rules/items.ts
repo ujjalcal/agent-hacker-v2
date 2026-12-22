@@ -38,7 +38,6 @@ export function checkItems(rows: readonly Item[], e: Errors): void {
     const fd = isoDate(String(r.filed_date).slice(0, 10));
     const pd = isoDate(r.published_date);
     if (!fd) e.add("item.filed_date", `${tag}: filed_date ${JSON.stringify(r.filed_date)} is not a real date`, at);
-    else if (dateKey(fd) > refK) e.add("item.filed_future", `${tag}: filed_date in future`, at);
     if (!pd) e.add("item.published_date", `${tag}: published_date ${JSON.stringify(r.published_date)} is not a real date`, at);
     else if (dateKey(pd) > refK) e.add("item.published_future", `${tag}: published_date in future`, at);
     if (pd && fd && r.doc_type !== "Books") {

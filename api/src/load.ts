@@ -1,7 +1,7 @@
 // Turn a dataset into the SQL rows the store reads: one row per record with
-// its whole JSON in `doc`, plus search rows. Used by publish, so stored rows always have the same shape.
+// its whole JSON in `doc`, plus search rows. Used by every write, so stored rows always have the same shape.
 
-import { articleMeta, articleTitle, itemId, stripSignature, type Article, type Item, type Lane, type Receipt } from "@agent-hacker/core";
+import { articleMeta, articleTitle, itemId, stripSignature, type Article, type Item, type Lane } from "@agent-hacker/core";
 
 export interface Row {
   sql: string;
@@ -44,16 +44,6 @@ export function articleRows(articles: readonly Article[]): Row[] {
         args: [a.slug, articleTitle(a.markdown) ?? a.slug, stripSignature(a.markdown)],
       },
     ];
-  });
-}
-
-export function receiptRows(receipts: readonly { name: string; data: Record<string, unknown> }[]): Row[] {
-  return receipts.map((r) => {
-    const d = r.data as Partial<Receipt>;
-    return {
-      sql: "INSERT INTO receipts (run, kind, doc) VALUES (?, ?, ?)",
-      args: [String(d.run ?? r.name), String(d.kind ?? ""), JSON.stringify({ name: r.name, ...r.data })],
-    };
   });
 }
 

@@ -4,26 +4,17 @@
 import { articleMeta, articleTitle, slugParts, type PublicItem } from "@agent-hacker/core";
 import type { PublicArticle } from "./store.ts";
 
-
 const MAX = 30;
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 const xml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
-/** Day of month of the nth Sunday (n >= 1) of a month. */
-const nthSunday = (y: number, m: number, n: number) => {
-  const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
-  return 1 + ((7 - first) % 7) + 7 * (n - 1);
-};
+const OFFSET = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "longOffset" });
 
-/** RFC 822 date at noon New York time (US daylight time rules since 2007). */
+/** RFC 822 date at noon New York time. */
 export function noonET(iso: string): string {
-  const [y, m, d] = iso.slice(0, 10).split("-").map(Number) as [number, number, number];
-  const dst = (m > 3 && m < 11) || (m === 3 && d >= nthSunday(y, 3, 2)) || (m === 11 && d < nthSunday(y, 11, 1));
-  const dow = DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]!;
-  return `${dow}, ${String(d).padStart(2, "0")} ${MONTHS[m - 1]} ${y} 12:00:00 ${dst ? "-0400" : "-0500"}`;
+  const d = new Date(`${iso.slice(0, 10)}T17:00:00Z`);
+  const off = OFFSET.formatToParts(d).find((p) => p.type === "timeZoneName")!.value; // "GMT-05:00"
+  return `${d.toUTCString().slice(0, 17)}12:00:00 ${off.slice(3).replace(":", "")}`;
 }
 
 interface Entry {

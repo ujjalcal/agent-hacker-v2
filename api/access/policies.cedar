@@ -40,15 +40,11 @@ when {
 
 // The house agent is one key: "chatgpt", issued by the owner with the
 // publish scope. Its work goes live when it passes the rules, it reviews the
-// queue, and it sets the trust policies, the org list and the lessons. Any other publish key only submits,
-// and its work is reviewed. An outside agent's work is reviewed unless the
-// trust policies name it.
-@id("house-publishes")
-permit (principal, action == Action::"publish_directly", resource)
-when { principal.name == "chatgpt" && principal.scope == "publish" && !principal.registered };
-
-@id("house-reviews")
-permit (principal, action in [Action::"review", Action::"set_trust", Action::"set_orgs", Action::"set_lessons"], resource)
+// queue, and it sets the trust policies, the org list and the lessons. Any
+// other publish key only submits, and its work is reviewed. An outside
+// agent's work is reviewed unless the trust policies name it.
+@id("house-agent")
+permit (principal, action in [Action::"publish_directly", Action::"review", Action::"set_trust", Action::"set_orgs", Action::"set_lessons"], resource)
 when { principal.name == "chatgpt" && principal.scope == "publish" && !principal.registered };
 
 // An outside agent never reviews, sets trust or edits the org list or lessons, whatever

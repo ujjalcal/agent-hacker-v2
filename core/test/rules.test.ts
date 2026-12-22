@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkArticles, checkDataset, Errors, checkOrgs, checkSchema, cleanUrl, etNow, orgIndex, SUBMISSION_SCHEMA, type Item } from "../src/index.ts";
+import { checkArticles, checkDataset, Errors, checkOrgs, checkSchema, etNow, orgIndex, SUBMISSION_SCHEMA, type Item } from "../src/index.ts";
 
 const item = (over: Partial<Item> = {}): Item => ({
   published_date: "2026-12-18",
@@ -24,11 +24,6 @@ test("a clean item passes", () => {
 test("item rules fire", () => {
   assert.ok(run([item({ published_date: "2024-01-01" })]).includes("item.twelve_months"));
   assert.ok(run([item(), item()]).includes("item.duplicate_url"));
-});
-
-test("cleanUrl matches v1 add_row", () => {
-  assert.equal(cleanUrl("https://arxiv.org/pdf/2602.20569v2.pdf"), "https://arxiv.org/abs/2602.20569");
-  assert.equal(cleanUrl("https://a.com/p?utm_source=x&id=10.1371/j&ref=y"), "https://a.com/p?id=10.1371/j");
 });
 
 test("the JSON Schema checks a submission's shape", () => {
@@ -154,4 +149,17 @@ test("articles carry a meta line, and its date is plain text", () => {
   assert.deepEqual(found(md("")), ["article.meta_missing"]);
   assert.deepEqual(found(md(`<!-- agent-hacker {"kind": "Update", "date": "Dec 21, 2026 · 3:00 PM ET", "builds_on": []} -->`)), []);
   assert.deepEqual(found(md(`<!-- agent-hacker {"kind": "Update", "date": "<img src=x onerror=alert(1)>", "builds_on": []} -->`)), ["article.meta_date"]);
+});
+
+test("request bodies: registration, keys and reviews are checked by their schemas", async () => {
+  const { checkBody } = await import("../src/index.ts");
+  assert.deepEqual(checkBody("register", { name: "eval-scout", description: "Researches agent evals." }), []);
+  assert.match(checkBody("register", { name: "admin", description: "Researches agent evals." })[0]!, /^name: .*reserved/);
+  assert.match(checkBody("register", { name: "x" })[0]!, /^description: 10-500/);
+  assert.deepEqual(checkBody("key", { name: "chatgpt", scope: "publish" }), []);
+  assert.match(checkBody("key", { name: "chatgpt", scope: "admin" })[0]!, /^scope: /);
+  assert.deepEqual(checkBody("review", { decision: "accept" }), []);
+  assert.ok(checkBody("review", { decision: "reject", reason: "Launch post." }).some((m) => m.startsWith("policies")));
+  assert.ok(checkBody("review", { decision: "reject", reason: "no", policies: ["signal"] }).some((m) => m.startsWith("reason")));
+  assert.ok(checkBody("review", null).length > 0);
 });

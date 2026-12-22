@@ -63,7 +63,8 @@
 <script>
 /* Articles, newest first (older ones load from SYNTH_ARCHIVE); Prev/Next step through them. */
 var SYNTHeses=[];
-var SYNTH_TOTAL=95, SYNTH_ARCHIVE="/syntheses-archive.json";
+var SYNTH_TOTAL=0;
+var SYNTH_ARCHIVE="/syntheses-archive.json";
 var synthIdx=0, synthFilter="latest", synthArchiveLoaded=false, synthArchiveLoading=false, synthArchiveWaiters=[], synthGotoSeq=0;
 var synthKicker=document.getElementById("synthKicker"),synthTitle=document.getElementById("synthTitle"),synthBody=document.getElementById("synthBody"),synthPos=document.getElementById("synthPos"),synthPrev=document.getElementById("synthPrev"),synthNext=document.getElementById("synthNext"),synthCopy=document.getElementById("synthCopy");
 function synthLabel(s){

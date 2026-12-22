@@ -1,6 +1,6 @@
 // Article rules: format the site needs, citations and links that keep the
 // site connected, and who wrote what. Style (length, headline words, tone)
-// is judged at review against taste.md, not here.
+// is judged at review against articles.md, not here.
 
 import { ARTICLE_KINDS, type Article, type Item } from "../types.ts";
 import { kindRule } from "./kinds.ts";
@@ -71,7 +71,7 @@ export function checkArticles(
     const name = a.slug;
     if (parts.hhmm && (+parts.hhmm.slice(0, 2) > 23 || +parts.hhmm.slice(2) > 59))
       e.add("article.hhmm", `${name}: bad HHMM timestamp ${parts.hhmm}`, a.slug);
-    if (slugs.has(a.slug)) e.add("article.duplicate", `duplicate synthesis slug ${a.slug}`, a.slug);
+    if (slugs.has(a.slug)) e.add("article.duplicate", `duplicate article slug ${a.slug}`, a.slug);
     slugs.add(a.slug);
 
     const title = articleTitle(a.markdown);
@@ -108,22 +108,22 @@ export function checkArticles(
 
   const catalogKeys = new Set(items.map((r) => cleanLink(r.article_url)));
   for (const [slug, { meta, parts, text }] of parsed) {
-    const name = `synthesis ${slug}`;
+    const name = `article ${slug}`;
     const stamp: [string, string] = [parts.date, parts.hhmm ?? "9999"];
     for (const m of text.matchAll(SLUG_LINK))
-      if (!slugs.has(m[1]!)) e.add("article.slug_link", `${name}: #s/${m[1]} link has no synthesis`, slug);
+      if (!slugs.has(m[1]!)) e.add("article.slug_link", `${name}: #s/${m[1]} link is not an article`, slug);
     for (const link of [...new Set([...text.matchAll(EXT_LINK)].map((m) => m[1]!))].sort()) {
       const k = cleanLink(link);
       if (!catalogKeys.has(k) && !backgroundLinks.has(k))
-        e.add("article.unfiled_link", `${name}: external link not filed and not on BACKGROUND_LINKS (spec #59): ${link}`, slug);
+        e.add("article.unfiled_link", `${name}: external link is neither a filed item nor an allowed background link: ${link}`, slug);
     }
     const builds = meta.builds_on;
     const isNew = tupleGt(stamp, ["2026-12-15", "1132"]);
     if (builds === undefined && isNew)
-      e.add("article.builds_on_missing", `${name}: new synthesis must carry builds_on (empty list allowed for Updates)`, slug);
+      e.add("article.builds_on_missing", `${name}: new article must carry builds_on (empty list allowed for Updates)`, slug);
     if (builds !== undefined && builds !== null) {
       if (!Array.isArray(builds) || !builds.every((b) => typeof b === "string")) {
-        e.add("article.builds_on_type", `${name}: builds_on must be a list of synthesis ids`, slug);
+        e.add("article.builds_on_type", `${name}: builds_on must be a list of article slugs`, slug);
       } else {
         for (const b of builds as string[]) {
           if (!slugs.has(b)) e.add("article.builds_on_unknown", `${name}: builds_on unknown id ${b}`, slug);

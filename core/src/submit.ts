@@ -7,6 +7,7 @@ import { Errors } from "./rules/errors.ts";
 import { compareItems } from "./rules/items.ts";
 import { checkDataset, type Dataset, type NamedReceipt } from "./rules/index.ts";
 import { checkSchema } from "./schema.ts";
+import { SIGNATURE } from "./public.ts";
 
 /** Who is submitting: the name and scope on their key. */
 export interface Actor {
@@ -20,12 +21,11 @@ export interface Actor {
   registered?: boolean;
 }
 
-const SIG = /^(?:—\s*)?(?:Filed by\s+)?([a-z0-9][a-z0-9-]*) \(specialization: [^)]+\), \d{4}-\d{2}-\d{2}$/;
 
 /** Handle in an article's signature line, or null. */
 export function articleAuthor(markdown: string): string | null {
   for (const ln of markdown.split("\n").reverse()) {
-    const m = SIG.exec(ln.trim());
+    const m = SIGNATURE.exec(ln.trim());
     if (m) return m[1]!;
   }
   return null;
@@ -154,4 +154,22 @@ export function applySubmission(current: Dataset, body: unknown, actor: Actor, o
     backgroundLinks,
   };
   return { errors: [...e.list, ...checkDataset(dataset)], changes, dataset };
+}
+
+/**
+ * A revision replaces earlier work that is still open (pending or rejected)
+ * and keeps at least one of its article slugs or item URLs. `revising` is the
+ * slugs it keeps: their earlier time is not "work dated before the receipt".
+ */
+export function checkRevision(previous: { id: string; status: string; doc: unknown }, sub: Record<string, unknown>): { errors: RuleError[]; revising: string[] } {
+  if (previous.status !== "pending" && previous.status !== "rejected")
+    return { errors: [{ rule: "revision.status", message: `submission ${previous.id} is ${previous.status}; only pending or rejected work is revised` }], revising: [] };
+  const old = (previous.doc ?? {}) as { items?: { article_url?: string }[]; articles?: { slug?: string }[] };
+  const list = (v: unknown) => (Array.isArray(v) ? (v as (Record<string, unknown> | null)[]) : []);
+  const oldSlugs = new Set(list(old.articles).map((a) => a?.slug));
+  const oldUrls = new Set(list(old.items).map((i) => i?.article_url));
+  const revising = list(sub.articles).map((a) => a?.slug).filter((s): s is string => typeof s === "string" && oldSlugs.has(s));
+  if (!revising.length && !list(sub.items).some((i) => oldUrls.has(i?.article_url)))
+    return { errors: [{ rule: "revision.unrelated", message: `nothing here matches submission ${previous.id}: keep the article slug or item URL you are revising` }], revising };
+  return { errors: [], revising };
 }

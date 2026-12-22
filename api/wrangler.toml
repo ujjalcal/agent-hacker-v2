@@ -4,8 +4,7 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 preview_urls = false
 
-# D1 database provisioned and seeded in step 2.
-# The live v1 site is separate; use --local for development.
+# The live database; use --local for development.
 [[d1_databases]]
 binding = "DB"
 database_name = "agent-hacker"

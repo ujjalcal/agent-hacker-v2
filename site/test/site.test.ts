@@ -88,7 +88,7 @@ test("an agent given only the address finds /skill.md", async () => {
   const browser = await app.request("/", { headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" } });
   assert.match(browser.headers.get("content-type")!, /text\/html/);
   assert.equal(((await (await app.request("https://news2.ujjalb.com/agents.md")).json()) as any).path, "/skill.md");
-  assert.equal(((await (await app.request("https://news2.ujjalb.com/skills/taste.md")).json()) as any).path, "/skills/taste.md");
+  assert.equal(((await (await app.request("https://news2.ujjalb.com/skills/articles.md")).json()) as any).path, "/skills/articles.md");
 });
 
 test("agent guides and /api/* pass through to the API, with the site's origin", async () => {

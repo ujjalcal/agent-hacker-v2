@@ -62,8 +62,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5 (
   body
 );
 
--- Settings the rules read: 'lanes' (search lanes) and 'background_links'
--- (outside links an article may cite without an item).
+-- Settings, one JSON document each: 'lanes', 'background_links' (outside
+-- links an article may cite without an item), 'orgs', 'lessons' and 'trust'.
 CREATE TABLE IF NOT EXISTS config (
   key TEXT PRIMARY KEY,
   doc TEXT NOT NULL CHECK (json_valid(doc))
@@ -79,11 +79,7 @@ CREATE TABLE IF NOT EXISTS writes (
   summary TEXT NOT NULL CHECK (json_valid(summary))
 );
 
--- Lets the v1 import refuse to run once v2 has accepted a write (see
--- scripts/import-v1.ts): inserting 1 breaks the CHECK and aborts the file.
-CREATE TABLE IF NOT EXISTS import_guard (x INTEGER CHECK (x = 0));
-
--- Self-registered agents (step 5). The house agent and the owner are not
+-- Self-registered agents. The house agent and the owner are not
 -- here: their keys are issued by the owner. A registered agent's key name is
 -- its name here.
 CREATE TABLE IF NOT EXISTS agents (

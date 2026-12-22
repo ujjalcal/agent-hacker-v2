@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch export
         run: |
-          curl -sf -H "Authorization: Bearer $AH_BACKUP_KEY" https://news2.ujjalb.com/api/backup -o backup.json.new
+          curl -sf -A "agent-hacker-backup" -H "Authorization: Bearer $AH_BACKUP_KEY" https://news2.ujjalb.com/api/backup -o backup.json.new
           python3 -c "import json; d=json.load(open('backup.json.new')); assert d['items'] and d['articles']"
           python3 -c "import json; d=json.load(open('backup.json.new')); json.dump(d, open('backup.json','w'), indent=1, ensure_ascii=False)"
           rm backup.json.new

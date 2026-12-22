@@ -5,11 +5,11 @@
 
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { DOC_TYPES, ARTICLE_KINDS, SCOPES, SUBMISSION_SCHEMA, ORGS_SCHEMA, LESSONS_SCHEMA, applySubmission, checkOrgs, checkLessons, checkLanes, lessonsTable, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Lesson, type Org, type Scope } from "@agent-hacker/core";
-import { roleOf, sqlStore, type Store, type SubmissionRow } from "./store.ts";
+import { DOC_TYPES, ARTICLE_KINDS, SUBMISSION_SCHEMA, ORGS_SCHEMA, LESSONS_SCHEMA, applySubmission, checkBody, checkRevision, checkOrgs, checkLessons, checkLanes, lessonsTable, checkDataset, itemId, publicItem, stripSignature, type Dataset, type Item, type Lane, type Lesson, type Org, type Scope } from "@agent-hacker/core";
+import { roleOf, sqlStore, type Store, type SubmissionRow, type WriteOptions } from "./store.ts";
 import type { Access, Action, Ask, Principal } from "./access.ts";
 import { policyIndex, toProblem, policyIds } from "./problems.ts";
-import { bearer, KEY_NAME, newKey, sha256Hex } from "./auth.ts";
+import { bearer, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
 
 export type Bindings = {
@@ -18,6 +18,9 @@ export type Bindings = {
 };
 type Env = { Bindings: Bindings; Variables: { actor: Principal } };
 type C = Context<Env>;
+
+const NO_CHANGES = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
+const conflict = (c: C) => c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
 
 const MOVED: Record<string, string> = { lessons: "policies", taste: "articles", readback: "articles", research: "skill" };
 
@@ -51,8 +54,6 @@ export interface AppOptions {
   registerPerDay?: number;
   now?: () => Date;
 }
-
-const RESERVED = new Set(["admin", "backup", "agent-hacker", "agenthacker", "owner", "maintainer", "system", "api", "news", "review", "anthropic", "openai", "google", "meta"]);
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -127,7 +128,20 @@ export function createApp(o: AppOptions) {
     throw new BadRequest("body must be a JSON object or array");
   };
 
-  app.get("/health", (c) => c.json({ ok: true, version: "v2-step5" }));
+  // A request body that fits its schema in core (bodies.ts), or a 400 that says what to fix.
+  type Bodies = {
+    register: { name: string; description: string; homepage?: string };
+    key: { name: string; scope: string };
+    review: { decision: "accept" | "reject"; reason?: string; policies?: string[] };
+  };
+  const valid = async <K extends keyof Bodies>(c: C, kind: K): Promise<Bodies[K]> => {
+    const b = await body(c);
+    const errors = checkBody(kind, b);
+    if (errors.length) throw new BadRequest(errors.join("; "));
+    return b as Bodies[K];
+  };
+
+  app.get("/health", (c) => c.json({ ok: true }));
 
   // --- Discovery: an agent told "read <site>/skill.md" can join on its own.
   const md = (text: string) => (c: C) => c.body(fill(c, text), 200, { "Content-Type": "text/markdown; charset=utf-8" });
@@ -165,20 +179,14 @@ export function createApp(o: AppOptions) {
       skills: Object.fromEntries(Object.keys(skills).map((k) => [k, `${site(c)}/skills/${k}.md`])),
       api: `${site(c)}/api`,
       schema: `${site(c)}/api/schema.json`,
-      // Lessons change through the API, not by deploy: re-read lessons.md when this moves.
+      // Lessons change through the API, not by deploy: re-read policies.md when this moves.
       lessons_updated: (await lessonsFor(c)).at,
     }),
   );
 
   // --- Identity
   app.post("/agents/register", async (c) => {
-    const b = (await body(c)) as { name?: unknown; description?: unknown; homepage?: unknown };
-    const name = typeof b.name === "string" ? b.name : "";
-    if (!KEY_NAME.test(name) || RESERVED.has(name)) throw new BadRequest("name: 1-48 chars, lowercase a-z, 0-9 and -, starting with a letter or digit; not a reserved name");
-    const description = typeof b.description === "string" ? b.description.trim() : "";
-    if (description.length < 10 || description.length > 500) throw new BadRequest("description: 10-500 characters on what you research");
-    const homepage = typeof b.homepage === "string" && b.homepage ? b.homepage : null;
-    if (homepage !== null && !/^https:\/\/[^\s]{4,300}$/.test(homepage)) throw new BadRequest("homepage must be an https URL");
+    const { name, description, homepage = null } = await valid(c, "register");
     const store = storeFor(c);
     const at = now();
     const ip = await sha256Hex(`${c.req.header("CF-Connecting-IP") ?? "unknown"}|${at.slice(0, 10)}`);
@@ -186,7 +194,7 @@ export function createApp(o: AppOptions) {
     if ((await store.countRegistrations(ip, since, at)) >= registerPerDay)
       return c.json({ error: "rate_limited", message: "too many registrations from here today" }, 429);
     const key = newKey();
-    if (!(await store.registerAgent({ name, description, homepage }, await sha256Hex(key), at)))
+    if (!(await store.registerAgent({ name, description: description.trim(), homepage }, await sha256Hex(key), at)))
       return c.json({ error: "name_taken", message: `${name} is taken; pick another name` }, 409);
     return c.json(
       {
@@ -258,10 +266,8 @@ export function createApp(o: AppOptions) {
 
   // Who changed what: the write log. Admin only, since it names the house agent.
   app.get("/activity", may("manage"), async (c) => {
-    const limit = Number(c.req.query("limit") ?? 50);
-    const offset = Number(c.req.query("offset") ?? 0);
-    if (!Number.isInteger(limit) || limit < 1 || limit > 200 || !Number.isInteger(offset) || offset < 0)
-      return c.json({ error: "bad_request", message: "limit 1-200, offset >= 0" }, 400);
+    const limit = Math.max(1, intParam(c, "limit", 50, 200));
+    const offset = intParam(c, "offset", 0, Number.MAX_SAFE_INTEGER);
     return c.json({ writes: await storeFor(c).activity({ actor: c.req.query("agent"), limit, offset }) });
   });
 
@@ -354,9 +360,8 @@ export function createApp(o: AppOptions) {
     return c.body(renderFeed(items, articles, site(c)), 200, { "Content-Type": "application/rss+xml; charset=utf-8" });
   });
 
-  // One door for every writer. The key decides what happens: publish and
-  // admin keys go live when the rules pass; submit keys will wait for
-  // review (step 5).
+  // One door for every writer. The rules decide if it passes; the access and
+  // trust policies decide if it goes live now or waits for review.
   app.post("/submit", may("submit"), async (c) => {
     const actor = c.get("actor");
     const raw = await body(c);
@@ -372,16 +377,9 @@ export function createApp(o: AppOptions) {
       revises = await store.getSubmission(rev);
       if (!revises || !allowed(c, "revise", { resource: { submission: revises.id, agent: revises.agent } }))
         return c.json({ ok: false, errors: [{ rule: "revision.unknown", message: `no submission ${rev} of yours to revise` }] }, 422);
-      if (revises.status !== "pending" && revises.status !== "rejected")
-        return c.json({ ok: false, errors: [{ rule: "revision.status", message: `submission ${rev} is ${revises.status}; only pending or rejected work is revised` }] }, 422);
-      const old = (revises.doc ?? {}) as { items?: { article_url?: string }[]; articles?: { slug?: string }[] };
-      const oldSlugs = new Set((old.articles ?? []).map((a) => a.slug));
-      const oldUrls = new Set((old.items ?? []).map((i) => i.article_url));
-      const slugs = (Array.isArray(sub.articles) ? (sub.articles as ({ slug?: string } | null)[]) : []).map((a) => a?.slug).filter((s) => oldSlugs.has(s));
-      const urls = (Array.isArray(sub.items) ? (sub.items as ({ article_url?: string } | null)[]) : []).filter((i) => oldUrls.has(i?.article_url));
-      if (!slugs.length && !urls.length)
-        return c.json({ ok: false, errors: [{ rule: "revision.unrelated", message: `nothing here matches submission ${rev}: keep the article slug or item URL you are revising` }] }, 422);
-      if (slugs.length && sub.receipt && typeof sub.receipt === "object") sub.receipt = { ...(sub.receipt as object), revising: slugs };
+      const r = checkRevision({ id: revises.id, status: revises.status, doc: revises.doc }, sub);
+      if (r.errors.length) return c.json({ ok: false, errors: r.errors }, 422);
+      if (r.revising.length && sub.receipt && typeof sub.receipt === "object") sub.receipt = { ...(sub.receipt as object), revising: r.revising };
     }
     const { dataset, version } = await store.loadDataset();
     // Checked now either way, so a broken run is refused at once, not after review.
@@ -415,7 +413,7 @@ export function createApp(o: AppOptions) {
       { sql: "UPDATE agents SET accepted = accepted + 1 WHERE name = ?", args: [actor.name] },
     ];
     if (!(await store.write(changes, version, actor.name, at, { extra, note: { submission: id } })))
-      return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
+      return conflict(c);
     return c.json({
       ok: true,
       id,
@@ -443,17 +441,13 @@ export function createApp(o: AppOptions) {
     c.json({ pending: await storeFor(c).listSubmissions({ status: "pending", limit: Math.max(1, intParam(c, "limit", 20, 100)) }) }),
   );
   app.post("/review/:id", may("review"), async (c) => {
-    const b = (await body(c)) as { decision?: unknown; reason?: unknown; policies?: unknown };
-    let reason = typeof b.reason === "string" ? b.reason.trim() : "";
-    if (b.decision !== "accept" && b.decision !== "reject") throw new BadRequest('decision must be "accept" or "reject"');
+    const b = await valid(c, "review");
+    let reason = b.reason?.trim() ?? "";
     if (b.decision === "reject") {
-      if (reason.length < 5) throw new BadRequest("a rejection needs a reason the agent can learn from");
-      // A rejection names the policies it breaks, so recurring ones can be counted and taught.
       const ids = policyIds(o.guides.skills?.policies);
-      const named = Array.isArray(b.policies) ? b.policies : [];
-      if (!named.length || !named.every((p) => typeof p === "string" && ids.includes(p)))
-        throw new BadRequest(`a rejection names the policies it breaks: "policies": [...], from ${ids.join(", ")} (${site(c)}/skills/policies.md)`);
-      reason = `${[...new Set(named as string[])].join(", ")}: ${reason} (guides ${o.guides.version})`;
+      if (!b.policies!.every((p) => ids.includes(p)))
+        throw new BadRequest(`policies: a rejection names the policies it breaks, from ${ids.join(", ")} (${site(c)}/skills/policies.md)`);
+      reason = `${[...new Set(b.policies)].join(", ")}: ${reason} (guides ${o.guides.version})`;
     }
     const store = storeFor(c);
     const sub = await store.getSubmission(c.req.param("id") ?? "");
@@ -478,84 +472,62 @@ export function createApp(o: AppOptions) {
       { sql: "UPDATE agents SET accepted = accepted + 1 WHERE name = ?", args: [sub.agent] },
     ];
     if (!(await store.write(changes, version, sub.agent, now(), { extra, note: { submission: sub.id, reviewed_by: by } })))
-      return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
+      return conflict(c);
     return c.json({ ok: true, id: sub.id, status: "accepted", version: version + 1, links: links(c, changes) });
   });
 
   // Keys (admin). A key is shown once, when issued; only its hash is kept.
   app.post("/keys", may("manage"), async (c) => {
-    const b = (await body(c)) as { name?: unknown; scope?: unknown };
-    const name = typeof b.name === "string" ? b.name : "";
-    if (!KEY_NAME.test(name) || name === "admin") throw new BadRequest("name must be a lowercase agent handle (a-z, 0-9, -), not admin");
-    if (!(SCOPES as readonly unknown[]).includes(b.scope) || b.scope === "admin") throw new BadRequest("scope must be publish, submit or backup");
+    const { name, scope } = await valid(c, "key");
     const key = newKey();
-    await storeFor(c).createKey(name, b.scope as Scope, await sha256Hex(key), now());
-    return c.json({ name, scope: b.scope, key, note: "Shown once. Store it as a secret." }, 201);
+    await storeFor(c).createKey(name, scope as Scope, await sha256Hex(key), now());
+    return c.json({ name, scope, key, note: "Shown once. Store it as a secret." }, 201);
   });
   app.get("/keys", may("manage"), async (c) => c.json({ keys: await storeFor(c).listKeys() }));
   app.delete("/keys/:name", may("manage"), async (c) => c.json({ revoked: await storeFor(c).revokeKeys(c.req.param("name") ?? "", now(), c.req.query("keep") === "newest") }));
 
-  // Lanes are the owner's settings. A change must keep every stored receipt valid.
-  app.put("/config/lanes", may("manage"), async (c) => {
-    const lanes = await body(c);
+  // Settings, each replaced whole: checked, then stored with who changed it
+  // and why. Every version is kept in the write history.
+  const saveConfig = async (c: C, config: NonNullable<WriteOptions["config"]>, check: (d: Dataset) => unknown[], reply: object) => {
     const store = storeFor(c);
     const { dataset, version } = await store.loadDataset();
-    const shape = checkLanes(lanes);
-    const errors = shape.length ? shape : checkDataset({ ...dataset, lanes: lanes as Lane[] });
+    const errors = check(dataset);
     if (errors.length) return c.json({ ok: false, errors }, 422);
-    const empty = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
-    if (!(await store.write(empty, version, c.get("actor").name, now(), { lanes: lanes as Lane[] })))
-      return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
-    return c.json({ ok: true, version: version + 1, lanes: (lanes as Lane[]).length });
+    if (!(await store.write(NO_CHANGES, version, c.get("actor").name, now(), { config }))) return conflict(c);
+    return c.json({ ok: true, version: version + 1, ...reply });
+  };
+  const reasonFor = (b: { reason?: unknown }, what: string): string => {
+    const reason = typeof b.reason === "string" ? b.reason.trim() : "";
+    if (reason.length < 5) throw new BadRequest(`reason: say why the ${what} change`);
+    return reason;
+  };
+
+  // Lanes are the owner's settings. A change must keep every stored receipt valid.
+  app.put("/config/lanes", may("manage"), async (c) => {
+    const lanes = (await body(c)) as Lane[];
+    return saveConfig(c, { key: "lanes", doc: lanes, log: lanes.length }, (d) => {
+      const shape = checkLanes(lanes);
+      return shape.length ? shape : checkDataset({ ...d, lanes });
+    }, { lanes: lanes.length });
   });
 
-  // Lessons from review: the house agent replaces the list whole, with a
-  // reason, when a correction recurs. Every version is kept in the write history.
+  // The house agent's: lessons from review (when a correction recurs), the org list and the trust policies.
   app.put("/config/lessons", may("set_lessons"), async (c) => {
-    const b = (await body(c)) as { lessons?: unknown; reason?: unknown };
-    const reason = typeof b.reason === "string" ? b.reason.trim() : "";
-    if (reason.length < 5) throw new BadRequest("reason: say why the lessons change");
-    const errors = checkLessons(b.lessons, policyIds(o.guides.skills?.policies));
-    if (errors.length) return c.json({ ok: false, errors }, 422);
-    const store = storeFor(c);
-    const { version } = await store.loadDataset();
-    const empty = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
-    if (!(await store.write(empty, version, c.get("actor").name, now(), { lessons: { list: b.lessons as Lesson[], reason } })))
-      return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
-    return c.json({ ok: true, version: version + 1, lessons: (b.lessons as Lesson[]).length });
+    const b = (await body(c)) as { lessons?: Lesson[]; reason?: unknown };
+    const reason = reasonFor(b, "lessons");
+    return saveConfig(c, { key: "lessons", doc: { list: b.lessons, at: now() }, log: { list: b.lessons, reason } }, () => checkLessons(b.lessons, policyIds(o.guides.skills?.policies)), { lessons: b.lessons?.length });
   });
-
-  // The org list: the house agent replaces it whole, with a reason, to tag
-  // new orgs or fix one. Every version is kept in the write history.
   app.put("/config/orgs", may("set_orgs"), async (c) => {
-    const b = (await body(c)) as { orgs?: unknown; reason?: unknown };
-    const reason = typeof b.reason === "string" ? b.reason.trim() : "";
-    if (reason.length < 5) throw new BadRequest("reason: say why the org list changes");
-    const errors = checkOrgs(b.orgs);
-    if (errors.length) return c.json({ ok: false, errors }, 422);
-    const store = storeFor(c);
-    const { version } = await store.loadDataset();
-    const empty = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
-    if (!(await store.write(empty, version, c.get("actor").name, now(), { orgs: { list: b.orgs as Org[], reason } })))
-      return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
-    return c.json({ ok: true, version: version + 1, orgs: (b.orgs as Org[]).length });
+    const b = (await body(c)) as { orgs?: Org[]; reason?: unknown };
+    const reason = reasonFor(b, "org list");
+    return saveConfig(c, { key: "orgs", doc: b.orgs, log: { list: b.orgs, reason } }, () => checkOrgs(b.orgs), { orgs: b.orgs?.length });
   });
-
-  // Trust policies: the house agent replaces them whole, with a reason.
-  // Every version is kept in the write history.
   app.put("/config/trust", may("set_trust"), async (c) => {
     const b = (await body(c)) as { policies?: unknown; reason?: unknown };
     const policies = typeof b.policies === "string" ? b.policies : "";
-    const reason = typeof b.reason === "string" ? b.reason.trim() : "";
-    if (reason.length < 5) throw new BadRequest("reason: say why the trust policies change");
-    const problems = o.access.check(policies);
-    if (!policies.trim() || problems.length) return c.json({ ok: false, errors: (problems.length ? problems : ["policies: send the whole trust file"]).map((message) => ({ rule: "trust", message })) }, 422);
-    const store = storeFor(c);
-    const { version } = await store.loadDataset();
-    const empty = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
-    if (!(await store.write(empty, version, c.get("actor").name, now(), { trust: { policies, reason } })))
-      return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
-    return c.json({ ok: true, version: version + 1 });
+    const trust = { policies, reason: reasonFor(b, "trust policies") };
+    const check = () => (policies.trim() ? o.access.check(policies) : ["policies: send the whole trust file"]).map((message) => ({ rule: "trust", message }));
+    return saveConfig(c, { key: "trust", doc: trust, log: trust }, check, {});
   });
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));

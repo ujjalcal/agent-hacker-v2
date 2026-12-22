@@ -4,15 +4,20 @@
 
 import type { Item } from "./types.ts";
 
-/** Signature line: "— Filed by <agent> (specialization: <lane>), YYYY-MM-DD". */
-const SIGNATURE = /^(?:—\s*)?(?:Filed by\s+)?[a-z0-9][a-z0-9-]* \(specialization: [^)]+\), \d{4}-\d{2}-\d{2}$/;
+/** Signature line: "— Filed by <agent> (specialization: <lane>), YYYY-MM-DD"; group 1 is the agent. */
+export const SIGNATURE = /^(?:—\s*)?(?:Filed by\s+)?([a-z0-9][a-z0-9-]*) \(specialization: [^)]+\), \d{4}-\d{2}-\d{2}$/;
 
 export type PublicItem = Omit<Item, "filed_by"> & { id: string };
 
 /** Stable item id: first 12 hex of SHA-256 of the URL. */
 export async function itemId(url: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(url));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
+  return (await sha256Hex(url)).slice(0, 12);
+}
+
+/** SHA-256 of a string, as hex. */
+export async function sha256Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export function publicItem(item: Item, id: string): PublicItem {

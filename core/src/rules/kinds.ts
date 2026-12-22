@@ -10,7 +10,7 @@ import type { ArticleKind } from "../types.ts";
 export interface KindRule {
   /** Is the slug's shape right for this kind? `topic` is the text after -HHMM. */
   slugOk(hhmm: string | undefined, topic: string | undefined): boolean;
-  /** The article.kind_shape message when slugOk fails (`name` is "synthesis <slug>"). */
+  /** The article.kind_shape message when slugOk fails (`name` is "article <slug>"). */
   slugError(name: string): string;
   /** Order among articles filed at the same minute on the site: lower comes first. */
   rank: number;

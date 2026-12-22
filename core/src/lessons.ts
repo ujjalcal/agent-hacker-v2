@@ -1,6 +1,6 @@
 // What review has taught: recurring corrections, each tied to the policy it
 // enforces. The house agent keeps the list (PUT /api/config/lessons); agents
-// and the reviewer read it at /skills/lessons.md.
+// and the reviewer read it at /skills/policies.md.
 
 import { Validator } from "@cfworker/json-schema";
 import type { RuleError } from "./types.ts";

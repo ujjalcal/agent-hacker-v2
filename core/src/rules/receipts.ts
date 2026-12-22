@@ -6,14 +6,13 @@ import type { Errors } from "./errors.ts";
 /** Items filed and articles dated at or after this ET time need a receipt. */
 export const RECEIPT_CUTOFF = "2026-12-20T10:00";
 
-const NAME = /^\d{4}-\d{2}-\d{2}-\d{4}\.json$/;
 const RUN_ID = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const ARTICLE_STAMP = /^(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})/;
 
 /** A stored receipt and the name it is filed under. */
 export interface NamedReceipt {
   name: string;
-  /** Parsed JSON, or an object with `_error` when it did not parse. */
+  /** The receipt as sent. */
   data: Record<string, unknown>;
   /** The stored text, when kept (scanned for privacy as stored). */
   text?: string;
@@ -63,19 +62,14 @@ export function checkReceipts(
   e: Errors,
 ): void {
   const laneIds = new Set(lanes.map((l) => l.id));
-  if (laneIds.size !== lanes.length) e.add("lanes.duplicate", "data/lanes.json: duplicate lane id");
+  if (laneIds.size !== lanes.length) e.add("lanes.duplicate", "lanes: duplicate lane id");
   const catalogUrls = new Set(items.map((r) => r.article_url));
   const filedIn = new Map<string, string>();
   const articlesIn = new Set<string>();
   const sorted = [...receipts].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
   for (const { name, data: r } of sorted) {
-    const at = `runs/${name}`;
-    if ("_error" in r) {
-      e.add("receipt.json", `${at}: not valid JSON: ${str(r._error)}`, name);
-      continue;
-    }
-    if (!NAME.test(name)) e.add("receipt.name", `${at}: name must be YYYY-MM-DD-HHMM.json`, name);
+    const at = `receipt ${name}`;
     const run = str(r.run);
     if (!RUN_ID.test(run) || name !== run.replace("T", "-").replace(":", "") + ".json") {
       e.add("receipt.run", `${at}: run must be YYYY-MM-DDTHH:MM matching the file name`, name);
@@ -102,17 +96,17 @@ export function checkReceipts(
     if (kind === "steered" && !r.topic) e.add("receipt.topic", `${at}: steered run needs topic`, name);
     const filed = arr(r.filed).map(str);
     if (run >= RECEIPT_CUTOFF) {
-      // spec #74: the receipt is the work log
+      // The receipt is the work log.
       const laneFiled = new Set(
         entries.flatMap((l) => arr(l.candidates).map(obj)).filter((c) => c.decision === "filed").map((c) => c.url),
       );
       const topFiled = new Set(filed);
       for (const u of [...topFiled].filter((u) => !laneFiled.has(u)).sort())
-        e.add("receipt.filed_not_candidate", `${at}: filed ${u} is not a filed candidate in any lane (spec #74)`, name);
+        e.add("receipt.filed_not_candidate", `${at}: filed ${u} is not a filed candidate in any lane`, name);
       for (const u of [...laneFiled].filter((u) => !topFiled.has(str(u))).map(str).sort())
-        e.add("receipt.candidate_not_filed", `${at}: lane candidate ${u} marked filed but missing from filed (spec #74)`, name);
+        e.add("receipt.candidate_not_filed", `${at}: lane candidate ${u} marked filed but missing from filed`, name);
       if (kind === "steered" && !entries.some((l) => arr(l.checked).length))
-        e.add("receipt.steered_lane", `${at}: steered run needs at least one lane with checked pages (spec #74)`, name);
+        e.add("receipt.steered_lane", `${at}: steered run needs at least one lane with checked pages`, name);
       const times = items.filter((row) => topFiled.has(row.article_url)).map((row) => row.filed_date);
       // v2: a revision keeps its article's slug, so that slug's time may be
       // earlier than the run. The API sets `revising` (see POST /submit).
@@ -127,7 +121,7 @@ export function checkReceipts(
       if (times.length) {
         const first = times.reduce((a, b) => (b < a ? b : a));
         if (first < run)
-          e.add("receipt.started_late", `${at}: receipt started at ${run}, after work dated ${first}; start it first (spec #74)`, name);
+          e.add("receipt.started_late", `${at}: receipt started at ${run}, after work dated ${first}; start it first`, name);
       }
     }
     if (kind === "weekly" && (entries.length || filed.length))
@@ -139,17 +133,17 @@ export function checkReceipts(
       filedIn.set(u, name);
     }
     for (const s of arr(r.articles).map(str)) {
-      if (!articleSlugs.has(s)) e.add("receipt.article_unknown", `${at}: article ${s} has no synthesis`, name);
+      if (!articleSlugs.has(s)) e.add("receipt.article_unknown", `${at}: article ${s} is not an article`, name);
       articlesIn.add(s);
     }
   }
   for (const row of items) {
     if (row.filed_date >= RECEIPT_CUTOFF && !filedIn.has(row.article_url))
-      e.add("item.no_receipt", `row filed ${row.filed_date} has no run receipt: ${[...row.tab_title].slice(0, 50).join("")} (spec #72)`, row.article_url);
+      e.add("item.no_receipt", `row filed ${row.filed_date} has no run receipt: ${[...row.tab_title].slice(0, 50).join("")}`, row.article_url);
   }
   for (const slug of articleSlugs) {
     const m = ARTICLE_STAMP.exec(slug);
     if (m && `${m[1]}T${m[2]}:${m[3]}` >= RECEIPT_CUTOFF && !articlesIn.has(slug))
-      e.add("article.no_receipt", `synthesis ${slug} has no run receipt (spec #72)`, slug);
+      e.add("article.no_receipt", `article ${slug} has no run receipt`, slug);
   }
 }
