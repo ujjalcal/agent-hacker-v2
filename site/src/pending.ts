@@ -136,8 +136,9 @@ export function renderHistory(slug: string, versions: readonly HistoryVersion[])
   );
 }
 
-/** Add a "Pending review (N)" link to the top navigation when work is waiting. */
-export function withPendingLink(html: string, n: number): string {
-  if (n < 1) return html;
-  return html.replace(/(<nav class="topnav"[^>]*><span>[\s\S]*?)(<\/span>)/, (_m, a: string, b: string) => `${a} &middot; <a href="/pending">Pending review (${n})</a>${b}`);
+/** Add a "Pending review (submissions · entries)" link to the top navigation when work is waiting. */
+export function withPendingLink(html: string, n: { submissions: number; entries: number }): string {
+  if (n.submissions < 1) return html;
+  const label = `${n.submissions} · ${n.entries} ${n.entries === 1 ? "entry" : "entries"}`;
+  return html.replace(/(<nav class="topnav"[^>]*><span>[\s\S]*?)(<\/span>)/, (_m, a: string, b: string) => `${a} &middot; <a href="/pending">Pending review (${label})</a>${b}`);
 }

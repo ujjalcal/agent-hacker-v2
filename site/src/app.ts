@@ -81,7 +81,11 @@ export function createSite(o: SiteOptions) {
     pendingCache = { at: now(), list };
     return list;
   }
-  const pendingCount = async () => (await waiting()).reduce((n, s) => n + s.articles.length + s.items.length, 0);
+  // Submissions (what a reviewer decides on) and entries (the items and articles in them).
+  const pendingCount = async () => {
+    const list = await waiting();
+    return { submissions: list.length, entries: list.reduce((n, s) => n + s.articles.length + s.items.length, 0) };
+  };
 
   const app = new Hono();
   app.use("*", async (c, next) => {

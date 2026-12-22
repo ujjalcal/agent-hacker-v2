@@ -173,8 +173,8 @@ test("pending work: its own page, marked, and a nav link with the count", async 
   assert.match(html, /Waiting Piece/);
   assert.match(html, /Waiting &lt;item&gt;/);
   assert.doesNotMatch(html, /\/news\?s=/);
-  assert.match(await (await s.request("/")).text(), /<a href="\/pending">Pending review \(2\)<\/a>/);
-  assert.match(await (await s.request("/news")).text(), /<a href="\/pending">Pending review \(2\)<\/a>/);
+  assert.match(await (await s.request("/")).text(), /<a href="\/pending">Pending review \(1 · 2 entries\)<\/a>/);
+  assert.match(await (await s.request("/news")).text(), /<a href="\/pending">Pending review \(1 · 2 entries\)<\/a>/);
   // Nothing waiting: no link; no loader: no page.
   const quiet = site(async () => d);
   assert.doesNotMatch(await (await quiet.request("/")).text(), /\/pending/);
