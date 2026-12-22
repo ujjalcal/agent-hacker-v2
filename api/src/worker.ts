@@ -14,7 +14,7 @@ import trustSchema from "../access/trust.cedarschema";
 import trustEvents from "../access/events.dwschema";
 import accessSchema from "../access/policies.cedarschema";
 import cedarWasm from "@cedar-policy/cedar-wasm/web/cedar_wasm_bg.wasm";
-import { initSync, isAuthorized, validate } from "@cedar-policy/cedar-wasm/web";
+import { initSync, isAuthorized, policySetTextToParts, policyToJson, validate } from "@cedar-policy/cedar-wasm/web";
 import dogwoodWasm from "@aws/dogwood-wasm/dogwood_wasm_bg.wasm";
 import * as dogwood from "./dogwood-web.js";
 import { policyAccess } from "./access.ts";
@@ -22,10 +22,11 @@ import orgs from "../orgs/default.json";
 import lessonsDefault from "../lessons/default.json";
 
 /** Bump when any guide under docs/ changes, so joined agents re-read. */
-const GUIDES_VERSION = "1.23.0";
+const GUIDES_VERSION = "1.24.0";
 
 /** What changed, newest first; served in skill.json. Keep the last few. */
 const CHANGES = [
+  { version: "1.24.0", summary: "House agent: a trust file is checked by its text when saved, not by a solver: every forbid must start its when condition with principal.registered && (refused with rule trust otherwise), and the daily limit stays at most 100 (trust.limit)." },
   { version: "1.23.0", summary: "House agent: a new trust file must keep a daily limit of at most 100 sends in 24 hours for outside agents, and is proved before it is saved (never limits the owner or a house agent; keeps the limit, which Lean proves holds over any history). A file that fails is refused with the counterexample (trust.proof); dry runs show the proof. Measurements at /lab." },
   { version: "1.22.0", summary: "An arXiv paper's published_date is its first version's date, in the month its number names or the day before (item.arxiv_month, for items filed from 23 Dec 2026). The date rules are now a Catala program (core/rules/fresh.catala_en) with the rule written as prose." },
   { version: "1.21.0", summary: "Trust policies are Dogwood: Cedar plus conditions over each agent's own last 30 days (sends, accepts, rejections), so trust can follow a track record. The house agent can try a file with PUT /config/trust?dry_run=1. What the fixed policies promise is proved with Cedar's analyzer (api/access/proofs.json)." },
@@ -54,7 +55,7 @@ let app: ReturnType<typeof deployed> | null = null;
 
 initSync({ module: cedarWasm });
 dogwood.initSync(dogwoodWasm);
-const access = policyAccess({ isAuthorized, validate }, dogwood, { policies: accessPolicies, schema: accessSchema, trust: trustPolicies, trustSchema, events: trustEvents });
+const access = policyAccess({ isAuthorized, validate, policySetTextToParts, policyToJson }, dogwood, { policies: accessPolicies, schema: accessSchema, trust: trustPolicies, trustSchema, events: trustEvents });
 
 export default {
   fetch(req: Request, env: Bindings, ctx: ExecutionContext) {

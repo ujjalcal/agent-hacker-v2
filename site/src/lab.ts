@@ -47,7 +47,6 @@ export function renderLab(lab: Lab): Page {
         ["Publish without review", allowDeny("trust:publish_directly")],
         ["Dry runs of a new trust file", total("trust:dry_run")],
         ["Trust files saved / refused", `${total("trust:save:saved")} / ${total("trust:save:refused")}`],
-        ["New trust files proved / refused / prover unavailable", `${total("trust:prove:proved")} / ${total("trust:prove:refused")} / ${total("trust:prove:unavailable")}`],
         ["Time per decision (no history / 30 events / 300 events)", `${ms("dogwood_decision_0_events")} / ${ms("dogwood_decision_30_events")} / ${ms("dogwood_decision_300_events")}`],
         ["Size", kb("dogwood_wasm")],
       ]) +

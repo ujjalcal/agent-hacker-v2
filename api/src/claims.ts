@@ -1,7 +1,8 @@
 // What the access policies promise, as claims for Cedar's symbolic analyzer
-// (cedar symcc, with the cvc5 solver). Used by npm run prove on the files in
-// the repo, and by the prover (prover/) on each trust file the house agent
-// saves. Each claim names the files it needs; the caller runs the analyzer.
+// (cedar symcc, with the cvc5 solver), run by npm run prove on the files in
+// the repo. A trust file the house agent saves is checked by its text instead
+// (access.ts forbidsNotScoped, dailyLimitOf here). Each claim names the files
+// it needs; the caller runs the analyzer.
 import { MAY_SEND, currentTrust, policyIds } from "./access.ts";
 
 export interface Claim {

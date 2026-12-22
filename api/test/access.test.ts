@@ -108,3 +108,14 @@ test("the daily limit in a trust file is found for the Lean premise (n, and whic
   assert.equal(dailyLimitOf(MAY_SEND + trustText.replace("within 24h (Action::\"submitted\"", "within 48h (Action::\"submitted\"")), null, "a 48-hour window is not the theorem's");
   assert.equal(dailyLimitOf(MAY_SEND + trustText.replace("forbid (principal, action == Action::\"send\", resource)\nwhen { principal.registered }\nwhen temporal", "permit (principal, action == Action::\"send\", resource)\nwhen { principal.registered }\nwhen temporal")), null, "a permit is not a limit");
 });
+
+test("the code never applies a trust file to the owner or a house agent, and check() refuses one that could", () => {
+  const everyone = '@id("everyone") forbid (principal, action == Action::"send", resource);';
+  const house: Principal = { name: "chatgpt", scope: "publish", registered: false };
+  const scout: Principal = { name: "scout", scope: "submit", registered: true };
+  assert.equal(access.allows(house, "send", { trust: everyone, context: { pending: 0, today: 0 } }), true);
+  assert.equal(access.allows(scout, "send", { trust: everyone, context: { pending: 0, today: 0 } }), false);
+  assert.match(access.check(everyone).join(), /"everyone" could limit the owner or a house agent/);
+  assert.deepEqual(access.check(everyone.replace("resource);", "resource) when { principal.registered };")), []);
+  assert.match(access.check('forbid (principal, action == Action::"send", resource) unless { !principal.registered };').join(), /could limit/, "an unless clause is not read");
+});

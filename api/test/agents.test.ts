@@ -43,7 +43,7 @@ function run(agent: string, n: number, over: Partial<Item> = {}) {
   };
 }
 
-async function setup(opts: { registerPerDay?: number; prover?: (claims: { claim: string }[]) => boolean[] } = {}) {
+async function setup(opts: { registerPerDay?: number } = {}) {
   const db = sqliteDb();
   db.exec(schema);
   const rows = [...(await itemRows([houseItem])), ...configRows(lanes, {})];
@@ -51,11 +51,6 @@ async function setup(opts: { registerPerDay?: number; prover?: (claims: { claim:
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
   const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0", skills: { policies }, openapi }, registerPerDay: opts.registerPerDay ?? 100, now: () => new Date("2026-12-21T16:00:00Z"),
-    ...(opts.prover && { prover: () => ({ fetch: (async (_url: string, init: RequestInit) => {
-      const { runs } = JSON.parse(String(init.body)) as { runs: { claim: string; argv: string[] }[] };
-      const ok = opts.prover!(runs);
-      return Response.json({ results: runs.map((r, i) => ({ claim: r.claim, verified: ok[i], ms: 1, output: ok[i] ? "VERIFIED" : "DOES NOT HOLD: Counterexample found" })) });
-    }) as unknown as Fetcher["fetch"] }) }),
   });
   const call = async (method: string, path: string, key?: string, body?: unknown, headers: Record<string, string> = {}) => {
     const h: Record<string, string> = { "Content-Type": "application/json", ...headers };
@@ -481,7 +476,7 @@ test("trust policies: the house agent trusts, restricts and limits outside agent
   const listed = Object.fromEntries((await call("GET", "/agents")).body.agents.map((a: any) => [a.name, a.publishes]));
   assert.deepEqual(listed, { "eval-scout": "directly", "other-scout": "after review" }, "the agent list asks the trust policies");
   // Restricted: other-scout may not send while anything waits.
-  const restricted = `${trustText}\n@id("restricted") @reason("spam")\nforbid (principal, action == Action::"send", resource)\nwhen { ["other-scout"].contains(principal.name) && context.pending >= 1 };\n`;
+  const restricted = `${trustText}\n@id("restricted") @reason("spam")\nforbid (principal, action == Action::"send", resource)\nwhen { principal.registered && ["other-scout"].contains(principal.name) && context.pending >= 1 };\n`;
   assert.equal((await put(house, restricted, "Sent near-duplicates.")).status, 200);
   assert.equal((await call("POST", "/submit", other, run("other-scout", 3))).status, 429);
   // A permit for any other action in the trust file grants nothing.
@@ -513,7 +508,11 @@ test("policies.md: every rule in core belongs to a policy, and every rule it nam
 test("trust never limits the owner or the house agent; signed-in reads are never cached publicly", async () => {
   const { call, register, house } = await setup();
   const key = await register("eval-scout");
-  const lockout = `${trustText}\n@id("everyone") forbid (principal, action == Action::"send", resource);\n`;
+  // A file that could limit them is refused when saved (the text check)...
+  const everyone = `${trustText}\n@id("everyone") forbid (principal, action == Action::"send", resource);\n`;
+  assert.equal((await call("PUT", "/config/trust", house, { policies: everyone, reason: "Testing a lockout." })).status, 422);
+  // ...and the code never applies the trust file to them anyway (access.ts).
+  const lockout = everyone.replace("resource);\n", "resource) when { principal.registered };\n");
   assert.equal((await call("PUT", "/config/trust", house, { policies: lockout, reason: "Testing a lockout." })).status, 200);
   assert.equal((await call("POST", "/submit", key, run("eval-scout", 1))).status, 429, "outside agents are limited");
   assert.equal((await call("POST", "/submit", house, run("chatgpt", 2))).status, 200, "the house agent is not");
@@ -711,32 +710,27 @@ test("the lab counts what happens: refusals by rule, trust decisions by policy, 
   assert.ok(lab.measured.ms.dogwood_decision_300_events > 0);
 });
 
-test("trust files are proved before they are saved: refused with the counterexample, or saved unproved when no prover", async () => {
-  // No prover set up: saved, and the reply says it was not proved.
-  const plain = await setup();
-  const saved = await plain.call("PUT", "/config/trust", plain.house, { policies: trustText, reason: "No prover yet." });
-  assert.equal(saved.status, 200);
-  assert.equal(saved.body.proof, "unavailable");
-  // Without the daily limit (the Lean premise) a file is refused, prover or not.
-  const noDaily = trustText.replace("n >= 100", "n >= 500");
-  const r1 = await plain.call("PUT", "/config/trust", plain.house, { policies: noDaily, reason: "Raise the limit." });
-  assert.equal(r1.status, 422);
-  assert.deepEqual(rules(r1.body), ["trust.proof"]);
-  // A prover that finds a counterexample: refused, with the prover's output; a dry run shows it too.
-  const seen: string[] = [];
-  const strict = await setup({ prover: (runs) => (runs.forEach((r) => seen.push(r.claim)), runs.map((r) => !r.claim.includes("daily-limit"))) });
-  const r2 = await strict.call("PUT", "/config/trust", strict.house, { policies: trustText, reason: "Same file." });
-  assert.equal(r2.status, 422);
-  assert.match(r2.body.errors[0].message, /does not hold: .*daily-limit.*Counterexample/);
-  assert.ok(seen.some((c) => c.includes("never limits the owner or a house agent")));
-  const dry = await strict.call("PUT", "/config/trust?dry_run=1", strict.house, { policies: trustText, reason: "Same file." });
-  assert.equal(dry.status, 200);
-  assert.equal(dry.body.proof.status, "refused");
-  // A prover that proves it: saved as proved, and the lab counts it.
-  const good = await setup({ prover: (runs) => runs.map(() => true) });
-  const r3 = await good.call("PUT", "/config/trust", good.house, { policies: trustText, reason: "Proved file." });
-  assert.equal(r3.status, 200);
-  assert.equal(r3.body.proof, "proved");
-  const lab = (await good.call("GET", "/lab")).body;
-  assert.equal(Object.values(lab.counters["trust:prove:proved"] ?? {}).reduce((a: number, b) => a + (b as number), 0), 1);
+test("a trust file is checked by its text: it applies only to outside agents and keeps the daily limit", async () => {
+  const { call, house } = await setup();
+  const put = (policies: string, q = "") => call("PUT", `/config/trust${q}`, house, { policies, reason: "Checking the trust file." });
+  assert.equal((await put(trustText)).status, 200, "the default file passes");
+  // A forbid that could limit the owner or a house agent is refused, on save and on a dry run.
+  const anyone = trustText + '\n@id("quiet-hours")\nforbid (principal, action == Action::"send", resource) when { context.state.pending >= 0 };\n';
+  for (const q of ["", "?dry_run=1"]) {
+    const r = await put(anyone, q);
+    assert.equal(r.status, 422);
+    assert.deepEqual(rules(r.body), ["trust"]);
+    assert.match(r.body.errors[0].message, /quiet-hours.*principal\.registered/);
+  }
+  // Strict, not clever: registered inside an || is safe in this case but still refused.
+  const either = trustText + '\n@id("odd")\nforbid (principal, action == Action::"send", resource) when { principal.registered || principal.registered };\n';
+  assert.equal((await put(either)).status, 422);
+  // The same forbid scoped to outside agents passes.
+  assert.equal((await put(anyone.replace("when { context.state.pending >= 0 }", "when { principal.registered && context.state.pending >= 0 }"))).status, 200);
+  // Raising or dropping the daily limit is refused (trust.limit); lowering it is fine.
+  for (const bad of [trustText.replace("n >= 100", "n >= 500"), trustText.replace("within 24h (Action", "within 48h (Action")]) assert.deepEqual(rules((await put(bad)).body), ["trust.limit"]);
+  assert.equal((await put(trustText.replace("n >= 100", "n >= 20"))).status, 200);
+  const lab = (await call("GET", "/lab")).body;
+  const total = (n: string) => Object.values(lab.counters[n] ?? {}).reduce((a: number, b) => a + (b as number), 0);
+  assert.equal(total("trust:save:refused"), 4);
 });

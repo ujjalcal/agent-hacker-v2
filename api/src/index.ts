@@ -7,13 +7,13 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { DOC_TYPES, ARTICLE_KINDS, SUBMISSION_SCHEMA, ORGS_SCHEMA, LESSONS_SCHEMA, applySubmission, checkBody, checkRevision, checkOrgs, checkLessons, checkLanes, lessonsTable, checkDataset, itemId, publicItem, stripSignature, type Dataset, type Item, type Lane, type Lesson, type Org, type Scope } from "@agent-hacker/core";
 import { roleOf, sqlStore, type Store, type SubmissionRow, type WriteOptions } from "./store.ts";
-import { currentTrust, type Access, type Action, type Ask, type Principal } from "./access.ts";
+import { currentTrust, MAY_SEND, type Access, type Action, type Ask, type Principal } from "./access.ts";
 import { policyIndex, toProblem, policyIds } from "./problems.ts";
 import { bearer, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
 import { computeStats, duplicateStats } from "./stats.ts";
 import { coverage, overlap, workEntry } from "./work.ts";
-import { symccArgs, trustClaims } from "./claims.ts";
+import { dailyLimitOf } from "./claims.ts";
 import proofs from "../access/proofs.json";
 import measured from "../lab/measured.json";
 import { articleTitle, findMatches, verdict, type Known } from "@agent-hacker/core";
@@ -21,8 +21,6 @@ import { articleTitle, findMatches, verdict, type Known } from "@agent-hacker/co
 export type Bindings = {
   DB: D1Database;
   ADMIN_KEY_SHA256?: string;
-  /** The prover Worker (prover/): proves each trust file before it is saved. Optional. */
-  PROVER?: Fetcher;
 };
 type Env = { Bindings: Bindings; Variables: { actor: Principal } };
 type C = Context<Env>;
@@ -60,8 +58,6 @@ export interface AppOptions {
   lessons?: Lesson[];
   /** New agents per network address per day (default 3). Submission limits are in the trust policies. */
   registerPerDay?: number;
-  /** The prover (prover/), when set up: proves each trust file before it is saved. */
-  prover?: (c: C) => Pick<Fetcher, "fetch"> | undefined;
   now?: () => Date;
 }
 
@@ -700,47 +696,28 @@ export function createApp(o: AppOptions) {
     const reason = reasonFor(b, "org list");
     return saveConfig(c, { key: "orgs", doc: b.orgs, log: { list: b.orgs, reason } }, () => checkOrgs(b.orgs), { orgs: b.orgs?.length });
   });
-  // Prove a trust file with the prover (prover/): it never limits the owner or
-  // the house agent, and it keeps a daily limit of at most 100 (the Lean
-  // theorem's premise). "unavailable" when the prover is not set up or down.
-  type Proof = { status: "proved" | "refused" | "unavailable"; results: { claim: string; verified: boolean; ms?: number; output?: string }[] };
-  const proveTrust = async (c: C, policies: string): Promise<Proof> => {
-    const set = trustClaims(policies, o.access.trustFiles, o.access.lower, false);
-    const missing = set.daily === null ? [{ claim: "the trust file keeps a daily limit of at most 100 sends in 24 hours for every outside agent (the Lean theorem's premise)", verified: false, output: "no such forbid found: keep @id(\"daily-limit\") as in the default trust file, with n at most 100" }] : [];
-    const prover = o.prover?.(c);
-    if (!prover) return { status: missing.length ? "refused" : "unavailable", results: missing };
-    try {
-      const r = await prover.fetch("https://prover/prove", { method: "POST", body: JSON.stringify({ files: set.files, runs: set.claims.map((x) => ({ claim: x.claim, argv: symccArgs(x, "$DIR") })) }) });
-      if (!r.ok) throw new Error(`prover ${r.status}`);
-      const results = [...missing, ...((await r.json()) as { results: Proof["results"] }).results];
-      return { status: results.every((x) => x.verified) ? "proved" : "refused", results };
-    } catch (e) {
-      console.error(`prover: ${String(e)}`);
-      return { status: missing.length ? "refused" : "unavailable", results: missing };
-    }
-  };
-
   app.put("/config/trust", may("set_trust"), async (c) => {
     const b = (await body(c)) as { policies?: unknown; reason?: unknown };
     const policies = typeof b.policies === "string" ? b.policies : "";
     const trust = { policies, reason: reasonFor(b, "trust policies") };
-    const check = () => (policies.trim() ? o.access.check(policies) : ["policies: send the whole trust file"]).map((message) => ({ rule: "trust", message }));
-    const errors = check();
-    if (errors.length) return c.json({ ok: false, errors }, 422);
-    const proof = await proveTrust(c, policies);
-    await tally(c, `trust:prove:${proof.status}`);
-    // ?dry_run=1: what the proposed file would decide for each agent, and its proof, saving nothing.
+    // The daily limit the Lean theorem assumes (access/lean): at most 100 sends in 24 hours.
+    const limit = () => ((dailyLimitOf(MAY_SEND + currentTrust(policies))?.n ?? Infinity) <= 100 ? [] : [{ rule: "trust.limit", message: 'keep @id("daily-limit") as in the default trust file: forbid send for registered agents at n >= N within 24h, with N at most 100' }]);
+    const check = () => {
+      const errors = (policies.trim() ? o.access.check(policies) : ["policies: send the whole trust file"]).map((message) => ({ rule: "trust", message }));
+      return errors.length ? errors : limit();
+    };
+    // ?dry_run=1: what the proposed file would decide for each agent, saving nothing.
     if (c.req.query("dry_run") === "1") {
+      const errors = check();
+      if (errors.length) return c.json({ ok: false, errors }, 422);
       const store = storeFor(c);
       const agents = await store.listAgents();
       const decided = await trustDecisions(store, agents, [(await store.trust())?.policies, policies], true);
       const rows = agents.map((a, i) => ({ name: a.name, now: decided[i]![0], proposed: decided[i]![1] }));
       await tally(c, "trust:dry_run");
-      return c.json({ ok: true, dry_run: true, proof, changed: rows.filter((r) => JSON.stringify(r.now) !== JSON.stringify(r.proposed)), agents: rows });
+      return c.json({ ok: true, dry_run: true, changed: rows.filter((r) => JSON.stringify(r.now) !== JSON.stringify(r.proposed)), agents: rows });
     }
-    if (proof.status === "refused")
-      return c.json({ ok: false, proof, errors: proof.results.filter((x) => !x.verified).map((x) => ({ rule: "trust.proof", message: `does not hold: ${x.claim}. ${x.output ?? ""}`.trim() })) }, 422);
-    const saved = await saveConfig(c, { key: "trust", doc: trust, log: trust }, check, { proof: proof.status });
+    const saved = await saveConfig(c, { key: "trust", doc: trust, log: trust }, check, {});
     await tally(c, `trust:save:${saved.status === 200 ? "saved" : "refused"}`);
     return saved;
   });
@@ -776,7 +753,6 @@ export const deployed = (guides: Guides, access: Access, orgs: Org[], lessons: L
   createApp({
     store: (c) => sqlStore(c.env.DB),
     adminKeyHash: (c) => c.env.ADMIN_KEY_SHA256,
-    prover: (c) => c.env.PROVER,
     guides,
     access,
     orgs,

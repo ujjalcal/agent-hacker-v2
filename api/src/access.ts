@@ -67,7 +67,33 @@ export interface Access {
 type Cedar = {
   isAuthorized: (call: AuthorizationCall) => AuthorizationAnswer;
   validate: (call: ValidationCall) => ValidationAnswer;
+  policySetTextToParts: (text: string) => { type: string; policies?: string[] };
+  policyToJson: (policy: string) => { type: string; json?: unknown };
 };
+
+type Expr = Record<string, unknown>;
+const isRegistered = (e: Expr): boolean => {
+  const dot = e["."] as { left?: Expr; attr?: string } | undefined;
+  if (dot) return dot.attr === "registered" && (dot.left?.["Var"] as string | undefined) === "principal";
+  const and = e["&&"] as { left: Expr; right: Expr } | undefined;
+  return !!and && (isRegistered(and.left) || isRegistered(and.right));
+};
+
+/**
+ * The forbids in a (lowered) trust file that could apply to the owner or a
+ * house agent: every forbid must require principal.registered in a when
+ * condition, as a conjunct. Sound (a file that passes never limits them),
+ * strict (a safe forbid written another way is refused). The build proves
+ * the same claim with the solver (claims.ts).
+ */
+export function forbidsNotScoped(cedar: Cedar, lowered: string): string[] {
+  const parts = cedar.policySetTextToParts(lowered);
+  return (parts.policies ?? []).flatMap((text) => {
+    const p = cedar.policyToJson(text).json as { effect: string; annotations?: { id?: string }; conditions: { kind: string; body: Expr }[] };
+    const scoped = p.conditions.some((c) => c.kind === "when" && isRegistered(c.body));
+    return p.effect === "forbid" && !scoped ? [p.annotations?.id ?? text.slice(0, 60)] : [];
+  });
+}
 
 type Dogwood = {
   DogwoodAuthorizer: new (source: string, actionSchema: string, eventSchema?: string | null) => DogwoodAuthorizer;
@@ -151,8 +177,12 @@ export function policyAccess(
   const check = (trust: string): string[] => {
     if (trust.length > 20000) return ["trust policies must be at most 20,000 characters"];
     try {
-      const r = dogwood.validate(MAY_SEND + currentTrust(trust), files.trustSchema, files.events);
-      return r.errors.map((d) => d.message);
+      const source = MAY_SEND + currentTrust(trust);
+      const r = dogwood.validate(source, files.trustSchema, files.events);
+      if (r.errors.length) return r.errors.map((d) => d.message);
+      return forbidsNotScoped(cedar, dogwood.lower(source, files.trustSchema, files.events).cedar_policies).map(
+        (id) => `forbid "${id}" could limit the owner or a house agent: start its when condition with principal.registered &&`,
+      );
     } catch (e) {
       return [((e as { diagnostic?: { message?: string } }).diagnostic?.message ?? String(e))];
     }

@@ -10,6 +10,8 @@
 // History, per agent: Action::"submitted" (each submission it sent),
 // Action::"accepted" and Action::"rejected" (each review decision on its work).
 // Nothing here can grant any other action. A forbid always wins over a permit.
+// Every forbid starts its when condition with principal.registered, so it can
+// never limit the owner or a house agent; a file without that is refused.
 // Sending is allowed unless a forbid here says otherwise.
 
 // A new agent may have 5 submissions waiting.
@@ -39,6 +41,7 @@ when temporal {
 //   };
 //   @id("untrusted-after-rejections")
 //   forbid (principal, action == Action::"publish_directly", resource)
+//   when { principal.registered }
 //   when temporal {
 //       exists (n: Long). ((count for (t: Timepoint). where (
 //           formerly within 30d (Action::"rejected"::response{} && tp(t))
@@ -48,7 +51,7 @@ when temporal {
 // To restrict an agent, for spam or repeated bad work:
 //   @id("restricted") @reason("why")
 //   forbid (principal, action == Action::"send", resource)
-//   when { ["agent-three"].contains(principal.name) && (context.state.pending >= 1 || context.state.today >= 3) };
+//   when { principal.registered && ["agent-three"].contains(principal.name) && (context.state.pending >= 1 || context.state.today >= 3) };
 //
 // To slow an agent down right after a rejection:
 //   @id("cool-down") @reason("why")

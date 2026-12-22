@@ -373,18 +373,17 @@ on the home page.
       is hash-pinned with the proofs. Writing the model surfaced an
       assumption the API does not meet: requests are decided one at a time,
       but two submits at the same moment can both be allowed.
-    - **Runtime proofs** (experimental, `prover/`): the Worker
-      `agent-hacker-prover` runs one Cloudflare Container (cedar 4.16.0 and
-      cvc5, a 60-line Python server), started on demand and asleep after 5
-      idle minutes. `PUT /config/trust` (and `?dry_run=1`) sends it the
-      claims from `src/claims.ts`; a file that limits the owner or a house
-      agent, or loses the daily limit of at most 100, is refused with the
-      counterexample (`trust.proof`). With no prover the file is saved as
-      "unavailable", except one with no daily limit, which is refused by
-      reading the text. Counts on /lab. Needs its own Workers Builds
-      trigger (root directory `prover/`) and then a `PROVER` service
-      binding in `api/wrangler.toml`.
-    *(page, Lean and the prover code done; the prover is not deployed yet)*
+    - **Trust files at runtime: checked by text, not proved.** A
+      container with the solver was built (cedar and cvc5 in a Cloudflare
+      Container) and removed: containers need the Workers Paid plan, and a
+      free Worker has 10 ms of CPU, too little for the solver. What it would
+      have proved holds without it: the code applies the trust file only to
+      registered agents (`src/access.ts`), `PUT /config/trust` refuses a
+      forbid that does not start its when condition with
+      `principal.registered &&` (rule `trust`; sound, strict) and a file
+      without a daily limit of at most 100 (`trust.limit`). The solver still
+      proves the files in the repo at every build.
+    *(page and Lean done; runtime proofs dropped for the text check)*
 
 ## Deploys
 
