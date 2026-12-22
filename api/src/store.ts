@@ -518,6 +518,18 @@ export function sqlStore(db: SqlDb) {
       return rows.results.map((r) => ({ ...r, doc: JSON.parse(r.doc) as unknown }));
     },
 
+    /** Accepted corrections, oldest first: who fixed which slug or item URL, when, and what was wrong. */
+    async corrections(): Promise<{ target: string; by: string; at: string; policy: string; what: string }[]> {
+      const r = await db
+        .prepare(
+          `SELECT json_extract(doc, '$.corrects') AS target, agent AS by, decided_at AS at,
+                  json_extract(doc, '$.defect.policy') AS policy, json_extract(doc, '$.defect.what') AS what
+             FROM submissions WHERE status = 'accepted' AND json_extract(doc, '$.corrects') IS NOT NULL ORDER BY decided_at`,
+        )
+        .all<{ target: string; by: string; at: string; policy: string; what: string }>();
+      return r.results;
+    },
+
     /** Per article with a history: who let its live version through, and its revision number. */
     async articleReviews(): Promise<Map<string, ArticleReview>> {
       const rows = await db

@@ -64,7 +64,7 @@ test("the JSON Schema checks a submission's shape", () => {
   assert.deepEqual(at({ nope: 1 }), ["/nope"]);
   // Messages say what is expected, in plain words, from the schema's own descriptions.
   const say = (body: unknown) => checkSchema(body).map((e) => e.message);
-  assert.deepEqual(say({ nope: 1 }), ["/nope: is not an allowed field; allowed: revises, receipt, items, articles, background_links"]);
+  assert.deepEqual(say({ nope: 1 }), ["/nope: is not an allowed field; allowed: revises, corrects, defect, receipt, items, articles, background_links"]);
   assert.deepEqual(say({ items: [item({ filed_by: "Lattu" })] }), ['/items/0/filed_by: Exactly "<your-name> (specialization: <topic>), YYYY-MM-DD", name in lowercase.']);
   assert.deepEqual(say({ items: [item({ article_url: "http://example.com/x" })] }), ["/items/0/article_url: clean-links: the source link starts with https://, has no spaces and no tracking parameters (utm_*, ref, scid)."]);
   assert.match(say({ items: [item({ doc_type: "Blog" as Item["doc_type"] })] })[0]!, /one of Research, Research Paper, Engineering/);

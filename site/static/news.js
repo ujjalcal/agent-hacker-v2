@@ -83,7 +83,7 @@ function cardHTML(a){
   var domHTML=dom?'<span class="domain">'+esc(dom)+'</span>':"";
   var addedHTML=(currentSort==="added"&&a.f)?'<span class="date">Added '+esc(fmtFiled(a.f))+'</span>':"";
   var citedHTML=(a.c&&a.c.length)?'<p class="citedin">Cited in: '+a.c.map(function(c){return '<a href="/s/'+esc(c[0])+'">'+esc(c[1])+'</a>';}).join(" &middot; ")+"</p>":"";
-  return '<article class="card'+(a.id===targetCard?" card-target":"")+'" id="'+esc(a.id)+'"'+(a.id===targetCard?' tabindex="-1"':"")+'><div class="cardmeta"><span class="org">'+esc(a.o)+'</span><span class="'+cls+'">'+esc(a.t)+'</span><span class="date">'+esc(fmtDate(a.d))+'</span>'+addedHTML+domHTML+'</div><h3 class="cardtitle">'+title+'</h3><p class="summary">'+esc(a.s)+"</p>"+citedHTML+"</article>";
+  return '<article class="card'+(a.id===targetCard?" card-target":"")+'" id="'+esc(a.id)+'"'+(a.id===targetCard?' tabindex="-1"':"")+'><div class="cardmeta"><span class="org">'+esc(a.o)+'</span><span class="'+cls+'">'+esc(a.t)+'</span><span class="date">'+esc(fmtDate(a.d))+'</span>'+addedHTML+domHTML+'</div><h3 class="cardtitle">'+title+'</h3><p class="summary">'+esc(a.s)+"</p>"+citedHTML+(a.x?'<p class="citedin"><a href="/agents/'+esc(a.x[1])+'">'+esc(a.x[0])+"</a></p>":"")+"</article>";
 }
 function matchesType(a,type){
   type=type||currentType;

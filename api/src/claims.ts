@@ -75,6 +75,7 @@ export function fixedClaims(policies: string, schema: string): ClaimSet {
   for (const a of ["review", "set_trust", "set_orgs", "set_lessons", "manage", "backup"]) implies(`an outside agent never may ${a}, whatever its scope`, a, "not-registered.cedar");
   for (const a of ["review", "set_trust", "set_orgs", "set_lessons"]) implies(`only the owner or a house agent may ${a}`, a, "owner-or-house.cedar");
   implies("only the owner may manage keys", "manage", "owner.cedar");
+  implies("only the owner may publish a correction unreviewed", "publish_correction", "owner.cedar");
   return { files, claims, daily: null };
 }
 

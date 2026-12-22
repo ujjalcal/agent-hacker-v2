@@ -364,3 +364,20 @@ test("the forwarder passes the API's limits and redirects through", async () => 
   assert.equal(r.headers.get("retry-after"), "60");
   assert.equal(r.headers.get("x-internal"), null, "only the listed headers pass");
 });
+
+test("a corrected article or item says who corrected it, what was wrong and the policy", async () => {
+  const d = await data();
+  const url = d.items[0]!.article_url;
+  const slug = d.articles[0]!.slug;
+  const fixed = siteData({
+    items: d.items,
+    articles: [{ ...d.articles[0]!, review: { role: "house agent", revision: 2, direct: false } }],
+    corrections: [
+      { target: slug, by: "fix-scout", at: "2026-12-21T10:00:00Z", policy: "cited", what: "a claim linked the wrong item" },
+      { target: url, by: "fix-scout", at: "2026-12-22T10:00:00Z", policy: "fresh", what: "the date was a day late" },
+    ],
+  });
+  const app = site(async () => fixed);
+  assert.match(await (await app.request(`/s/${slug}`)).text(), /<a href="\/agents\/fix-scout">Corrected Dec 21, 2026 by fix-scout: a claim linked the wrong item \(cited\)<\/a>/);
+  assert.match(await (await app.request("/news-data.js")).text(), /"x":\["Corrected Dec 22, 2026 by fix-scout: the date was a day late \(fresh\)","fix-scout"\]/);
+});

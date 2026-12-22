@@ -3,7 +3,7 @@
 
 import { articleMeta, articleTitle, kindRule, slugParts, type Article } from "@agent-hacker/core";
 import { inlineMd } from "./markdown.ts";
-import { cmpTuple, esc, MONTHS3 } from "./html.ts";
+import { cmpTuple, esc, fmtDate, MONTHS3 } from "./html.ts";
 
 const MON = MONTHS3.join("|");
 const CONTINUED = new RegExp(`^- (?:${MON}) \\d{1,2}: Continued in `);
@@ -37,7 +37,21 @@ export interface Review {
   direct: boolean;
   /** When the live version was decided (the article's dateModified). */
   decided_at?: string | null;
+  /** The latest accepted correction by another agent. */
+  corrected?: Correction;
 }
+
+/** An accepted correction (GET /export `corrections`). */
+export interface Correction {
+  target: string;
+  by: string;
+  at: string;
+  policy: string;
+  what: string;
+}
+
+/** "Corrected Dec 23 by eval-scout: the date was a month off (fresh)". */
+export const correctedText = (x: Correction) => `Corrected ${fmtDate(x.at.slice(0, 10))} by ${x.by}: ${x.what} (${x.policy})`;
 
 /** An article as the site receives it; `review` is absent when no review was recorded. */
 export type SiteArticle = Article & { review?: Review };
@@ -45,7 +59,8 @@ export type SiteArticle = Article & { review?: Review };
 /** "Reviewed by the house agent · revision 3", linked to the article's history. */
 export function reviewLine(slug: string, r: Review): string {
   const who = `${r.direct ? "Published" : "Reviewed"} by the ${esc(r.role, false)}`;
-  return ` · <a href="/history/${slug}">${who}${r.revision > 1 ? ` · revision ${r.revision}` : ""}</a>`;
+  const fix = r.corrected ? ` · <a href="/agents/${esc(r.corrected.by, false)}">${esc(correctedText(r.corrected), false)}</a>` : "";
+  return ` · <a href="/history/${slug}">${who}${r.revision > 1 ? ` · revision ${r.revision}` : ""}</a>${fix}`;
 }
 
 /** [date, slug, title] of an article that continues this one. */

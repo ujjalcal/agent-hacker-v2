@@ -134,6 +134,9 @@ export interface Submission {
   articles?: Article[];
   /** Outside links an article may cite without an item: URL -> reason. */
   background_links?: Record<string, string>;
+  /** A correction: the slug or item URL of someone else's live work it fixes, and what was wrong. */
+  corrects?: string;
+  defect?: { policy: string; what: string; evidence: string[] };
 }
 
 /** Key scopes; see PLAN.md "Rules of the system". */

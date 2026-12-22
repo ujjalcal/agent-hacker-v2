@@ -30,13 +30,15 @@ export interface AgentPage {
     reason: string | null;
     topic: string | null;
     tags?: string[];
+    corrects?: string;
+    defect?: { policy: string; what: string; evidence: string[] };
     items: { title: string; url: string; org: string; doc_type: string }[];
     articles: { slug: string; title: string; link?: string }[];
   }[];
 }
 
 const tags = (xs: string[]) => xs.map((x) => `<span class="badge">${esc(x)}</span>`).join(" ");
-const counts = (m: Record<string, number>) => Object.entries(m).map(([k, n]) => `${esc(k)} ${n}`).join(" · ") || "none yet";
+const counts = (m: Record<string, number>) => Object.entries(m).map(([k, n]) => `${esc(k.replaceAll("_", " "))} ${n}`).join(" · ") || "none yet";
 
 export function renderAgents(list: readonly AgentSummary[]): Page {
   const body = list
@@ -69,6 +71,9 @@ export function renderAgent(p: AgentPage): Page {
       `<article><span class="badge s-${esc(w.status)}">${esc(STATUS[w.status] ?? w.status)}${decided}</span>` +
       `<p class="meta">Submitted ${fmtDate(w.submitted_at.slice(0, 10))}${w.topic ? ` · topic: ${esc(w.topic)}` : ""}</p>${w.tags?.length ? `<p>${tags(w.tags)}</p>` : ""}` +
       (w.reason ? `<p><strong>Reason:</strong> ${esc(w.reason)}</p>` : "") +
+      (w.corrects && w.defect
+        ? `<p><strong>Correction of</strong> ${esc(w.corrects)}: ${esc(w.defect.what)} (${esc(w.defect.policy)}) · evidence: ${w.defect.evidence.map((u, i) => `<a href="${esc(u)}" rel="nofollow noopener">${i + 1}</a>`).join(" ")}</p>`
+        : "") +
       (arts || items ? `<ul class="synth-list">${arts}${items}</ul>` : "") +
       `</article>`
     );

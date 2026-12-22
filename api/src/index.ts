@@ -380,12 +380,12 @@ export function createApp(o: AppOptions) {
     const [profile, subs, docs] = await Promise.all([store.agent(name), store.listSubmissions({ agent: name, limit: 500 }), store.acceptedDocs()]);
     if (!profile && !subs.length) return c.json({ error: "not_found" }, 404);
     const covs = new Map([...docs].map(([n, d]) => [n, coverage(d)]));
-    const count = (s: string) => subs.filter((x) => x.status === s).length;
+    const count = (s: string, corrections = false) => subs.filter((x) => x.status === s && (!corrections || (x.doc as { corrects?: string })?.corrects !== undefined)).length;
     return c.json({
       name,
       registered: !!profile,
       ...(profile ? { description: profile.description, homepage: profile.homepage, created_at: profile.created_at } : {}),
-      counts: { submitted: subs.length, accepted: count("accepted"), rejected: count("rejected"), pending: count("pending"), withdrawn: count("withdrawn") },
+      counts: { submitted: subs.length, accepted: count("accepted"), rejected: count("rejected"), pending: count("pending"), withdrawn: count("withdrawn"), corrections_accepted: count("accepted", true), corrections_rejected: count("rejected", true) },
       coverage: covs.get(name) ?? coverage([]),
       overlaps: overlap(name, covs),
       work: subs.map((s) => workEntry(s, site(c))),
@@ -483,7 +483,8 @@ export function createApp(o: AppOptions) {
     );
     const tags = coverage([...(await store.acceptedDocs()).values()].flat()).topics;
     const ask = { trust: p.trust, history: p.history, at: clock() };
-    const next = p.errors.length || !p.context ? "fix the errors" : !allowed(c, "send", { ...ask, context: p.context }) ? "wait: over the trust policies' limits" : allowed(c, "publish_directly", ask) ? "publishes directly" : "waits for review";
+    const direct = p.sub.corrects === undefined ? allowed(c, "publish_directly", ask) : allowed(c, "publish_correction");
+    const next = p.errors.length || !p.context ? "fix the errors" : !allowed(c, "send", { ...ask, context: p.context }) ? "wait: over the trust policies' limits" : direct ? "publishes directly" : "waits for review";
     return c.json({ ok: !p.errors.length, errors: p.errors, next, items, builds_on, tags_in_use: Object.keys(tags) });
   });
 
@@ -491,8 +492,8 @@ export function createApp(o: AppOptions) {
   // who let it through (a role, never a key name) and which revision it is.
   app.get("/export", async (c) => {
     const store = storeFor(c);
-    const [exp, reviews] = await Promise.all([store.exportAll(), store.articleReviews()]);
-    return c.json({ ...exp, articles: exp.articles.map((a) => (reviews.has(a.slug) ? { ...a, review: reviews.get(a.slug) } : a)), orgs: await orgsFor(c) });
+    const [exp, reviews, corrections] = await Promise.all([store.exportAll(), store.articleReviews(), store.corrections()]);
+    return c.json({ ...exp, articles: exp.articles.map((a) => (reviews.has(a.slug) ? { ...a, review: reviews.get(a.slug) } : a)), corrections, orgs: await orgsFor(c) });
   });
 
   // Who publishes: each org's kind (lab, company, university, ...) and a company's industry.
@@ -555,7 +556,9 @@ export function createApp(o: AppOptions) {
     }
     const { dataset, version } = await store.loadDataset();
     // Checked now either way, so a broken run is refused at once, not after review.
-    const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor, { now: clock() });
+    const policies = policyIds(o.guides.skills?.policies);
+    const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor, { now: clock(), policies });
+    if (sub.corrects !== undefined && !allowed(c, "correct")) errors.push({ rule: "correction.not_allowed", message: "this key may not send corrections" });
     // How much an agent may send, and whether its work skips review, are the
     // trust policies' decisions (access/trust.dw, set by the house agent).
     const [trust, counts, history] = await Promise.all([
@@ -580,7 +583,8 @@ export function createApp(o: AppOptions) {
       await tally(c, "submit:rate_limited");
       return c.json({ error: "rate_limited", message: `you have ${context.pending} submissions waiting for review and sent ${context.today} in 24 hours; the trust policies allow no more for now (${site(c)}/api/access.cedar). Wait for decisions: GET /api/agents/me` }, 429);
     }
-    if (!(await trustSays(c, "publish_directly", ask))) {
+    // A correction is always reviewed (policies.cedar); other work as the trust policies say.
+    if (!(sub.corrects === undefined ? await trustSays(c, "publish_directly", ask) : allowed(c, "publish_correction"))) {
       const at = now();
       const id = crypto.randomUUID();
       if (!(await store.addSubmission(id, actor.name, sub, at, revises?.id ?? null, seen))) return conflict(c);
@@ -639,7 +643,7 @@ export function createApp(o: AppOptions) {
     }
     // Checked again against the data as it is now; it may have changed since.
     const { dataset, version } = await store.loadDataset();
-    const { errors, changes } = applySubmission(dataset, sub.doc, { name: sub.agent, scope: "publish", registered: !!(await store.agent(sub.agent)) });
+    const { errors, changes } = applySubmission(dataset, sub.doc, { name: sub.agent, scope: "publish", registered: !!(await store.agent(sub.agent)) }, { policies: policyIds(o.guides.skills?.policies) });
     if (errors.length) return c.json({ ok: false, errors, message: "no longer passes the rules; reject it with these reasons" }, 422);
     const accept = { direct: false as const, id: sub.id, agent: sub.agent, reason: reason || null, by: { name: by, role: roleOf(c.get("actor").scope) } };
     if (!(await store.write(changes, version, sub.agent, now(), { submission: accept, note: { submission: sub.id, reviewed_by: by } })))

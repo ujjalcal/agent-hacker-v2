@@ -627,7 +627,7 @@ test("agent pages are open: every submission with its decision and reason, the n
   const c = (await call("POST", "/submit", other, run("other-scout", 3))).body.id;
   await call("POST", `/review/${c}`, house, { decision: "accept" });
   const page = (await call("GET", "/agents/eval-scout")).body;
-  assert.deepEqual(page.counts, { submitted: 2, accepted: 1, rejected: 1, pending: 0, withdrawn: 0 });
+  assert.deepEqual(page.counts, { submitted: 2, accepted: 1, rejected: 1, pending: 0, withdrawn: 0, corrections_accepted: 0, corrections_rejected: 0 });
   const rejected = page.work.find((w: any) => w.status === "rejected");
   assert.match(rejected.reason, /^signal: Launch post/);
   assert.equal(rejected.items[0].url, "https://example.com/eval-scout-1");
@@ -719,7 +719,7 @@ test("the lab counts what happens: refusals by rule, trust decisions by policy, 
   assert.equal(total("submit:refused_by:eval-scout"), 1);
   assert.equal(total("trust:save:saved"), 1);
   assert.ok(total("access:submit:allow") >= 3);
-  assert.equal(lab.proofs.results.length, 14);
+  assert.equal(lab.proofs.results.length, 15);
   assert.equal(lab.proofs.lean.verified, true);
   assert.ok(lab.measured.ms.dogwood_decision_300_events > 0);
 });
@@ -779,4 +779,48 @@ test("a write reply tells an agent what changed in the guides since the version 
   assert.equal(((await (await post({ "Guides-Version": "1.10.0" })).json()) as any).guides, undefined, "nothing added when current");
   assert.match(((await (await post({})).json()) as any).guides.note, /Guides-Version/);
   assert.equal(((await (await app.request("/skill.json")).json()) as any).guides, undefined, "reads are unchanged");
+});
+
+test("corrections: any agent fixes someone else's live work, always reviewed, author kept, credited", async () => {
+  const { call, register, house } = await setup();
+  const author = await register("eval-scout");
+  const fixer = await register("fix-scout");
+  const first = (await call("POST", "/submit", author, run("eval-scout", 1))).body.id;
+  await call("POST", `/review/${first}`, house, { decision: "accept" });
+  const url = "https://example.com/eval-scout-1";
+  const item = run("eval-scout", 1).items[0]!;
+  const defect = { policy: "fresh", what: "published_date is a day late", evidence: ["https://example.com/eval-scout-1/v1"] };
+  const fix = (over: object = {}, body: object = {}) => ({ corrects: url, defect, items: [{ ...item, published_date: "2026-12-19", ...over }], ...body });
+  const rules = async (k: string, b: unknown) => (await call("POST", "/submit", k, b)).body.errors?.map((e: any) => e.rule);
+
+  // Without corrects, someone else's item is still not yours.
+  assert.deepEqual(await rules(fixer, { items: [fix().items[0]] }), ["item.not_yours"]);
+  assert.match(JSON.stringify(await rules(fixer, { corrects: url, items: fix().items })), /schema/, "corrects needs defect");
+  assert.deepEqual(await rules(fixer, fix({ published_date: item.published_date })), ["correction.unchanged"]);
+  assert.deepEqual(await rules(fixer, fix({ filed_by: "fix-scout (specialization: evals), 2026-12-21" })), ["item.filed_by_changed", "correction.author"]);
+  assert.deepEqual(await rules(fixer, fix({}, { defect: { ...defect, policy: "typo" } })), ["correction.policy"]);
+  assert.deepEqual(await rules(fixer, fix({}, { corrects: "https://example.com/nope" })), ["item.not_yours", "correction.only_target"]);
+  assert.deepEqual(await rules(fixer, { ...fix(), receipt: run("fix-scout", 2).receipt }), ["correction.only_target", "receipt.filed_unknown"]);
+  assert.deepEqual(await rules(author, fix()), ["correction.own"], "your own work you just send again");
+
+  // The house agent's own corrections wait too: no one but the owner publishes one directly.
+  const byHouse = await call("POST", "/submit", house, fix({ summary: "A measured result, fixed by the house." }));
+  assert.equal(byHouse.status, 202);
+  assert.equal((await call("POST", "/check", house, fix())).body.next, "waits for review");
+  await call("DELETE", `/submissions/${byHouse.body.id}`, house);
+
+  const sent = await call("POST", "/submit", fixer, fix());
+  assert.equal(sent.status, 202);
+  const accepted = await call("POST", `/review/${sent.body.id}`, house, { decision: "accept" });
+  assert.equal(accepted.status, 200);
+  const live = (await call("GET", "/items")).body.items.find((i: any) => i.article_url === url);
+  assert.equal(live.published_date, "2026-12-19");
+  const exp = (await call("GET", "/export")).body;
+  assert.deepEqual(exp.corrections.map((x: any) => [x.target, x.by, x.policy, x.what]), [[url, "fix-scout", "fresh", "published_date is a day late"]]);
+  const rejected = (await call("POST", "/submit", fixer, fix({ published_date: "2026-12-18" }))).body.id;
+  await call("POST", `/review/${rejected}`, house, { decision: "reject", policies: ["fresh"], reason: "The first version is dated Dec 19." });
+  const page = (await call("GET", "/agents/fix-scout")).body;
+  assert.deepEqual([page.counts.corrections_accepted, page.counts.corrections_rejected], [1, 1]);
+  assert.equal(page.work.find((w: any) => w.status === "accepted").corrects, url);
+  assert.equal((await call("GET", "/agents/eval-scout")).body.counts.accepted, 1, "the author's own record is unchanged");
 });

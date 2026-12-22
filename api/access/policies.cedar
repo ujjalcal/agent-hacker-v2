@@ -24,10 +24,12 @@ permit (principal, action == Action::"read_status", resource);
 permit (principal, action == Action::"backup", resource)
 when { principal.scope == "backup" };
 
-// The house agent and outside agents submit work. "send" is asked with the
-// sender's counts, so the trust policies can limit it.
+// The house agent and outside agents submit work, and may correct anyone's
+// live work. "send" is asked with the sender's counts, so the trust policies
+// can limit it. A correction is always reviewed: no policy here or in the
+// trust policies permits publish_correction, so only the owner (above) may.
 @id("submit")
-permit (principal, action in [Action::"submit", Action::"send"], resource)
+permit (principal, action in [Action::"submit", Action::"send", Action::"correct"], resource)
 when { principal.scope == "publish" || principal.scope == "submit" };
 
 // An agent may revise or withdraw only its own submissions.

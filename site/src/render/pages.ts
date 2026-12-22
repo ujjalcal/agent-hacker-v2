@@ -3,7 +3,7 @@
 
 import { DOC_TYPES, orgIndex, type Org, type OrgInfo, type PublicItem } from "@agent-hacker/core";
 import { cleanLink } from "@agent-hacker/core";
-import { loadSyntheses, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
+import { correctedText, loadSyntheses, type Correction, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
 import { addDays, cmpTuple, esc, fmtDate } from "./html.ts";
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -15,6 +15,8 @@ export interface SiteData {
   articles: SiteArticle[];
   /** The org list (GET /orgs): each org's kind and industry. */
   orgs?: Org[];
+  /** The latest accepted correction of each item URL or article slug. */
+  corrected?: Map<string, Correction>;
 }
 
 export interface Templates {
@@ -61,7 +63,7 @@ function citations(items: readonly PublicItem[], synths: readonly ParsedSynth[])
   return { citedMap, citedBy };
 }
 
-function newsArticles(items: readonly PublicItem[], citedBy: Map<string, [string, string][]>, org: (o: string) => OrgInfo) {
+function newsArticles(items: readonly PublicItem[], citedBy: Map<string, [string, string][]>, org: (o: string) => OrgInfo, corrected?: Map<string, Correction>) {
   const rows = [...items].sort(byPublished);
   const n = rows.length;
   return rows.map((r, i) => {
@@ -72,6 +74,8 @@ function newsArticles(items: readonly PublicItem[], citedBy: Map<string, [string
     };
     const cited = citedBy.get(r.article_url);
     if (cited?.length) a["c"] = cited.slice(0, 3);
+    const fix = corrected?.get(r.article_url);
+    if (fix) a["x"] = [correctedText(fix), fix.by];
     return a;
   });
 }
@@ -161,7 +165,7 @@ export function renderSite(data: SiteData, t: Templates, now = Date.now()): Site
   };
 
   // --- News page (/news) and its data file
-  const newsData = `var REF="${today}", YEST="${yest}", WEEKSTART="${week}";\nvar ARTICLES=` + dumps(newsArticles(rows, citedBy, org)) + ";\nvar CITED=" + dumps(citedMap) + ";\n";
+  const newsData = `var REF="${today}", YEST="${yest}", WEEKSTART="${week}";\nvar ARTICLES=` + dumps(newsArticles(rows, citedBy, org, data.corrected)) + ";\nvar CITED=" + dumps(citedMap) + ";\n";
   text = t.news;
   const counts = new Map<string, number>();
   for (const r of rows) counts.set(r.doc_type, (counts.get(r.doc_type) ?? 0) + 1);

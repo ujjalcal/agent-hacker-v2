@@ -10,6 +10,8 @@ type Doc = {
   receipt?: { topic?: unknown; tags?: unknown[]; lanes?: { id?: unknown }[] };
   items?: { tab_title?: string; article_url?: string; org?: string; doc_type?: string; published_date?: string }[];
   articles?: { slug?: string; markdown?: string }[];
+  corrects?: string;
+  defect?: { policy?: string; what?: string; evidence?: string[] };
 };
 
 const topicOf = (d: Doc) => (typeof d.receipt?.topic === "string" ? d.receipt.topic.trim().toLowerCase() : "");
@@ -28,6 +30,7 @@ export function workEntry(s: SubmissionRow, site: string) {
     decided_by: s.decided_role,
     reason: s.reason,
     revises: s.revises,
+    ...(d.corrects !== undefined && { corrects: d.corrects, defect: d.defect }),
     topic: topicOf(d) || null,
     tags: tagsOf(d),
     lanes: lanesOf(d),

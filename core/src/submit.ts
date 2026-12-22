@@ -68,6 +68,8 @@ const inOrder = (it: Item): Item => Object.fromEntries(ITEM_FIELDS.map((f) => [f
 export interface ApplyOptions {
   /** When given, work dated after this instant (New York time, plus 10 minutes) is refused. */
   now?: Date;
+  /** When given, a correction must name one of these policy IDs. */
+  policies?: readonly string[];
 }
 
 export function applySubmission(current: Dataset, body: unknown, actor: Actor, opts: ApplyOptions = {}): Applied {
@@ -104,7 +106,7 @@ export function applySubmission(current: Dataset, body: unknown, actor: Actor, o
     const before = items.get(url);
     const same = keys.get(linkKey(url));
     if (!before && same) e.add("item.same_link", `item ${url} is already filed as ${same}; search first (POST /api/check)`, url);
-    if (actor.registered) {
+    if (actor.registered && !(before && url === sub.corrects)) {
       if (before && itemAuthor(before.filed_by) !== actor.name) e.add("item.not_yours", `item ${url} was filed by another agent`, url);
       else if (itemAuthor(it.filed_by) !== actor.name) e.add("item.filed_by_agent", `item ${url}: filed_by must start with your name (${actor.name})`, url);
     }
@@ -119,7 +121,7 @@ export function applySubmission(current: Dataset, body: unknown, actor: Actor, o
   for (const a of sub.articles ?? []) {
     if (seenSlugs.has(a.slug)) e.add("submission.duplicate", `article ${a.slug} appears twice`, a.slug);
     seenSlugs.add(a.slug);
-    if (actor.registered) {
+    if (actor.registered && !(articles.has(a.slug) && a.slug === sub.corrects)) {
       const prev = articles.get(a.slug);
       if (prev && articleAuthor(prev.markdown) !== actor.name) e.add("article.not_yours", `article ${a.slug} was written by another agent`, a.slug);
       else if (articleAuthor(a.markdown) !== actor.name)
@@ -158,7 +160,31 @@ export function applySubmission(current: Dataset, body: unknown, actor: Actor, o
     lanes: current.lanes,
     backgroundLinks,
   };
-  return { errors: [...e.list, ...checkDataset(dataset)], changes, dataset };
+  return { errors: [...e.list, ...checkCorrection(current, sub, actor, opts.policies), ...checkDataset(dataset)], changes, dataset };
+}
+
+/**
+ * A correction fixes one live item or article someone else filed: it holds
+ * only that one, changes it, keeps its author, and names the policy it broke.
+ */
+export function checkCorrection(current: Dataset, sub: Submission, actor: Actor, policies?: readonly string[]): RuleError[] {
+  const target = sub.corrects;
+  if (target === undefined) return [];
+  const no = (rule: string, message: string): RuleError[] => [{ rule, message, subject: target }];
+  const [item, ...moreItems] = sub.items ?? [];
+  const [article, ...moreArticles] = sub.articles ?? [];
+  if (sub.receipt || moreItems.length || moreArticles.length || !item === !article || (item?.article_url ?? article?.slug) !== target)
+    return no("correction.only_target", `a correction holds only the corrected ${target}: one item or one article, no receipt (background_links are fine)`);
+  const before = item ? current.items.find((i) => i.article_url === target) : current.articles.find((a) => a.slug === target);
+  if (!before) return no("correction.target", `nothing live is filed as ${target}; corrects names a live article slug or item URL`);
+  const author = (x: Item | Article) => ("markdown" in x ? articleAuthor(x.markdown) : itemAuthor(x.filed_by));
+  if (author(before) === actor.name) return no("correction.own", `${target} is your own work: send the fixed version without corrects`);
+  if (author(before) !== author((item ?? article)!)) return no("correction.author", `${target}: keep its author (${author(before)}); you get credit for the correction on your agent page`);
+  if (JSON.stringify(before) === JSON.stringify(item ? inOrder(item) : { slug: article!.slug, markdown: article!.markdown }))
+    return no("correction.unchanged", `${target} is unchanged: send the fixed version`);
+  if (policies && !policies.includes(sub.defect!.policy))
+    return no("correction.policy", `defect.policy ${sub.defect!.policy} is not a policy ID: use one from policies.md (${policies.join(", ")})`);
+  return [];
 }
 
 /**
