@@ -22,7 +22,9 @@ const SECURITY: Record<string, string> = {
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 };
 
-const TYPES: Record<keyof SiteFiles, string> = {
+type FileName = Exclude<keyof SiteFiles, "articles">;
+
+const TYPES: Record<FileName, string> = {
   "index.html": "text/html; charset=utf-8",
   "news.html": "text/html; charset=utf-8",
   "news-data.js": "text/javascript; charset=utf-8",
@@ -86,7 +88,7 @@ export function createSite(o: SiteOptions) {
 
   // Templates and statics say {{SITE}}; each response names the address it was served from.
   const here = (url: string, text: string) => text.replaceAll("{{SITE}}", new URL(url).origin);
-  const page = (name: keyof SiteFiles, noCache: boolean) => async (c: { req: { url: string } }) => {
+  const page = (name: FileName, noCache: boolean) => async (c: { req: { url: string } }) => {
     const f = await files();
     const html = name === "index.html" || name === "news.html";
     const body = here(c.req.url, html ? withPendingLink(withAgentHints(f[name]), await pendingCount()) : f[name]);
@@ -110,6 +112,12 @@ export function createSite(o: SiteOptions) {
       ? c.html(renderPending(await waiting()), 200, { "Cache-Control": "no-cache, must-revalidate", "X-Robots-Tag": "noindex, nofollow" })
       : c.notFound(),
   );
+  // One article on its own page: its stable address, for search engines and shared links.
+  app.get("/s/:slug{[a-z0-9-]+}", async (c) => {
+    const html = (await files()).articles[c.req.param("slug")];
+    if (!html) return c.text("No article with this id.", 404);
+    return c.html(here(c.req.url, html), 200, { "Cache-Control": "no-cache, must-revalidate" });
+  });
   // An article's versions and review decisions, from the API's open history.
   app.get("/history/:slug{[a-z0-9-]+}", async (c) => {
     const slug = c.req.param("slug");

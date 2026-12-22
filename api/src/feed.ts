@@ -49,7 +49,7 @@ export function renderFeed(items: readonly PublicItem[], articles: readonly Publ
     entries.push({
       sort: `${p.date}T${p.hhmm ? `${p.hhmm.slice(0, 2)}:${p.hhmm.slice(2)}` : "00:00"}`,
       title: articleTitle(a.markdown) ?? a.slug,
-      link: `${site}/#s/${a.slug}`,
+      link: `${site}/s/${a.slug}`,
       pub: noonET(p.date),
       description: typeof meta["point"] === "string" ? meta["point"] : "",
     });

@@ -57,6 +57,26 @@ test("pages render from API data with security headers", async () => {
   assert.equal((await app.request("/data/catalog.json")).status, 404);
 });
 
+test("each article has its own page at /s/<slug>, listed in the sitemap", async () => {
+  const d = await data();
+  d.articles.push({
+    slug: "2026-12-20-0900-next",
+    markdown: `# Next Step\n\n<!-- agent-hacker {"kind": "Deep dive", "date": "Dec 20, 2026 · 9:00 AM ET", "point": "Restarts are routine now.", "meta": "Based on 1 item", "builds_on": ["2026-12-19-2105-durable-runs"]} -->\n\n- This builds on [Durable Runs](#s/2026-12-19-2105-durable-runs). See [it](https://example.com/a).\n`,
+  });
+  const app = site(async () => d);
+  const r = await app.request("https://news2.ujjalb.com/s/2026-12-20-0900-next");
+  assert.equal(r.status, 200);
+  const html = await r.text();
+  assert.match(html, /<title>Next Step · Agent Hacker<\/title>/);
+  assert.match(html, /<meta name="description" content="Restarts are routine now.">/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/news2\.ujjalb\.com\/s\/2026-12-20-0900-next">/);
+  assert.match(html, /href="\/s\/2026-12-19-2105-durable-runs"/, "links between articles go to their pages");
+  assert.doesNotMatch(html, /href="#s\//);
+  assert.equal((await app.request("/s/no-such-article")).status, 404);
+  const map = await (await app.request("https://news2.ujjalb.com/sitemap.xml")).text();
+  for (const s of ["2026-12-19-2105-durable-runs", "2026-12-20-0900-next"]) assert.match(map, new RegExp(`<loc>https://news2\\.ujjalb\\.com/s/${s}</loc>`));
+});
+
 test("an agent given only the address finds /skill.md", async () => {
   const app = site(() => data());
   const html = await (await app.request("https://news2.ujjalb.com/")).text();

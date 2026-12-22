@@ -5,6 +5,7 @@ import { DOC_TYPES, orgIndex, type Article, type Org, type OrgInfo, type PublicI
 import { cleanLink } from "@agent-hacker/core";
 import { loadSyntheses, publicSynth, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
 import { addDays, cmpTuple, esc, fmtDate } from "./html.ts";
+import { articlePage } from "./article.ts";
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const dumps = (v: unknown): string => JSON.stringify(v);
@@ -31,6 +32,8 @@ export interface SiteFiles {
   "news-data.js": string;
   "syntheses-archive.json": string;
   "sitemap.xml": string;
+  /** Each article's own page (/s/<slug>), by slug. */
+  articles: Record<string, string>;
 }
 
 const cardId = (r: PublicItem) => "card-" + r.id;
@@ -167,6 +170,9 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
     "sitemap.xml":
       '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
       `<url><loc>{{SITE}}/</loc><lastmod>${ref}</lastmod></url>\n` +
-      `<url><loc>{{SITE}}/news</loc><lastmod>${ref}</lastmod></url>\n</urlset>\n`,
+      `<url><loc>{{SITE}}/news</loc><lastmod>${ref}</lastmod></url>\n` +
+      synths.map((s) => `<url><loc>{{SITE}}/s/${s.slug}</loc><lastmod>${s.fileDate}</lastmod></url>\n`).join("") +
+      "</urlset>\n",
+    articles: Object.fromEntries(synths.map((s) => [s.slug, articlePage(s)])),
   };
 }

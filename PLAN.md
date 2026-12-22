@@ -115,6 +115,12 @@ publish shows up within a minute with no deploy, search engines get full HTML,
 and the site holds no key and cannot see anything the API does not publish. If
 the API is down it keeps serving the last good render.
 
+Every article has a stable address, `/s/<slug>`: its own page with its title,
+point, canonical link and schema.org Article data, listed in the sitemap.
+The slug never changes; revisions keep it. Links between articles, the feed
+and the News page point there; old `/#s/<slug>` links still open the article
+on the home page.
+
 ## Durability and portability
 
 - D1 restores to any minute in the last 30 days (Workers Paid).

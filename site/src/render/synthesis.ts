@@ -34,6 +34,8 @@ export interface Synth {
 }
 
 export interface ParsedSynth extends Synth {
+  /** The meta line's one-sentence point. */
+  point: string;
   links: string[];
   fileDate: string;
   minutes: number;
@@ -167,6 +169,7 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
     kind: String(meta["kind"]),
     slug: a.slug,
     builds_on: Array.isArray(meta["builds_on"]) ? (meta["builds_on"] as string[]) : [],
+    point,
     links,
     fileDate: p.date,
     minutes: hhmm ? Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(2)) : -1,

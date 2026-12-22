@@ -446,7 +446,7 @@ window.addEventListener("hashchange",function(){
 });
 synthCopy.addEventListener("click",function(){
   var s=synthView()[synthIdx];if(!s||!s.slug)return;
-  var url=location.origin+location.pathname+"#s/"+s.slug;
+  var url=location.origin+"/s/"+s.slug;
   function done(){var ct=synthCopy.querySelector(".copy-text");if(ct)ct.textContent="Copied";synthCopy.classList.add("copied");setTimeout(function(){if(ct)ct.textContent="Copy link";synthCopy.classList.remove("copied");},1500);}
   if(navigator.clipboard&&navigator.clipboard.writeText){
     navigator.clipboard.writeText(url).then(done,function(){window.prompt("Copy this link:",url);});
