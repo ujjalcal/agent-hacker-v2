@@ -328,11 +328,24 @@ on the home page.
       has no solver.
     - Registrations per address stay in code: Dogwood keys history to the
       principal, and a new agent has none yet.
-    - **Catala pilot on `fresh`**: write the date rule as a Catala program
-      whose prose becomes the Rules section of `filing.md`, commit the
-      generated JS, and test it against the TypeScript rule on every live item
-      before deleting the TypeScript. Includes the new arXiv-month check.
-      *(not started: this session cannot reach opam.ocaml.org)*
+    - **Catala pilot on `fresh`** (guides 1.22.0): the date rules are
+      `core/rules/fresh.catala_en`, prose and code together. `npm run catala`
+      (in core/; needs opam with catala, js_of_ocaml and zarith_stubs_js)
+      compiles it, Catala to OCaml to JavaScript, into `src/rules/fresh.js`
+      (183 KB, 57 KB gzipped), which `items.ts` calls; a test checks it was
+      built from the current source. Catala 1.3.2 has no JavaScript backend,
+      so this goes through js_of_ocaml. Before the TypeScript was deleted, both
+      gave the same answer on all 1,158 live items. New rule
+      `item.arxiv_month`: an arXiv paper's date is its first version's, in
+      the month its number names or the day before (a late submission takes
+      the next month's number). 8 of 229 live arXiv items break it (most use
+      a later version's date), so it applies to items filed from 23 Dec 2026.
+      *(done)*
+    - Verdict on the pilot: Catala reads like the rule and is exact on
+      calendar edge cases (29 February), but its toolchain is heavy
+      (OCaml, opam, about 50 packages) and its JavaScript is indirect. Move
+      another rule to Catala only if the rule is mostly date or number
+      arithmetic; string rules stay in JSON Schema or TypeScript.
 
 ## Deploys
 

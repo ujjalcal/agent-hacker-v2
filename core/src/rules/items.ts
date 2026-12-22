@@ -2,6 +2,7 @@
 // duplicates and dates. Everything about a single item (fields, formats,
 // types, orgs, labels, tracking) is in the JSON Schema (../schema.ts).
 
+import { fresh } from "./fresh.js";
 import type { Item } from "../types.ts";
 import type { Errors } from "./errors.ts";
 
@@ -13,7 +14,6 @@ export function isoDate(s: unknown): { y: number; m: number; d: number } | null 
   return t.getUTCMonth() === m - 1 && t.getUTCDate() === d && y > 0 ? { y, m, d } : null;
 }
 
-const dateKey = (x: { y: number; m: number; d: number }): number => x.y * 10000 + x.m * 100 + x.d;
 
 /** Catalog order: published date descending, then URL. */
 export function compareItems(a: Item, b: Item): number {
@@ -25,8 +25,6 @@ export function compareItems(a: Item, b: Item): number {
 export function checkItems(rows: readonly Item[], e: Errors): void {
   if (rows.length === 0) return;
   const ref = rows.map((r) => String(r.filed_date).slice(0, 10)).reduce((a, b) => (b > a ? b : a));
-  const refD = isoDate(ref);
-  const refK = refD ? dateKey(refD) : Infinity;
 
   const counts = new Map<string, number>();
   for (const r of rows) counts.set(r.article_url, (counts.get(r.article_url) ?? 0) + 1);
@@ -39,11 +37,13 @@ export function checkItems(rows: readonly Item[], e: Errors): void {
     const pd = isoDate(r.published_date);
     if (!fd) e.add("item.filed_date", `${tag}: filed_date ${JSON.stringify(r.filed_date)} is not a real date`, at);
     if (!pd) e.add("item.published_date", `${tag}: published_date ${JSON.stringify(r.published_date)} is not a real date`, at);
-    else if (dateKey(pd) > refK) e.add("item.published_future", `${tag}: published_date in future`, at);
-    if (pd && fd && r.doc_type !== "Books") {
-      const ld = fd.m === 2 && fd.d === 29 ? 28 : fd.d;
-      if (dateKey(pd) < (fd.y - 1) * 10000 + fd.m * 100 + ld)
-        e.add("item.twelve_months", `${tag}: 12-month rule: published ${r.published_date} filed ${r.filed_date.slice(0, 10)}`, at);
-    }
+    if (!pd || !fd || !isoDate(ref)) continue;
+    // The date rules themselves are Catala (rules/fresh.catala_en).
+    const arxiv = /^https?:\/\/(?:www\.)?arxiv\.org\/(?:abs|pdf)\/(\d{2})(\d{2})\.\d{4,5}/.exec(at);
+    const f = fresh(r.published_date, String(r.filed_date).slice(0, 10), ref, r.doc_type === "Books", arxiv ? 2000 + Number(arxiv[1]) : 0, arxiv ? Number(arxiv[2]) : 0);
+    if (f.published_future) e.add("item.published_future", `${tag}: published_date in future`, at);
+    if (!f.twelve_months) e.add("item.twelve_months", `${tag}: 12-month rule: published ${r.published_date} filed ${r.filed_date.slice(0, 10)}`, at);
+    if (!f.arxiv_month_matches)
+      e.add("item.arxiv_month", `${tag}: arXiv ${arxiv![1]}${arxiv![2]} first appeared in 20${arxiv![1]}-${arxiv![2]}; published_date ${r.published_date} must be that first version's date`, at);
   }
 }

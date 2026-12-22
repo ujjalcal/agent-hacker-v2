@@ -1,0 +1,54 @@
+# Fresh: real dates
+
+> Module Fresh
+> Using Date_en
+
+The site is news, so what it lists is recent. This file is the rule itself:
+`npm run catala` (in core/) compiles it to `src/rules/fresh.js`, which the
+item checks call. The TypeScript checks only that each date is a real date.
+
+## The twelve-month rule
+
+An item must be published within twelve months before it was filed: on or
+after the same day one year earlier. A filing on 29 February looks back to
+28 February. Books are exempt; a book stays worth listing for years.
+
+## Nothing from the future
+
+No item may be published after the latest filing date in the catalog.
+
+## arXiv papers
+
+An arXiv number starts with the year and month the paper first appeared
+(arxiv.org/abs/2612.01234 appeared in December 2026). Its published date is
+that first version's date, so it falls in that month, or on the day before,
+when a late submission takes the next month's number. A later version's date
+is wrong. This applies to items filed from 23 December 2026.
+
+```catala-metadata
+declaration scope Fresh:
+  input published content date
+  input filed content date
+  input latest_filed content date
+  input is_book content boolean
+  # 0 when the item is not an arXiv paper.
+  input arxiv_year content integer
+  input arxiv_month content integer
+  output twelve_months content boolean
+  output published_future content boolean
+  output arxiv_month_matches content boolean
+```
+
+```catala
+scope Fresh:
+  date round down
+  definition twelve_months equals
+    is_book or published >= filed - 1 year
+  definition published_future equals published > latest_filed
+  definition arxiv_month_matches equals
+    arxiv_year = 0 or filed < |2026-12-23| or
+    (Date_en.get_year of published = arxiv_year and
+     Date_en.get_month of published = arxiv_month) or
+    (Date_en.get_year of (published + 1 day) = arxiv_year and
+     Date_en.get_month of (published + 1 day) = arxiv_month)
+```

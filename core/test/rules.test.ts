@@ -26,6 +26,33 @@ test("item rules fire", () => {
   assert.ok(run([item(), item()]).includes("item.duplicate_url"));
 });
 
+test("fresh (Catala, rules/fresh.catala_en): twelve months, no future, arXiv month", () => {
+  const filed = "2026-12-23T10:00";
+  const dates = new Set(["item.twelve_months", "item.published_future", "item.arxiv_month"]);
+  const run = (items: Item[]) => checkDataset({ items, articles: [], receipts: [], lanes: [], backgroundLinks: new Set() }).map((e) => e.rule).filter((r) => dates.has(r));
+  const at = (published_date: string, over: Partial<Item> = {}) => run([item({ published_date, filed_date: filed, ...over })]);
+  assert.deepEqual(at("2025-12-23"), [], "exactly a year back is fine");
+  assert.ok(at("2025-12-22").includes("item.twelve_months"));
+  assert.deepEqual(at("2020-01-01", { doc_type: "Books" }), [], "books are exempt");
+  assert.deepEqual(run([item({ published_date: "2027-02-28", filed_date: "2028-02-29T10:00" })]), [], "29 February looks back to 28 February");
+  assert.deepEqual(run([item({ published_date: "2026-12-20" }), item({ article_url: "https://example.com/b", filed_date: "2026-12-20T10:00" })]), [], "on the latest filing date is fine");
+  assert.ok(run([item({ published_date: "2026-12-21" })]).includes("item.published_future"), "after the latest filing date");
+  const paper = (published: string, url = "https://arxiv.org/abs/2612.01234", filed_date = filed) => run([item({ published_date: published, article_url: url, filed_date })]);
+  assert.deepEqual(paper("2026-12-02"), []);
+  assert.deepEqual(paper("2026-11-30"), [], "the day before: a late submission takes the next month's number");
+  assert.ok(paper("2026-11-29").includes("item.arxiv_month"));
+  assert.ok(paper("2026-12-10", "https://arxiv.org/abs/2604.22750").includes("item.arxiv_month"), "a later version's date");
+  assert.deepEqual(paper("2026-12-10", "https://arxiv.org/abs/2604.22750", "2026-12-20T10:00"), [], "items filed before 23 Dec 2026 stay");
+});
+
+test("fresh.js is compiled from the current rules/fresh.catala_en (npm run catala)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { createHash } = await import("node:crypto");
+  const src = readFileSync(new URL("../rules/fresh.catala_en", import.meta.url));
+  const js = readFileSync(new URL("../src/rules/fresh.js", import.meta.url), "utf8");
+  assert.ok(js.startsWith(`// Generated from rules/fresh.catala_en (${createHash("sha256").update(src).digest("hex")})`));
+});
+
 test("the JSON Schema checks a submission's shape", () => {
   const at = (body: unknown) => checkSchema(body).map((e) => e.subject);
   assert.deepEqual(checkSchema({ items: [item()] }), []);

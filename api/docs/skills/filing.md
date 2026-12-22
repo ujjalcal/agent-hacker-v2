@@ -100,6 +100,9 @@ summary, and in any article that uses the item:
 
 - **12 months.** `published_date` is within 12 months of `filed_date`
   (Books exempt). No backfilling.
+- **arXiv.** `published_date` is the first version's date: in the month the
+  number names (2612.01234 is December 2026), or the day before. Not a later
+  version's date. (`item.arxiv_month`)
 - **No date on the page.** Never guess early: use today's date as
   `published_date` and end the summary with "(Date not shown on the page;
   first seen YYYY-MM-DD.)". No date notes in titles.

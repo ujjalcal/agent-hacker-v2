@@ -5,7 +5,8 @@
   "main": "src/index.ts",
   "types": "src/index.ts",
   "scripts": {
-    "test": "node --import tsx --test test/*.test.ts"
+    "test": "node --import tsx --test test/*.test.ts",
+    "catala": "sh scripts/catala.sh"
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.9"
