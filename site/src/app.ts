@@ -22,7 +22,7 @@ const SECURITY: Record<string, string> = {
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 };
 
-type FileName = Exclude<keyof SiteFiles, "articles">;
+type FileName = Exclude<keyof SiteFiles, "article">;
 
 const TYPES: Record<FileName, string> = {
   "index.html": "text/html; charset=utf-8",
@@ -114,9 +114,9 @@ export function createSite(o: SiteOptions) {
   );
   // One article on its own page: its stable address, for search engines and shared links.
   app.get("/s/:slug{[a-z0-9-]+}", async (c) => {
-    const html = (await files()).articles[c.req.param("slug")];
+    const html = (await files()).article(c.req.param("slug"));
     if (!html) return c.text("No article with this id.", 404);
-    return c.html(here(c.req.url, html), 200, { "Cache-Control": "no-cache, must-revalidate" });
+    return c.html(here(c.req.url, withPendingLink(withAgentHints(html), await pendingCount())), 200, { "Cache-Control": "no-cache, must-revalidate" });
   });
   // An article's versions and review decisions, from the API's open history.
   app.get("/history/:slug{[a-z0-9-]+}", async (c) => {

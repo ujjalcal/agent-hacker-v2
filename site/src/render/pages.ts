@@ -5,7 +5,6 @@ import { DOC_TYPES, orgIndex, type Article, type Org, type OrgInfo, type PublicI
 import { cleanLink } from "@agent-hacker/core";
 import { loadSyntheses, publicSynth, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
 import { addDays, cmpTuple, esc, fmtDate } from "./html.ts";
-import { articlePage } from "./article.ts";
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const dumps = (v: unknown): string => JSON.stringify(v);
@@ -32,8 +31,8 @@ export interface SiteFiles {
   "news-data.js": string;
   "syntheses-archive.json": string;
   "sitemap.xml": string;
-  /** Each article's own page (/s/<slug>), by slug. */
-  articles: Record<string, string>;
+  /** An article's own page (/s/<slug>): the home page opened at it, or null if there is none. */
+  article: (slug: string) => string | null;
 }
 
 const cardId = (r: PublicItem) => "card-" + r.id;
@@ -109,6 +108,14 @@ function replaceVar(text: string, name: string, json: string): string {
   return text.slice(0, i) + json + text.slice(j + 1);
 }
 
+/** The home page with `s` as the open article. */
+function openAt(text: string, s: ParsedSynth, body: string): string {
+  return text
+    .replace(/(<span class="kicker" id="synthKicker">)[^<]*/g, (_m, a: string) => a + synthLabel(s))
+    .replace(/(<h2 id="synthTitle">)[^<]*/g, (_m, a: string) => a + esc(s.title))
+    .replace(/(<div id="synthBody">)[\s\S]*?(\n<\/div>\n<\/section>)/g, (_m, a: string, b: string) => a + "\n" + body + b);
+}
+
 export function renderSite(data: SiteData, t: Templates): SiteFiles {
   const rows = data.items;
   if (!rows.length) throw new Error("no items");
@@ -124,7 +131,7 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
   let text = t.index;
   const [embedded, archive] = splitSyntheses(synths);
   text = replaceVar(text, "SYNTHeses", dumps(embedded.map(publicSynth)));
-  text = text.replace(/var SYNTH_TOTAL=\d+, SYNTH_ARCHIVE="[^"]*";/g, () => `var SYNTH_TOTAL=${synths.length}, SYNTH_ARCHIVE="${ARCHIVE_FILE}";`);
+  text = text.replace(/var SYNTH_TOTAL=\d+, SYNTH_ARCHIVE="[^"]*";/g, () => `var SYNTH_TOTAL=${synths.length}, SYNTH_ARCHIVE="/${ARCHIVE_FILE}";`);
   const recent = rows
     .map((r, i) => [r, i] as const)
     .sort((a, b) => cmpTuple([b[0].filed_date, b[0].published_date, b[0].tab_title], [a[0].filed_date, a[0].published_date, a[0].tab_title]) || a[1] - b[1])
@@ -137,12 +144,24 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
   text = text.replace(/(<ul id="recentList">)[\s\S]*?(<\/ul>)/g, (_m, a: string, b: string) => (n++, a + li + b));
   if (n !== 1) throw new Error("index.html missing Recently filed strip");
   text = footer(text, ref);
-  const first = synths[0]!;
-  text = text.replace(/(<span class="kicker" id="synthKicker">)[^<]*/g, (_m, a: string) => a + synthLabel(first));
   text = text.replace(/(<span class="synthpos mono" id="synthPos" role="status">)[^<]*/g, (_m, a: string) => a + `1 of ${synths.length}`);
-  text = text.replace(/(<h2 id="synthTitle">)[^<]*/g, (_m, a: string) => a + esc(first.title));
-  text = text.replace(/(<div id="synthBody">)[\s\S]*?(\n<\/div>\n<\/section>)/g, (_m, a: string, b: string) => a + "\n" + first.body + b);
-  const index = text;
+  const index = openAt(text, synths[0]!, synths[0]!.body);
+  const bySlug = new Map(synths.map((s) => [s.slug, s]));
+  // Same page, opened at one article, with that article's title, description and address.
+  const article = (slug: string): string | null => {
+    const s = bySlug.get(slug);
+    if (!s) return null;
+    const url = `{{SITE}}/s/${s.slug}`;
+    const title = esc(s.title), desc = esc(s.point || s.title);
+    const ld = JSON.stringify({ "@context": "https://schema.org", "@type": "Article", headline: s.title, description: s.point || s.title, datePublished: s.fileDate, url }).replaceAll("<", "\\u003c");
+    return openAt(index, s, s.body.replaceAll('href="#s/', 'href="/s/'))
+      .replace(/<title>[^<]*<\/title>/, () => `<title>${title} · Agent Hacker</title>`)
+      .replace(/<meta name="description" content="[^"]*">/, () => `<meta name="description" content="${desc}">`)
+      .replace(/<link rel="canonical" href="[^"]*">/, () => `<link rel="canonical" href="${url}">`)
+      .replace(/<meta property="og:type"[^\n]*/, () => `<meta property="og:type" content="article"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${url}"><meta property="og:site_name" content="Agent Hacker">`)
+      .replace(/<meta name="twitter:card"[^\n]*/, () => `<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${desc}">`)
+      .replace(/<script type="application\/ld\+json">[^\n]*<\/script>/, () => `<script type="application/ld+json">${ld}</script>`);
+  };
 
   // --- News page (/news) and its data file
   const newsData = "var ARTICLES=" + dumps(newsArticles(rows, citedBy, org)) + ";\nvar CITED=" + dumps(citedMap) + ";\n";
@@ -173,6 +192,6 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
       `<url><loc>{{SITE}}/news</loc><lastmod>${ref}</lastmod></url>\n` +
       synths.map((s) => `<url><loc>{{SITE}}/s/${s.slug}</loc><lastmod>${s.fileDate}</lastmod></url>\n`).join("") +
       "</urlset>\n",
-    articles: Object.fromEntries(synths.map((s) => [s.slug, articlePage(s)])),
+    article,
   };
 }

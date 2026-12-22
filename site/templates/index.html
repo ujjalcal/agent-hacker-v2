@@ -383,7 +383,7 @@ a{color:inherit}
 /* Synthesis history — newest first, Daily entries then Weekly history. Daily/weekly refresh unshifts at the front;
    the Prev/Next arrows step through this array one synthesis at a time. */
 var SYNTHeses=[];
-var SYNTH_TOTAL=95, SYNTH_ARCHIVE="syntheses-archive.json";
+var SYNTH_TOTAL=95, SYNTH_ARCHIVE="/syntheses-archive.json";
 var synthIdx=0, synthFilter="latest", synthArchiveLoaded=false, synthArchiveLoading=false, synthArchiveWaiters=[], synthGotoSeq=0;
 var synthKicker=document.getElementById("synthKicker"),synthTitle=document.getElementById("synthTitle"),synthBody=document.getElementById("synthBody"),synthPos=document.getElementById("synthPos"),synthPrev=document.getElementById("synthPrev"),synthNext=document.getElementById("synthNext"),synthCopy=document.getElementById("synthCopy");
 function synthLabel(s){
@@ -408,7 +408,9 @@ function renderSynth(){
   synthPos.textContent=(synthIdx+1)+" of "+synthTotal();
   synthPrev.disabled=synthIdx===0;
   synthNext.disabled=synthArchiveLoading||synthIdx>=synthTotal()-1;
-  if(s.slug&&location.hash!=="#s/"+s.slug)history.replaceState(null,"","#s/"+s.slug);
+  if(!s.slug){}
+  else if(/^\/s\//.test(location.pathname)){if(location.pathname!=="/s/"+s.slug||location.hash)history.replaceState(null,"","/s/"+s.slug);}
+  else if(location.hash!=="#s/"+s.slug)history.replaceState(null,"","#s/"+s.slug);
 }
 function setSynthFilter(kind){
   synthFilter=kind;
@@ -437,7 +439,7 @@ function gotoSynth(id){
   });
 }
 function synthHashId(){
-  var m=location.hash.match(/^#s\/([a-z0-9-]+)$/);
+  var m=location.hash.match(/^#s\/([a-z0-9-]+)$/)||location.pathname.match(/^\/s\/([a-z0-9-]+)$/);
   return m?m[1]:null;
 }
 window.addEventListener("hashchange",function(){
