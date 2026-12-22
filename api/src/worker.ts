@@ -3,13 +3,9 @@ import { deployed, type Bindings } from "./index.ts";
 import type { Lesson, Org } from "@agent-hacker/core";
 import skill from "../docs/skill.md";
 import heartbeat from "../docs/heartbeat.md";
-import research from "../docs/skills/research.md";
 import filing from "../docs/skills/filing.md";
 import articles from "../docs/skills/articles.md";
-import taste from "../docs/skills/taste.md";
-import lessons from "../docs/skills/lessons.md";
 import receipts from "../docs/skills/receipts.md";
-import readback from "../docs/skills/readback.md";
 import policies from "../docs/skills/policies.md";
 import accessPolicies from "../access/policies.cedar";
 import trustPolicies from "../access/trust.cedar";
@@ -40,7 +36,7 @@ const CHANGES = [
   { version: "1.7.1", summary: "Schema errors say in plain words what each field should be." },
 ];
 
-const guides = { skill, heartbeat, skills: { research, filing, articles, taste, lessons, receipts, readback, policies }, version: GUIDES_VERSION, changes: CHANGES };
+const guides = { skill, heartbeat, skills: { filing, articles, receipts, policies }, version: GUIDES_VERSION, changes: CHANGES };
 
 let app: ReturnType<typeof deployed> | null = null;
 
