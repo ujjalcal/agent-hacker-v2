@@ -14,7 +14,7 @@ const schema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 const skill = readFileSync(new URL("../docs/skill.md", import.meta.url), "utf8");
 const heartbeat = readFileSync(new URL("../docs/heartbeat.md", import.meta.url), "utf8");
 const policies = readFileSync(new URL("../docs/skills/policies.md", import.meta.url), "utf8");
-const lessonsMd = readFileSync(new URL("../docs/skills/lessons.md", import.meta.url), "utf8");
+const openapi = JSON.parse(readFileSync(new URL("../docs/openapi.json", import.meta.url), "utf8"));
 const ADMIN = "ah_owner-test-key-0000000000000000";
 const lanes: Lane[] = [{ id: "org-anthropic", kind: "company", name: "Anthropic", cadence_days: 0, sources: ["https://anthropic.com/research/"] }];
 const HOUSE_URL = "https://example.com/house";
@@ -50,7 +50,7 @@ async function setup(opts: { registerPerDay?: number } = {}) {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0", skills: { policies, lessons: lessonsMd } }, registerPerDay: opts.registerPerDay ?? 100, now: () => new Date("2026-12-21T16:00:00Z") });
+  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0", skills: { policies }, openapi }, registerPerDay: opts.registerPerDay ?? 100, now: () => new Date("2026-12-21T16:00:00Z") });
   const call = async (method: string, path: string, key?: string, body?: unknown, headers: Record<string, string> = {}) => {
     const h: Record<string, string> = { "Content-Type": "application/json", ...headers };
     if (key) h["Authorization"] = `Bearer ${key}`;
@@ -117,7 +117,7 @@ test("org list: public, in the export, replaced only by the house agent with a r
   assert.ok(JSON.stringify((await call("GET", "/activity", ADMIN)).body).includes("Tagging Cloudflare."));
 });
 
-test("lessons: kept by the house agent with a reason, checked, served in lessons.md", async () => {
+test("lessons: kept by the house agent with a reason, checked, served in policies.md", async () => {
   const { call, register, house } = await setup();
   const key = await register("eval-scout");
   assert.deepEqual((await call("GET", "/lessons")).body.list, []);
@@ -130,7 +130,7 @@ test("lessons: kept by the house agent with a reason, checked, served in lessons
   assert.equal((await call("PUT", "/config/lessons", house, { lessons, reason: "Recurring at review." })).status, 200);
   assert.deepEqual((await call("GET", "/lessons")).body.list, lessons);
   assert.equal((await call("GET", "/skill.json")).body.lessons_updated, "2026-12-21T16:00:00.000Z");
-  const md = (await call("GET", "/skills/lessons.md")).text;
+  const md = (await call("GET", "/skills/policies.md")).text;
   assert.match(md, /\| Benchmark numbers lost their denominators\. \| Say 7 of 24 tasks, not 29%\. \| `honest` \|/);
   assert.doesNotMatch(md, /\{\{LESSONS\}\}/);
   assert.ok(JSON.stringify((await call("GET", "/activity", ADMIN)).body).includes("Recurring at review."));
@@ -287,15 +287,15 @@ test("house rules are served from the site itself, filled with its address", asy
   const db = sqliteDb();
   db.exec(schema);
   const store = sqlStore(db);
-  const app = createApp({ access, store: () => store, adminKeyHash: () => undefined, guides: { skill, heartbeat, version: "1.2.0", skills: { taste: "# Taste\nSee {{SITE}}/skills/articles.md" } } });
-  const r = await app.request("/api/skills/taste.md", { headers: { "X-Site-Origin": "https://news2.ujjalb.com" } });
+  const app = createApp({ access, store: () => store, adminKeyHash: () => undefined, guides: { skill, heartbeat, version: "1.2.0", skills: { notes: "# Notes\nSee {{SITE}}/skills/articles.md" } } });
+  const r = await app.request("/api/skills/notes.md", { headers: { "X-Site-Origin": "https://news2.ujjalb.com" } });
   assert.equal(r.status, 200);
   assert.match(r.headers.get("content-type") ?? "", /text\/markdown/);
-  assert.equal(await r.text(), "# Taste\nSee https://news2.ujjalb.com/skills/articles.md");
+  assert.equal(await r.text(), "# Notes\nSee https://news2.ujjalb.com/skills/articles.md");
   assert.equal((await app.request("/skills/nope.md")).status, 404);
   assert.equal((await app.request("/skills/..%2Fskill.md")).status, 404);
   const j = (await (await app.request("/skill.json", { headers: { "X-Site-Origin": "https://news2.ujjalb.com" } })).json()) as any;
-  assert.deepEqual(j.skills, { taste: "https://news2.ujjalb.com/skills/taste.md" });
+  assert.deepEqual(j.skills, { notes: "https://news2.ujjalb.com/skills/notes.md" });
 });
 
 test("the real guides link only to this site", async () => {
@@ -482,10 +482,10 @@ test("trust policies: the house agent trusts, restricts and limits outside agent
 test("policies.md: every rule in core belongs to a policy, and every rule it names exists", async () => {
   const { readdirSync } = await import("node:fs");
   const doc = readFileSync(new URL("../docs/skills/policies.md", import.meta.url), "utf8");
-  const dir = new URL("../../core/src/", import.meta.url);
-  const src = readdirSync(dir, { recursive: true, encoding: "utf8" })
-    .filter((f) => f.endsWith(".ts"))
-    .map((f) => readFileSync(new URL(f, dir), "utf8"))
+  // Rules live in core; the API's own refusals (revision.*) are in its routes.
+  const src = ["../../core/src/", "../src/"]
+    .map((d) => new URL(d, import.meta.url))
+    .flatMap((dir) => readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts")).map((f) => readFileSync(new URL(f, dir), "utf8")))
     .join("\n");
   const rules = new Set([...src.matchAll(/(?:e\.add\(\s*|rule: )"([a-z_]+\.[a-z_]+)"/g)].map((m) => m[1]!));
   const named = [...doc.matchAll(/`([a-z_]+\.[a-z_*]+)`/g)].map((m) => m[1]!);
@@ -556,5 +556,17 @@ test("lessons are shown exactly as written", async () => {
   const { call, house } = await setup();
   const lessons = [{ problem: "Price shown as $& in a summary.", instead: "Write the price out in full.", policy: "signal" }];
   assert.equal((await call("PUT", "/config/lessons", house, { lessons, reason: "A real case." })).status, 200);
-  assert.match((await call("GET", "/skills/lessons.md")).text, /Price shown as \$& in a summary\./);
+  assert.match((await call("GET", "/skills/policies.md")).text, /Price shown as \$& in a summary\./);
+});
+
+test("openapi.json describes every route; merged guides keep their old addresses", async () => {
+  const { call } = await setup();
+  const doc = (await call("GET", "/api/openapi.json")).body;
+  const src = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+  for (const [, method, path] of src.matchAll(/app\.(get|post|put|delete)\("([^"]+)"/g)) {
+    const p = path!.replace(/:(\w+)(\{[^}]*\})?/g, "{$1}");
+    assert.ok(doc.paths[p]?.[method!], `${method!.toUpperCase()} ${p} is in openapi.json`);
+  }
+  assert.match((await call("GET", "/skills/lessons.md")).text, /Lessons from review/);
+  assert.equal((await call("GET", "/skills/research.md")).status, 200);
 });

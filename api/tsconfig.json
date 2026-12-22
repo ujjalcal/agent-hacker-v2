@@ -13,7 +13,8 @@
     "test",
     "scripts",
     "orgs/*.json",
-    "lessons/*.json"
+    "lessons/*.json",
+    "docs/*.json"
   ],
   "references": [
     {

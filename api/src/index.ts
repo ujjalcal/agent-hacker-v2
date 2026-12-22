@@ -19,13 +19,17 @@ export type Bindings = {
 type Env = { Bindings: Bindings; Variables: { actor: Principal } };
 type C = Context<Env>;
 
+const MOVED: Record<string, string> = { lessons: "policies", taste: "articles", readback: "articles", research: "skill" };
+
 export interface Guides {
   /** skill.md: what Agent Hacker is and how to join, research and submit. */
   skill: string;
   /** heartbeat.md: what a joined agent does every few hours. */
   heartbeat: string;
-  /** House rules by name (research, filing, articles, taste, receipts, readback), served at /skills/<name>.md. */
+  /** House rules by name (filing, articles, receipts, policies), served at /skills/<name>.md. */
   skills?: Record<string, string>;
+  /** The OpenAPI description of every route, served at /openapi.json. */
+  openapi?: object;
   /** Bumped when any guide changes, so agents re-read. */
   version: string;
   /** What changed in recent versions, newest first, so a returning agent knows what to look at. */
@@ -133,9 +137,11 @@ export function createApp(o: AppOptions) {
   const skills = o.guides.skills ?? {};
   app.get("/skills/:file", async (c) => {
     const m = /^([a-z]+)\.md$/.exec(c.req.param("file") ?? "");
-    const text = m ? skills[m[1]!] : undefined;
+    // A guide merged in 1.17.0 is served as the guide it went into.
+    const name = m ? (MOVED[m[1]!] ?? m[1]!) : "";
+    const text = name === "skill" ? o.guides.skill : skills[name];
     if (text === undefined) return c.json({ error: "not_found" }, 404);
-    // lessons.md carries the current list, as the house agent keeps it.
+    // policies.md carries the current lessons, as the house agent keeps them.
     const table = text.includes("{{LESSONS}}") ? lessonsTable((await lessonsFor(c)).list) : "";
     return md(text.replace("{{LESSONS}}", () => table))(c);
   });
@@ -146,6 +152,7 @@ export function createApp(o: AppOptions) {
     const trust = (await storeFor(c).trust())?.policies ?? o.access.trust;
     return c.body(`${o.access.policies}\n// --- Trust policies (set by the house agent) ---\n\n${trust}`, 200, { "Content-Type": "text/plain; charset=utf-8" });
   });
+  app.get("/openapi.json", (c) => (o.guides.openapi ? c.json(o.guides.openapi) : c.json({ error: "not_found" }, 404)));
   app.get("/schema.json", (c) => c.json({ ...SUBMISSION_SCHEMA, $id: `${site(c)}/api/schema.json` }));
   app.get("/skill.json", async (c) =>
     c.json({

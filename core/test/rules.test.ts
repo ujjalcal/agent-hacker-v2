@@ -58,13 +58,13 @@ test("the JSON Schema checks a submission's shape", () => {
   assert.deepEqual(one({ article_url: "https://example.com/x?id=3&ref=y" }).length, 1);
   assert.deepEqual(one({ article_url: "https://example.com/x?prefer=1" }), []);
   assert.deepEqual(one({ org: "Others" }), ["/items/0/org: right-org: the company, or Others/<name> (never bare Others, never a topic)."]);
-  assert.deepEqual(one({ article_url: "https://github.com/a/b" }), ["/items/0/doc_type: clean-links: github.com links are doc_type GitHub."]);
+  assert.deepEqual(one({ article_url: "https://github.com/a/b" }), ["/items/0/doc_type: signal: github.com links are doc_type GitHub."]);
   assert.deepEqual(one({ article_url: "https://github.com/a/b", doc_type: "GitHub" }), []);
-  assert.deepEqual(one({ article_url: "https://arxiv.org/abs/1" }), ["/items/0/doc_type: clean-links: arxiv.org links are doc_type Research Paper."]);
+  assert.deepEqual(one({ article_url: "https://arxiv.org/abs/1" }), ["/items/0/doc_type: signal: arxiv.org links are doc_type Research Paper."]);
   assert.match(one({ doc_type: "Opinion" })[0]!, /^\/items\/0\/org: right-org: Opinion and Books/);
   assert.deepEqual(one({ doc_type: "Books", org: "Others/Press", article_url: "https://www.amazon.com/b" }), [
-    "/items/0/summary: right-org: a Books summary carries a verifiable ISBN.",
-    "/items/0/article_url: right-org: Books link to the publisher or author, never Amazon.",
+    "/items/0/summary: primary-source: a Books summary carries a verifiable ISBN.",
+    "/items/0/article_url: primary-source: Books link to the publisher or author, never Amazon.",
   ]);
   assert.deepEqual(one({ doc_type: "Books", org: "Others/Press", summary: "A book. ISBN 978-0-00-000000-1." }), []);
   assert.deepEqual(one({ org: "Others/Acme", doc_type: "Marketing" }), ["/items/0/doc_type: signal: marketing from Others/ is not filed; skip it."]);

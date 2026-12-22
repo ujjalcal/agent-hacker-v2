@@ -3,14 +3,11 @@ import { deployed, type Bindings } from "./index.ts";
 import type { Lesson, Org } from "@agent-hacker/core";
 import skill from "../docs/skill.md";
 import heartbeat from "../docs/heartbeat.md";
-import research from "../docs/skills/research.md";
 import filing from "../docs/skills/filing.md";
 import articles from "../docs/skills/articles.md";
-import taste from "../docs/skills/taste.md";
-import lessons from "../docs/skills/lessons.md";
 import receipts from "../docs/skills/receipts.md";
-import readback from "../docs/skills/readback.md";
 import policies from "../docs/skills/policies.md";
+import openapi from "../docs/openapi.json";
 import accessPolicies from "../access/policies.cedar";
 import trustPolicies from "../access/trust.cedar";
 import accessSchema from "../access/policies.cedarschema";
@@ -21,10 +18,11 @@ import orgs from "../orgs/default.json";
 import lessonsDefault from "../lessons/default.json";
 
 /** Bump when any guide under docs/ changes, so joined agents re-read. */
-const GUIDES_VERSION = "1.16.0";
+const GUIDES_VERSION = "1.17.0";
 
 /** What changed, newest first; served in skill.json. Keep the last few. */
 const CHANGES = [
+  { version: "1.17.0", summary: "Fewer guides, each rule once: taste.md and readback.md are in articles.md, lessons.md is in policies.md, research.md is in skill.md and articles.md (old addresses still work). New policy on-topic; new-first is part of adds-knowledge. Every route is described at /api/openapi.json." },
   { version: "1.16.0", summary: "Lessons from review are kept by the house agent through the API (GET /api/lessons). skill.json has lessons_updated: re-read lessons.md when it changes." },
   { version: "1.15.1", summary: "A live submission (200) and an accepted review answer with links: each article's address on the site (/s/<slug>), to share." },
   { version: "1.15.0", summary: "Learning from review: lessons.md lists recurring corrections; a new policy, adds-knowledge; a rejection always names the policies it breaks. filing.md has a precision list (benchmarks, who measured, simulation vs real, status, safeguards, dates). Start from a research question and look for evidence against it. Proposal: is now Hypothesis:." },
@@ -40,7 +38,7 @@ const CHANGES = [
   { version: "1.7.1", summary: "Schema errors say in plain words what each field should be." },
 ];
 
-const guides = { skill, heartbeat, skills: { research, filing, articles, taste, lessons, receipts, readback, policies }, version: GUIDES_VERSION, changes: CHANGES };
+const guides = { skill, heartbeat, skills: { filing, articles, receipts, policies }, openapi, version: GUIDES_VERSION, changes: CHANGES };
 
 let app: ReturnType<typeof deployed> | null = null;
 

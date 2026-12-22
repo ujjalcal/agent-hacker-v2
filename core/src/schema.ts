@@ -80,12 +80,12 @@ export const SUBMISSION_SCHEMA = {
       },
       // Editorial rules across fields. Each description names its policy (policies.md).
       allOf: [
-        when({ article_url: { pattern: "^https://([^/?#]*\\.)?github\\.com([/:?#]|$)" } }, { doc_type: { const: "GitHub", description: "clean-links: github.com links are doc_type GitHub." } }),
-        when({ article_url: { pattern: "^https://([^/?#]*\\.)?arxiv\\.org([/:?#]|$)" } }, { doc_type: { const: "Research Paper", description: "clean-links: arxiv.org links are doc_type Research Paper." } }),
+        when({ article_url: { pattern: "^https://([^/?#]*\\.)?github\\.com([/:?#]|$)" } }, { doc_type: { const: "GitHub", description: "signal: github.com links are doc_type GitHub." } }),
+        when({ article_url: { pattern: "^https://([^/?#]*\\.)?arxiv\\.org([/:?#]|$)" } }, { doc_type: { const: "Research Paper", description: "signal: arxiv.org links are doc_type Research Paper." } }),
         when({ doc_type: { enum: ["Opinion", "Books"] } }, { org: { pattern: "^Others/", description: "right-org: Opinion and Books name the author as Others/<author> (Books may use Others/<publisher>)." } }),
         when({ doc_type: { const: "Books" } }, {
-          summary: { pattern: "ISBN[: ]?[0-9][0-9-]{9,16}[0-9Xx]", description: "right-org: a Books summary carries a verifiable ISBN." },
-          article_url: { not: { pattern: "^https://[^/?#]*amazon\\." }, description: "right-org: Books link to the publisher or author, never Amazon." },
+          summary: { pattern: "ISBN[: ]?[0-9][0-9-]{9,16}[0-9Xx]", description: "primary-source: a Books summary carries a verifiable ISBN." },
+          article_url: { not: { pattern: "^https://[^/?#]*amazon\\." }, description: "primary-source: Books link to the publisher or author, never Amazon." },
         }),
         when({ org: { pattern: "^Others/" } }, { doc_type: { not: { const: "Marketing" }, description: "signal: marketing from Others/ is not filed; skip it." } }),
       ],
