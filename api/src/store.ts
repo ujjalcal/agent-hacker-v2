@@ -98,8 +98,10 @@ export interface ArticleReview {
 export interface WriteOptions {
   /** A setting replaced whole: its stored document, and what the write log keeps (the new value and why). */
   config?: { key: "lanes" | "orgs" | "lessons" | "trust"; doc: unknown; log: unknown };
-  /** Extra statements for the same transaction. */
-  extra?: Row[];
+  /** The submission this write decides, in the same transaction: its own work published directly, or a pending one accepted. */
+  submission?:
+    | { direct: true; id: string; agent: string; doc: unknown; revises: string | null }
+    | { direct: false; id: string; agent: string; reason: string | null; by: Decider };
   /** Extra fields for the write log. */
   note?: Record<string, unknown>;
 }
@@ -393,6 +395,17 @@ export function sqlStore(db: SqlDb) {
     },
 
     /** What happened to an agent's work since `since`, for the trust file (see history.ts). */
+    /** agentHistory for every agent at once, in one query. */
+    async agentHistories(since: string): Promise<Map<string, HistoryEvent[]>> {
+      const r = await db
+        .prepare("SELECT agent, created_at, status, decided_at, decided_role FROM submissions WHERE created_at >= ? OR decided_at >= ?")
+        .bind(since, since)
+        .all<HistoryRow & { agent: string }>();
+      const by = new Map<string, HistoryRow[]>();
+      for (const row of r.results) (by.get(row.agent) ?? by.set(row.agent, []).get(row.agent)!).push(row);
+      return new Map([...by].map(([a, rows]) => [a, historyOf(rows, since)]));
+    },
+
     async agentHistory(agent: string, since: string): Promise<HistoryEvent[]> {
       const r = await db
         .prepare("SELECT created_at, status, decided_at, decided_role FROM submissions WHERE agent = ? AND (created_at >= ? OR decided_at >= ?)")
@@ -401,9 +414,18 @@ export function sqlStore(db: SqlDb) {
       return historyOf(r.results, since);
     },
 
-    /** Every agent's accepted submission bodies, for coverage and overlap. */
+    /** Every agent's accepted submissions, for coverage and overlap: only the fields work.ts reads (tags, lanes, types, orgs, slugs), cut in SQLite. */
     async acceptedDocs(): Promise<Map<string, unknown[]>> {
-      const r = await db.prepare("SELECT agent, doc FROM submissions WHERE status = 'accepted'").all<{ agent: string; doc: string }>();
+      const r = await db
+        .prepare(
+          `SELECT agent, json_object(
+             'receipt', json_object('tags', json(coalesce(json_extract(doc, '$.receipt.tags'), '[]')),
+               'lanes', json((SELECT json_group_array(json_object('id', json_extract(value, '$.id'))) FROM json_each(doc, '$.receipt.lanes')))),
+             'items', json((SELECT json_group_array(json_object('doc_type', json_extract(value, '$.doc_type'), 'org', json_extract(value, '$.org'))) FROM json_each(doc, '$.items'))),
+             'articles', json((SELECT json_group_array(json_extract(value, '$.slug')) FROM json_each(doc, '$.articles')))
+           ) AS doc FROM submissions WHERE status = 'accepted'`,
+        )
+        .all<{ agent: string; doc: string }>();
       const m = new Map<string, unknown[]>();
       for (const row of r.results) (m.get(row.agent) ?? m.set(row.agent, []).get(row.agent)!).push(JSON.parse(row.doc));
       return m;
@@ -564,7 +586,7 @@ export function sqlStore(db: SqlDb) {
 
     /** Store checked changes as write `version + 1`, in one transaction. False if another write took that number. */
     async write(ch: Changes, version: number, actor: string, at: string, opts: WriteOptions = {}): Promise<boolean> {
-      const { config, extra = [], note = {} } = opts;
+      const { config, submission: sub, note = {} } = opts;
       const rows: Row[] = [];
       const summary = {
         items: { added: ch.added.items.map((i) => i.article_url), updated: ch.updated.items.map((i) => i.article_url) },
@@ -601,7 +623,22 @@ export function sqlStore(db: SqlDb) {
         });
       }
       if (config) rows.push({ sql: "INSERT INTO config (key, doc) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET doc = excluded.doc", args: [config.key, JSON.stringify(config.doc)] });
-      rows.push(...extra);
+      if (sub?.direct) {
+        // Direct writes are kept in the same history, decided by their author.
+        if (sub.revises)
+          rows.push({ sql: "UPDATE submissions SET status = 'withdrawn', reason = ?, decided_by = ?, decided_role = 'author', decided_at = ? WHERE id = ? AND status = 'pending'", args: [`replaced by ${sub.id}`, sub.agent, at, sub.revises] });
+        rows.push({
+          sql: "INSERT INTO submissions (id, agent, status, created_at, doc, revises, decided_by, decided_role, decided_at) VALUES (?, ?, 'accepted', ?, ?, ?, ?, 'author', ?)",
+          args: [sub.id, sub.agent, at, JSON.stringify(sub.doc), sub.revises, sub.agent, at],
+        });
+      } else if (sub) {
+        rows.push(
+          { sql: "UPDATE submissions SET status = 'accepted', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'", args: [sub.reason, sub.by.name, sub.by.role, at, sub.id] },
+          // Withdrawn or rejected meanwhile: claim this version a second time, so the batch fails as a conflict.
+          { sql: "INSERT INTO writes (version, at, actor, summary) SELECT ?, '', '', '' FROM submissions WHERE id = ? AND status <> 'accepted'", args: [version + 1, sub.id] },
+        );
+      }
+      if (sub) rows.push({ sql: "UPDATE agents SET accepted = accepted + 1 WHERE name = ?", args: [sub.agent] });
       try {
         await db.batch(rows.map((r): SqlStmt => db.prepare(r.sql).bind(...r.args)));
         return true;

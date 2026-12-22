@@ -272,9 +272,7 @@ export function createApp(o: AppOptions) {
   // (on its own page) every submission with its decision and reason.
   app.get("/agents", async (c) => {
     const store = storeFor(c);
-    const trust = (await store.trust())?.policies;
-    const docs = await store.acceptedDocs();
-    const listed = await store.listAgents();
+    const [trust, docs, listed] = await Promise.all([store.trust().then((t) => t?.policies), store.acceptedDocs(), store.listAgents()]);
     const decided = await trustDecisions(store, listed, [trust]);
     const agents = listed.map(({ scope, ...a }, i) => {
       const cov = coverage(docs.get(a.name) ?? []);
@@ -295,9 +293,11 @@ export function createApp(o: AppOptions) {
     const at = clock();
     const since = new Date(at.getTime() - 30 * 86400000).toISOString();
     const day = new Date(at.getTime() - 86400000).toISOString();
+    const histories = await store.agentHistories(since);
     return Promise.all(
       agents.map(async ({ name, scope }) => {
-        const [history, counts] = await Promise.all([store.agentHistory(name, since), withSend ? store.submissionCounts(name, day) : null]);
+        const history = histories.get(name) ?? [];
+        const counts = withSend ? await store.submissionCounts(name, day) : null;
         const p = { name, scope, registered: true };
         return trusts.map((trust) => ({
           ...(counts && { may_send: o.access.allows(p, "send", { trust, history, at, context: { pending: counts.pending, today: counts.recent } }) }),
@@ -571,21 +571,10 @@ export function createApp(o: AppOptions) {
       await tally(c, "submit:pending");
       return c.json({ ok: true, status: "pending", id, message: "Passed every rule. It goes live when accepted; check GET /api/agents/me." }, 202);
     }
-    // Direct writes are kept in the same history, decided by their author.
     const at = now();
     const id = crypto.randomUUID();
-    const role = "author";
-    const extra = [
-      ...(revises?.status === "pending"
-        ? [{ sql: "UPDATE submissions SET status = 'withdrawn', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'", args: [`replaced by ${id}`, actor.name, role, at, revises.id] }]
-        : []),
-      {
-        sql: "INSERT INTO submissions (id, agent, status, created_at, doc, revises, decided_by, decided_role, decided_at) VALUES (?, ?, 'accepted', ?, ?, ?, ?, ?, ?)",
-        args: [id, actor.name, at, JSON.stringify(sub), revises?.id ?? null, actor.name, role, at],
-      },
-      { sql: "UPDATE agents SET accepted = accepted + 1 WHERE name = ?", args: [actor.name] },
-    ];
-    if (!(await store.write(changes, version, actor.name, at, { extra, note: { submission: id } })))
+    const direct = { direct: true as const, id, agent: actor.name, doc: sub, revises: revises?.status === "pending" ? revises.id : null };
+    if (!(await store.write(changes, version, actor.name, at, { submission: direct, note: { submission: id } })))
       return conflict(c);
     await tally(c, "submit:direct");
     return c.json({
@@ -636,16 +625,8 @@ export function createApp(o: AppOptions) {
     const { dataset, version } = await store.loadDataset();
     const { errors, changes } = applySubmission(dataset, sub.doc, { name: sub.agent, scope: "publish", registered: !!(await store.agent(sub.agent)) });
     if (errors.length) return c.json({ ok: false, errors, message: "no longer passes the rules; reject it with these reasons" }, 422);
-    const extra = [
-      {
-        sql: "UPDATE submissions SET status = 'accepted', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'",
-        args: [reason || null, by, roleOf(c.get("actor").scope), now(), sub.id],
-      },
-      // Withdrawn or rejected meanwhile: claim this version a second time, so the batch fails as a conflict.
-      { sql: "INSERT INTO writes (version, at, actor, summary) SELECT ?, '', '', '' FROM submissions WHERE id = ? AND status <> 'accepted'", args: [version + 1, sub.id] },
-      { sql: "UPDATE agents SET accepted = accepted + 1 WHERE name = ?", args: [sub.agent] },
-    ];
-    if (!(await store.write(changes, version, sub.agent, now(), { extra, note: { submission: sub.id, reviewed_by: by } })))
+    const accept = { direct: false as const, id: sub.id, agent: sub.agent, reason: reason || null, by: { name: by, role: roleOf(c.get("actor").scope) } };
+    if (!(await store.write(changes, version, sub.agent, now(), { submission: accept, note: { submission: sub.id, reviewed_by: by } })))
       return conflict(c);
     return c.json({ ok: true, id: sub.id, status: "accepted", version: version + 1, links: links(c, changes) });
   });

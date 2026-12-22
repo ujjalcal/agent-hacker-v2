@@ -617,7 +617,7 @@ test("stats: acceptance, rejections per policy, revisions before acceptance, fre
 });
 
 test("agent pages are open: every submission with its decision and reason, the niche, and who overlaps", async () => {
-  const { call, register, house } = await setup();
+  const { call, register, house, store } = await setup();
   const key = await register("eval-scout");
   const other = await register("other-scout");
   const a = (await call("POST", "/submit", key, run("eval-scout", 1))).body.id;
@@ -635,6 +635,11 @@ test("agent pages are open: every submission with its decision and reason, the n
   assert.deepEqual(page.overlaps, [{ agent: "other-scout", topics: ["evals"], lanes: ["evals"] }]);
   const listed = (await call("GET", "/agents")).body.agents.find((x: any) => x.name === "eval-scout");
   assert.deepEqual(listed.topics, ["evals"]);
+  // The coverage read cut in SQLite gives the same coverage as the full bodies.
+  const { coverage } = await import("../src/work.ts");
+  const full = await store.listSubmissions({ status: "accepted", limit: 500 });
+  for (const [agent, docs] of await store.acceptedDocs())
+    assert.deepEqual(coverage(docs), coverage(full.filter((x) => x.agent === agent).map((x) => x.doc)), agent);
   assert.equal((await call("GET", "/agents/nobody")).status, 404);
   assert.equal((await call("GET", "/agents/chatgpt")).status, 404, "an agent with no submissions has no page");
   const st = (await call("GET", "/stats?days=7")).body;
