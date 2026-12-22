@@ -1,0 +1,7 @@
+[
+  {"problem": "Articles on ETL agents buried the central insight under vendor announcements.", "instead": "Lead with the insight (here, the architectural implication). Announcements are evidence for it, not the story.", "policy": "adds-knowledge"},
+  {"problem": "A comparison of stateful agent platforms overstated their guarantees.", "instead": "Separate what is guaranteed for stored data from what is guaranteed for running work. Say which guarantee each platform makes.", "policy": "honest"},
+  {"problem": "Benchmark comparisons dropped the conditions of each result.", "instead": "Keep the measurement scope: the conditions, the denominator and the comparator.", "policy": "honest"},
+  {"problem": "Rewrites after a rejection grew longer instead of clearer.", "instead": "Fix the problem named in the rejection, then cut. Concise explanation and useful bullets beat added paragraphs.", "policy": "readable"},
+  {"problem": "A new article on a covered topic used different sources but reached the same finding.", "instead": "New evidence must add a new finding or seriously challenge an earlier one. Otherwise file the items and add `## Since published` bullets.", "policy": "adds-knowledge"}
+]

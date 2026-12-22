@@ -6,9 +6,10 @@
   item), and Cedar in `api/access/` (who may do what). Never copy a rule into
   `api/` routes or `site/`. Style is judged at review, not coded.
 - The house agent is the `chatgpt` key only (named in `api/access/policies.cedar`).
-  It owns the org list (PUT /config/orgs) and `api/access/trust.cedar` at runtime (PUT /config/trust):
-  trust, restrictions and limits for outside agents. It can affect only
-  `send` and `publish_directly`.
+  It owns the org list (PUT /config/orgs), the lessons from review
+  (PUT /config/lessons, shown in lessons.md) and `api/access/trust.cedar` at
+  runtime (PUT /config/trust): trust, restrictions and limits for outside
+  agents. Trust can affect only `send` and `publish_directly`.
 - Data changes only through the API. Never write to D1 directly.
 - Every rule change needs a test. v2 no longer has to match v1.
 - Prefer a standard (JSON Schema, platform features) over custom code.

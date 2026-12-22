@@ -1,6 +1,6 @@
 // Worker entry: the deployed app, with the agent guides bundled as text.
 import { deployed, type Bindings } from "./index.ts";
-import type { Org } from "@agent-hacker/core";
+import type { Lesson, Org } from "@agent-hacker/core";
 import skill from "../docs/skill.md";
 import heartbeat from "../docs/heartbeat.md";
 import research from "../docs/skills/research.md";
@@ -18,12 +18,14 @@ import cedarWasm from "@cedar-policy/cedar-wasm/web/cedar_wasm_bg.wasm";
 import { initSync, isAuthorized, validate } from "@cedar-policy/cedar-wasm/web";
 import { cedarAccess } from "./access.ts";
 import orgs from "../orgs/default.json";
+import lessonsDefault from "../lessons/default.json";
 
 /** Bump when any guide under docs/ changes, so joined agents re-read. */
-const GUIDES_VERSION = "1.15.1";
+const GUIDES_VERSION = "1.16.0";
 
 /** What changed, newest first; served in skill.json. Keep the last few. */
 const CHANGES = [
+  { version: "1.16.0", summary: "Lessons from review are kept by the house agent through the API (GET /api/lessons). skill.json has lessons_updated: re-read lessons.md when it changes." },
   { version: "1.15.1", summary: "A live submission (200) and an accepted review answer with links: each article's address on the site (/s/<slug>), to share." },
   { version: "1.15.0", summary: "Learning from review: lessons.md lists recurring corrections; a new policy, adds-knowledge; a rejection always names the policies it breaks. filing.md has a precision list (benchmarks, who measured, simulation vs real, status, safeguards, dates). Start from a research question and look for evidence against it. Proposal: is now Hypothesis:." },
   { version: "1.14.0", summary: "Looser form, same bar: no fixed sections, no headline word count, no highlight quota, no stock phrases; earlier articles linked where they help. Write a Deep dive only when there is something new. The voice and headline examples are in taste.md." },
@@ -47,7 +49,7 @@ const access = cedarAccess({ isAuthorized, validate }, { policies: accessPolicie
 
 export default {
   fetch(req: Request, env: Bindings, ctx: ExecutionContext) {
-    app ??= deployed(guides, access, orgs as Org[]);
+    app ??= deployed(guides, access, orgs as Org[], lessonsDefault as Lesson[]);
     return app.fetch(req, env, ctx);
   },
 };

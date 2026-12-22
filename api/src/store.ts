@@ -17,6 +17,7 @@ import {
   type NamedReceipt,
   type PublicItem,
   type Scope,
+  type Lesson,
 } from "@agent-hacker/core";
 import type { SqlDb, SqlStmt } from "./sql.ts";
 import { articleRows, itemRows, type Row } from "./load.ts";
@@ -77,6 +78,7 @@ export interface WriteOptions {
   trust?: { policies: string; reason: string };
   /** A new org list (checked by checkOrgs) and why; kept whole in the write log. */
   orgs?: { list: Org[]; reason: string };
+  lessons?: { list: Lesson[]; reason: string };
   /** Extra statements for the same transaction. */
   extra?: Row[];
   /** Extra fields for the write log. */
@@ -316,6 +318,12 @@ export function sqlStore(db: SqlDb) {
       return r ? (JSON.parse(r.doc) as Org[]) : null;
     },
 
+    /** The lessons the house agent set and when, or null for the bundled default. */
+    async lessons(): Promise<{ list: Lesson[]; at: string } | null> {
+      const r = await db.prepare("SELECT doc FROM config WHERE key = 'lessons'").first<{ doc: string }>();
+      return r ? (JSON.parse(r.doc) as { list: Lesson[]; at: string }) : null;
+    },
+
     /** The trust policies the house agent set, or null for the bundled default. */
     async trust(): Promise<{ policies: string; reason: string } | null> {
       const r = await db.prepare("SELECT doc FROM config WHERE key = 'trust'").first<{ doc: string }>();
@@ -449,7 +457,7 @@ export function sqlStore(db: SqlDb) {
 
     /** Store checked changes as write `version + 1`, in one transaction. False if another write took that number. */
     async write(ch: Changes, version: number, actor: string, at: string, opts: WriteOptions = {}): Promise<boolean> {
-      const { lanes, trust, orgs, extra = [], note = {} } = opts;
+      const { lanes, trust, orgs, lessons, extra = [], note = {} } = opts;
       const rows: Row[] = [];
       const summary = {
         items: { added: ch.added.items.map((i) => i.article_url), updated: ch.updated.items.map((i) => i.article_url) },
@@ -459,6 +467,7 @@ export function sqlStore(db: SqlDb) {
         lanes: lanes ? lanes.length : null,
         ...(trust ? { trust } : {}),
         ...(orgs ? { orgs } : {}),
+        ...(lessons ? { lessons } : {}),
         ...note,
       };
       // Claim the version first: if taken, the whole batch fails and rolls back.
@@ -488,6 +497,7 @@ export function sqlStore(db: SqlDb) {
         });
       }
       if (orgs) rows.push({ sql: "INSERT INTO config (key, doc) VALUES ('orgs', ?) ON CONFLICT(key) DO UPDATE SET doc = excluded.doc", args: [JSON.stringify(orgs.list)] });
+      if (lessons) rows.push({ sql: "INSERT INTO config (key, doc) VALUES ('lessons', ?) ON CONFLICT(key) DO UPDATE SET doc = excluded.doc", args: [JSON.stringify({ list: lessons.list, at })] });
       if (trust) rows.push({ sql: "INSERT INTO config (key, doc) VALUES ('trust', ?) ON CONFLICT(key) DO UPDATE SET doc = excluded.doc", args: [JSON.stringify(trust)] });
       if (lanes) rows.push({ sql: "INSERT INTO config (key, doc) VALUES ('lanes', ?) ON CONFLICT(key) DO UPDATE SET doc = excluded.doc", args: [JSON.stringify(lanes)] });
       rows.push(...extra);

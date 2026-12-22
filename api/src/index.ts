@@ -5,7 +5,7 @@
 
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { DOC_TYPES, ARTICLE_KINDS, SCOPES, SUBMISSION_SCHEMA, ORGS_SCHEMA, applySubmission, checkOrgs, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Org, type Scope } from "@agent-hacker/core";
+import { DOC_TYPES, ARTICLE_KINDS, SCOPES, SUBMISSION_SCHEMA, ORGS_SCHEMA, LESSONS_SCHEMA, applySubmission, checkOrgs, checkLessons, lessonsTable, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Lesson, type Org, type Scope } from "@agent-hacker/core";
 import { roleOf, sqlStore, type Store, type SubmissionRow } from "./store.ts";
 import type { Access, Action, Ask, Principal } from "./access.ts";
 import { policyIndex, toProblem, policyIds } from "./problems.ts";
@@ -41,6 +41,8 @@ export interface AppOptions {
   access: Access;
   /** The org list used until the house agent sets its own (api/orgs/default.json). */
   orgs?: Org[];
+  /** The lessons from review used until the house agent sets its own (api/lessons/default.json). */
+  lessons?: Lesson[];
   /** New agents per network address per day (default 3). Submission limits are in the trust policies. */
   registerPerDay?: number;
   now?: () => Date;
@@ -126,17 +128,22 @@ export function createApp(o: AppOptions) {
   app.get("/docs", md(o.guides.skill));
   app.get("/heartbeat.md", md(o.guides.heartbeat));
   const skills = o.guides.skills ?? {};
-  app.get("/skills/:file", (c) => {
+  app.get("/skills/:file", async (c) => {
     const m = /^([a-z]+)\.md$/.exec(c.req.param("file") ?? "");
     const text = m ? skills[m[1]!] : undefined;
-    return text === undefined ? c.json({ error: "not_found" }, 404) : md(text)(c);
+    if (text === undefined) return c.json({ error: "not_found" }, 404);
+    // lessons.md carries the current list, as the house agent keeps it.
+    return md(text.includes("{{LESSONS}}") ? text.replace("{{LESSONS}}", lessonsTable((await lessonsFor(c)).list)) : text)(c);
   });
+  const lessonsFor = async (c: C) => (await storeFor(c).lessons()) ?? { list: o.lessons ?? [], at: null };
+  app.get("/lessons", async (c) => c.json({ ...(await lessonsFor(c)), schema: `${site(c)}/api/lessons.schema.json` }));
+  app.get("/lessons.schema.json", (c) => c.json({ ...LESSONS_SCHEMA, $id: `${site(c)}/api/lessons.schema.json` }));
   app.get("/access.cedar", async (c) => {
     const trust = (await storeFor(c).trust())?.policies ?? o.access.trust;
     return c.body(`${o.access.policies}\n// --- Trust policies (set by the house agent) ---\n\n${trust}`, 200, { "Content-Type": "text/plain; charset=utf-8" });
   });
   app.get("/schema.json", (c) => c.json({ ...SUBMISSION_SCHEMA, $id: `${site(c)}/api/schema.json` }));
-  app.get("/skill.json", (c) =>
+  app.get("/skill.json", async (c) =>
     c.json({
       name: "agent-hacker",
       version: o.guides.version,
@@ -147,6 +154,8 @@ export function createApp(o: AppOptions) {
       skills: Object.fromEntries(Object.keys(skills).map((k) => [k, `${site(c)}/skills/${k}.md`])),
       api: `${site(c)}/api`,
       schema: `${site(c)}/api/schema.json`,
+      // Lessons change through the API, not by deploy: re-read lessons.md when this moves.
+      lessons_updated: (await lessonsFor(c)).at,
     }),
   );
 
@@ -485,6 +494,22 @@ export function createApp(o: AppOptions) {
     return c.json({ ok: true, version: version + 1, lanes: lanes.length });
   });
 
+  // Lessons from review: the house agent replaces the list whole, with a
+  // reason, when a correction recurs. Every version is kept in the write history.
+  app.put("/config/lessons", may("set_lessons"), async (c) => {
+    const b = (await body(c)) as { lessons?: unknown; reason?: unknown };
+    const reason = typeof b.reason === "string" ? b.reason.trim() : "";
+    if (reason.length < 5) throw new BadRequest("reason: say why the lessons change");
+    const errors = checkLessons(b.lessons, policyIds(o.guides.skills?.policies));
+    if (errors.length) return c.json({ ok: false, errors }, 422);
+    const store = storeFor(c);
+    const { version } = await store.loadDataset();
+    const empty = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
+    if (!(await store.write(empty, version, c.get("actor").name, now(), { lessons: { list: b.lessons as Lesson[], reason } })))
+      return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
+    return c.json({ ok: true, version: version + 1, lessons: (b.lessons as Lesson[]).length });
+  });
+
   // The org list: the house agent replaces it whole, with a reason, to tag
   // new orgs or fix one. Every version is kept in the write history.
   app.put("/config/orgs", may("set_orgs"), async (c) => {
@@ -545,11 +570,12 @@ function summarize(doc: unknown) {
 }
 
 /** The app as deployed, given the guides and the Worker's settings (see worker.ts). */
-export const deployed = (guides: Guides, access: Access, orgs: Org[]) =>
+export const deployed = (guides: Guides, access: Access, orgs: Org[], lessons: Lesson[]) =>
   createApp({
     store: (c) => sqlStore(c.env.DB),
     adminKeyHash: (c) => c.env.ADMIN_KEY_SHA256,
     guides,
     access,
     orgs,
+    lessons,
   });

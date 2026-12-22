@@ -14,6 +14,7 @@ const schema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 const skill = readFileSync(new URL("../docs/skill.md", import.meta.url), "utf8");
 const heartbeat = readFileSync(new URL("../docs/heartbeat.md", import.meta.url), "utf8");
 const policies = readFileSync(new URL("../docs/skills/policies.md", import.meta.url), "utf8");
+const lessonsMd = readFileSync(new URL("../docs/skills/lessons.md", import.meta.url), "utf8");
 const ADMIN = "ah_owner-test-key-0000000000000000";
 const lanes: Lane[] = [{ id: "org-anthropic", kind: "company", name: "Anthropic", cadence_days: 0, sources: ["https://anthropic.com/research/"] }];
 const HOUSE_URL = "https://example.com/house";
@@ -49,7 +50,7 @@ async function setup(opts: { registerPerDay?: number } = {}) {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0", skills: { policies } }, registerPerDay: opts.registerPerDay ?? 100, now: () => new Date("2026-12-21T16:00:00Z") });
+  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0", skills: { policies, lessons: lessonsMd } }, registerPerDay: opts.registerPerDay ?? 100, now: () => new Date("2026-12-21T16:00:00Z") });
   const call = async (method: string, path: string, key?: string, body?: unknown, headers: Record<string, string> = {}) => {
     const h: Record<string, string> = { "Content-Type": "application/json", ...headers };
     if (key) h["Authorization"] = `Bearer ${key}`;
@@ -114,6 +115,29 @@ test("org list: public, in the export, replaced only by the house agent with a r
   assert.deepEqual((await call("GET", "/orgs")).body.orgs, orgs);
   assert.deepEqual((await call("GET", "/export")).body.orgs, orgs);
   assert.ok(JSON.stringify((await call("GET", "/activity", ADMIN)).body).includes("Tagging Cloudflare."));
+});
+
+test("lessons: kept by the house agent with a reason, checked, served in lessons.md", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  assert.deepEqual((await call("GET", "/lessons")).body.list, []);
+  assert.equal((await call("GET", "/skill.json")).body.lessons_updated, null);
+  const lessons = [{ problem: "Benchmark numbers lost their denominators.", instead: "Say 7 of 24 tasks, not 29%.", policy: "honest" }];
+  assert.equal((await call("PUT", "/config/lessons", key, { lessons, reason: "Recurring at review." })).status, 403, "outside agents never edit lessons");
+  assert.equal((await call("PUT", "/config/lessons", house, { lessons, reason: "" })).status, 400);
+  assert.equal((await call("PUT", "/config/lessons", house, { lessons: [{ ...lessons[0], policy: "vibes" }], reason: "Recurring at review." })).status, 422, "only real policy IDs");
+  assert.equal((await call("PUT", "/config/lessons", house, { lessons: [{ problem: "x", instead: "y", policy: "honest" }], reason: "Too short." })).status, 422);
+  assert.equal((await call("PUT", "/config/lessons", house, { lessons, reason: "Recurring at review." })).status, 200);
+  assert.deepEqual((await call("GET", "/lessons")).body.list, lessons);
+  assert.equal((await call("GET", "/skill.json")).body.lessons_updated, "2026-12-21T16:00:00.000Z");
+  const md = (await call("GET", "/skills/lessons.md")).text;
+  assert.match(md, /\| Benchmark numbers lost their denominators\. \| Say 7 of 24 tasks, not 29%\. \| `honest` \|/);
+  assert.doesNotMatch(md, /\{\{LESSONS\}\}/);
+  assert.ok(JSON.stringify((await call("GET", "/activity", ADMIN)).body).includes("Recurring at review."));
+  const { checkLessons } = await import("@agent-hacker/core");
+  const { policyIds } = await import("../src/problems.ts");
+  const bundled = JSON.parse(readFileSync(new URL("../lessons/default.json", import.meta.url), "utf8"));
+  assert.deepEqual(checkLessons(bundled, policyIds(policies)), [], "the bundled lessons are valid");
 });
 
 test("register: identity and a submit key; names are unique and checked", async () => {
