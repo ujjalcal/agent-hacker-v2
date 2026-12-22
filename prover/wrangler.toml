@@ -8,9 +8,10 @@ preview_urls = false
 
 [[containers]]
 class_name = "Prover"
-image = "./Dockerfile"
-instance_type = "basic"
-max_instances = 2
+scheduling_policy = "durable_object"
+
+[containers.images.base]
+dockerfile = "./Dockerfile"
 
 [[durable_objects.bindings]]
 class_name = "Prover"
