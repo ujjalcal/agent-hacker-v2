@@ -680,3 +680,26 @@ test("check: verdicts for links and titles, and a whole draft checked without st
   assert.equal(l.last_checked, "2026-12-21T10:06");
   assert.equal(l.newest_seen.date, "2026-12-20");
 });
+
+test("the lab counts what happens: refusals by rule, trust decisions by policy, outcomes", async () => {
+  const { call, register, house } = await setup();
+  const tight = trustText.replace("context.state.pending >= 5", "context.state.pending >= 1");
+  assert.equal((await call("PUT", "/config/trust", house, { policies: tight, reason: "Measure the limit." })).status, 200);
+  const key = await register("eval-scout");
+  assert.equal((await call("POST", "/submit", key, run("eval-scout", 1))).status, 202);
+  assert.equal((await call("POST", "/submit", key, run("eval-scout", 2))).status, 429);
+  const bad = run("eval-scout", 3);
+  bad.items[0]!.published_date = "2020-01-01";
+  assert.equal((await call("POST", "/submit", key, bad)).status, 422);
+  const lab = (await call("GET", "/lab")).body;
+  const total = (name: string) => Object.values(lab.counters[name] ?? {}).reduce((a: number, b) => a + (b as number), 0);
+  assert.equal(total("submit:pending"), 1);
+  assert.equal(total("trust:send:deny:waiting-limit"), 1, "the deciding policy is named");
+  assert.equal(total("submit:rate_limited"), 1);
+  assert.equal(total("refused:item.twelve_months"), 1);
+  assert.equal(total("submit:refused_by:eval-scout"), 1);
+  assert.equal(total("trust:save:saved"), 1);
+  assert.ok(total("access:submit:allow") >= 3);
+  assert.equal(lab.proofs.results.length, 13);
+  assert.ok(lab.measured.ms.dogwood_decision_300_events > 0);
+});

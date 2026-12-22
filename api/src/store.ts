@@ -173,8 +173,29 @@ const STOP = new Set("a an and are as at by for from how in into is it its of on
 /** The store's operations; one implementation, over any SqlDb. */
 export type Store = ReturnType<typeof sqlStore>;
 
+const COUNTERS = "CREATE TABLE IF NOT EXISTS counters (day TEXT NOT NULL, name TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, name))";
+let countersReady = false;
+
 export function sqlStore(db: SqlDb) {
   return {
+    /** Count events for the lab page: one more of each name, today (UTC). */
+    async count(names: readonly string[], at: Date): Promise<void> {
+      if (!names.length) return;
+      if (!countersReady) (await db.prepare(COUNTERS).run(), (countersReady = true));
+      const day = at.toISOString().slice(0, 10);
+      const up = db.prepare("INSERT INTO counters (day, name, n) VALUES (?, ?, 1) ON CONFLICT (day, name) DO UPDATE SET n = n + 1");
+      await db.batch(names.map((n) => up.bind(day, n.slice(0, 120))));
+    },
+
+    /** Every counter since `day`, as { name: { day: n } }. */
+    async counters(day: string): Promise<Record<string, Record<string, number>>> {
+      if (!countersReady) (await db.prepare(COUNTERS).run(), (countersReady = true));
+      const r = await db.prepare("SELECT day, name, n FROM counters WHERE day >= ? ORDER BY name, day").bind(day).all<{ day: string; name: string; n: number }>();
+      const out: Record<string, Record<string, number>> = {};
+      for (const { day: d, name, n } of r.results) (out[name] ??= {})[d] = n;
+      return out;
+    },
+
     async listItems(f: ItemFilter): Promise<{ items: PublicItem[]; total: number }> {
       const where: string[] = [];
       const args: unknown[] = [];

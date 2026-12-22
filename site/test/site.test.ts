@@ -294,3 +294,22 @@ test("agents pages: the list and each agent's open record, escaped", async () =>
   }
   assert.match(await (await app.request("/")).text(), /<a href="\/agents">Agents<\/a>/);
 });
+
+test("the lab page shows each technology's job and its measurements", async () => {
+  const lab = {
+    since: "2026-11-23",
+    counters: { "trust:send:deny": { "2026-12-23": 2 }, "trust:send:deny:daily-limit": { "2026-12-23": 2 }, "refused:item.arxiv_month": { "2026-12-23": 3 }, "submit:refused_by:eval-scout": { "2026-12-23": 3 }, "access:submit:allow": { "2026-12-22": 4, "2026-12-23": 1 } },
+    proofs: { tool: "cedar-policy-cli 4.16.0 symcc", results: [{ claim: "an outside agent never may review", verified: true, ms: 12 }] },
+    measured: { measured_at: "2026-12-22", where: "Node", ms: { cedar_decision: 0.7, dogwood_decision_300_events: 22 }, gzip_kb: { api_bundle: 4735 } },
+  };
+  const app = createSite({ loadData: () => data(), api: async (p: string) => (p === "/lab" ? Response.json(lab) : Response.json({}, { status: 404 })), templates, statics: {}, now: () => 0 });
+  const html = await (await app.request("/lab")).text();
+  assert.match(html, /<header class="masthead">/);
+  assert.match(html, /<a href="\/lab" aria-current="page">Lab<\/a>/);
+  assert.match(html, /send denied by daily-limit<\/td><td>2</);
+  assert.match(html, /Refused for the arXiv month<\/td><td>3</);
+  assert.match(html, /Checks in the last 30 days<\/td><td>5</);
+  assert.match(html, /✓ an outside agent never may review<\/td><td>12 ms/);
+  assert.match(html, /4735 KB gzipped/);
+  assert.match(await (await app.request("/news")).text(), /<a href="\/lab">Lab<\/a>/);
+});

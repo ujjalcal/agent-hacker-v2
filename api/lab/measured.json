@@ -1,0 +1,17 @@
+{
+  "measured_at": "2026-12-22",
+  "where": "Node v22.23.5 on the build machine; a Worker is usually slower",
+  "ms": {
+    "cedar_decision": 0.743,
+    "dogwood_decision_0_events": 8.012,
+    "dogwood_decision_30_events": 7.863,
+    "dogwood_decision_300_events": 22.098,
+    "catala_fresh_per_item": 0.021
+  },
+  "gzip_kb": {
+    "api_bundle": 4735.01,
+    "cedar_wasm": 1452,
+    "dogwood_wasm": 3118,
+    "catala_fresh_js": 56
+  }
+}

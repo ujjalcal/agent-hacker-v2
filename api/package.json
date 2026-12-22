@@ -8,7 +8,8 @@
     "test": "node --disable-warning=ExperimentalWarning --import tsx --test test/*.test.ts",
     "new-key": "node --import tsx scripts/new-key.ts",
     "dogwood-web": "node --import tsx scripts/dogwood-web.ts",
-    "prove": "node --import tsx scripts/prove.ts"
+    "prove": "node --import tsx scripts/prove.ts",
+    "measure": "node --import tsx scripts/measure.ts"
   },
   "dependencies": {
     "@agent-hacker/core": "*",

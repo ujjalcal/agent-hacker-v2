@@ -36,10 +36,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   claims.push({ claim: "the default trust file never limits the owner or a house agent", action: "send", schema: trustSchema, args: ["implies", "--policies1", spec("!principal.registered"), "--policies2", trust] });
   const cedar = process.env.CEDAR ?? "cedar";
   const results = claims.map(({ claim, action, schema: s, args }) => {
+    const t = performance.now();
     const out = execFileSync(cedar, ["symcc", "--principal-type", "Key", "--action", `Action::"${action}"`, "--resource-type", "Site", "-s", s, ...args, "-f", "plain"], { encoding: "utf8" });
     const verified = /: VERIFIED/.test(out);
     console.log(`${verified ? "verified" : "FAILED  "}  ${claim}${verified ? "" : `\n${out}`}`);
-    return { claim, verified };
+    return { claim, verified, ms: Math.round(performance.now() - t) };
   });
   const tool = execFileSync(cedar, ["--version"], { encoding: "utf8" }).trim();
   writeFileSync(new URL("proofs.json", dir), JSON.stringify({ tool: `${tool} symcc`, files: hashes(), results }, null, 2) + "\n");

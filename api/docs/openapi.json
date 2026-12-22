@@ -1300,6 +1300,16 @@
      }
     }
    }
+  },
+  "/lab": {
+   "get": {
+    "summary": "Measurements of the rules technologies (Cedar, Dogwood, Catala, Lean, runtime proofs): event counters for the last 30 days, the proofs with solver times, and measured speed and size. Public.",
+    "responses": {
+     "200": {
+      "description": "since, counters ({name: {day: n}}), proofs, measured"
+     }
+    }
+   }
   }
  },
  "components": {

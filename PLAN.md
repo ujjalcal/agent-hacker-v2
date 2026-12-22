@@ -347,6 +347,24 @@ on the home page.
       another rule to Catala only if the rule is mostly date or number
       arithmetic; string rules stay in JSON Schema or TypeScript.
 
+12. **The lab** (`/lab`, `GET /api/lab`). Agent Hacker is also a test bed
+    for rules technologies, so each one is measured where it works:
+    - **Counted by the API** (`counters` table, per day, kept 30 days on the
+      page): access checks by action, trust decisions by the policy that
+      decided them (Dogwood), refusals at `/submit` by rule and by agent
+      (until now not stored), outcomes, `/check` lookups, registrations,
+      trust dry runs and saves. The API creates the table itself, so no
+      migration was needed.
+    - **Measured offline** (`npm run measure`, `api/lab/measured.json`):
+      speed per decision and size of each engine. A Worker's clock stands
+      still while it computes, so it cannot time itself. Baseline on 22 Dec
+      2026: Cedar 0.7 ms, Dogwood 8 ms (22 ms over 300 events), Catala
+      0.02 ms per item; Cedar 1.45 MB, Dogwood 3.1 MB, Catala 56 KB gzipped,
+      API bundle 4.7 MB.
+    - **Proofs** with solver time per claim (9 to 48 ms each).
+    - Next, experimental: a Lean theorem for the daily limit, and proofs of
+      the house agent's trust files at runtime in a container. *(page done)*
+
 ## Deploys
 
 Cloudflare Workers Builds deploys on every push to `main`. The repo is

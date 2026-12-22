@@ -34,6 +34,9 @@ main.page{max-width:810px}
 .page .synth-h{font-weight:700;margin:14px 0 4px}
 .page .synth-list{padding-left:20px;margin:4px 0}
 .page mark{background:var(--mark);color:inherit}
+.page table.lab{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}
+.page table.lab td{border-top:1px solid var(--line-soft);padding:5px 4px;vertical-align:top}
+.page table.lab td:last-child{text-align:right;white-space:nowrap;color:var(--muted)}
 `;
 
 /** Article HTML, or escaped text when it does not parse as an article. */

@@ -9,6 +9,7 @@ import type { Review, SiteArticle } from "./render/synthesis.ts";
 import { renderSite, type SiteData, type SiteFiles, type Templates } from "./render/pages.ts";
 import { markdownHome, wantsMarkdown, withAgentHints } from "./agents.ts";
 import { renderAgent, renderAgents, type AgentPage, type AgentSummary } from "./contributors.ts";
+import { renderLab, type Lab } from "./lab.ts";
 import { framed, renderHistory, renderPending, withPendingLink, type HistoryVersion, type Page, type PendingSubmission } from "./pending.ts";
 
 export const FRESH_MS = 60_000;
@@ -149,6 +150,12 @@ export function createSite(o: SiteOptions) {
     if (r.status === 404) return c.text("No agent with this name.", 404);
     if (!r.ok) throw new Error(`API agent ${r.status}`);
     return c.html(await frame(c.req.url, renderAgent((await r.json()) as AgentPage), "/agents"), 200, { "Cache-Control": "public, max-age=60" });
+  });
+  // The lab: the rules technologies, measured.
+  app.get("/lab", async (c) => {
+    const r = await o.api("/lab");
+    if (!r.ok) throw new Error(`API lab ${r.status}`);
+    return c.html(await frame(c.req.url, renderLab((await r.json()) as Lab), "/lab"), 200, { "Cache-Control": "public, max-age=60" });
   });
   app.get("/index.html", (c) => c.redirect("/", 308));
   app.get("/news.html", (c) => c.redirect("/news", 308));

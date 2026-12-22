@@ -14,7 +14,9 @@
     "scripts",
     "orgs/*.json",
     "lessons/*.json",
-    "docs/*.json"
+    "docs/*.json",
+    "access/*.json",
+    "lab/*.json"
   ],
   "references": [
     {

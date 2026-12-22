@@ -44,8 +44,15 @@ export interface Ask {
   at?: Date;
 }
 
+/** A decision, and the trust policies (by @id) that decided it, when trust was asked. */
+export interface Decision {
+  allowed: boolean;
+  by: string[];
+}
+
 export interface Access {
   allows(p: Principal, action: Action, ask?: Ask): boolean;
+  decide(p: Principal, action: Action, ask?: Ask): Decision;
   /** The fixed policies, as text. */
   policies: string;
   /** The default trust policies, used until the house agent sets its own. */
@@ -72,6 +79,10 @@ export const currentTrust = (trust: string) => trust.replace(/\bcontext\.(pendin
 
 const seconds = (d: string | Date) => Math.floor(new Date(d).getTime() / 1000);
 
+/** Each policy's @id, in source order (Dogwood reports deciding policies by index). */
+export const policyIds = (source: string) =>
+  [...source.replace(/\/\/.*$/gm, "").matchAll(/((?:@\w+\("[^"]*"\)\s*)*)\b(?:permit|forbid)\s*\(/g)].map((m, i) => /@id\("([^"]*)"\)/.exec(m[1]!)?.[1] ?? `policy${i}`);
+
 /** An Access backed by Cedar (fixed policies) and Dogwood (trust). Any error denies (fails closed). */
 export function policyAccess(
   cedar: Cedar,
@@ -94,14 +105,15 @@ export function policyAccess(
     });
     return answer.type === "success" && answer.response.decision === "allow" && answer.response.diagnostics.errors.length === 0;
   };
-  const trusted = (p: Principal, action: Action, ask: Ask) => {
+  const trusted = (p: Principal, action: Action, ask: Ask): Decision => {
     const key = { type: "Key", id: p.name };
     const site = { type: "Site", id: "news" };
     const entities = [{ ...key, attrs: { name: p.name, scope: p.scope, registered: p.registered } }, { ...site, attrs: {} }];
     const input = { agent: p.name };
     let auth: DogwoodAuthorizer | undefined;
+    const source = MAY_SEND + currentTrust(ask.trust ?? files.trust);
     try {
-      auth = new dogwood.DogwoodAuthorizer(MAY_SEND + currentTrust(ask.trust ?? files.trust), files.trustSchema, files.events);
+      auth = new dogwood.DogwoodAuthorizer(source, files.trustSchema, files.events);
       let last = 0;
       for (const h of ask.history ?? []) {
         last = Math.max(last, seconds(h.at));
@@ -118,17 +130,19 @@ export function policyAccess(
         logged: { input },
         entities,
       });
-      return d?.allowed === true;
+      const ids = policyIds(source);
+      return { allowed: d?.allowed === true, by: (d?.determining_rules ?? []).map((i) => ids[i] ?? `policy${i}`) };
     } catch {
-      return false;
+      return { allowed: false, by: ["error"] };
     } finally {
       auth?.free();
     }
   };
-  const allows: Access["allows"] = (p, action, ask = {}) => {
+  const decide: Access["decide"] = (p, action, ask = {}) => {
     // The trust file is for outside agents only; it never limits the owner or the house agent.
-    if (!TRUST_ACTIONS.has(action) || !p.registered) return base(p, action, ask.resource);
-    return action === "send" ? base(p, action, ask.resource) && trusted(p, action, ask) : trusted(p, action, ask);
+    if (!TRUST_ACTIONS.has(action) || !p.registered) return { allowed: base(p, action, ask.resource), by: [] };
+    if (action === "send" && !base(p, action, ask.resource)) return { allowed: false, by: [] };
+    return trusted(p, action, ask);
   };
   const check = (trust: string): string[] => {
     if (trust.length > 20000) return ["trust policies must be at most 20,000 characters"];
@@ -139,5 +153,5 @@ export function policyAccess(
       return [((e as { diagnostic?: { message?: string } }).diagnostic?.message ?? String(e))];
     }
   };
-  return { allows, policies: files.policies, trust: files.trust, check };
+  return { allows: (p, action, ask) => decide(p, action, ask).allowed, decide, policies: files.policies, trust: files.trust, check };
 }

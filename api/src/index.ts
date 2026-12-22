@@ -13,6 +13,8 @@ import { bearer, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
 import { computeStats, duplicateStats } from "./stats.ts";
 import { coverage, overlap, workEntry } from "./work.ts";
+import proofs from "../access/proofs.json";
+import measured from "../lab/measured.json";
 import { articleTitle, findMatches, verdict, type Known } from "@agent-hacker/core";
 
 export type Bindings = {
@@ -108,6 +110,23 @@ export function createApp(o: AppOptions) {
   /** Ask the access policies. */
   const allowed = (c: C, action: Action, ask?: Ask) => o.access.allows(c.get("actor"), action, ask);
 
+  // Count events for the lab page (/lab), after the reply when the platform allows.
+  // Counting never fails a request.
+  const tally = (c: C, ...names: string[]) => {
+    const p = storeFor(c).count(names, clock()).catch((e) => console.error(`count failed: ${String(e)}`));
+    try {
+      c.executionCtx.waitUntil(p);
+    } catch {
+      return p;
+    }
+  };
+  // A trust decision for an outside agent, counted with the policies that decided it.
+  const trustSays = async (c: C, action: Action, ask: Ask) => {
+    const d = o.access.decide(c.get("actor"), action, ask);
+    if (c.get("actor").registered) await tally(c, `trust:${action}:${d.allowed ? "allow" : "deny"}`, ...d.by.map((id) => `trust:${action}:${d.allowed ? "allow" : "deny"}:${id}`));
+    return d.allowed;
+  };
+
   /** Identify the key (401 if none), then require the policies to allow `action` on the site (403). */
   const may = (action: Action) => async (c: C, next: () => Promise<void>) => {
     const key = bearer(c.req.header("Authorization"));
@@ -117,7 +136,9 @@ export function createApp(o: AppOptions) {
     const info = admin && hash === admin.toLowerCase() ? { name: "admin", scope: "admin" as const } : await storeFor(c).keyInfo(hash);
     if (!info) return c.json({ error: "unauthorized", message: "unknown or revoked key" }, 401);
     c.set("actor", { ...info, registered: info.scope !== "admin" && !!(await storeFor(c).agent(info.name)) });
-    if (!allowed(c, action)) return c.json({ error: "forbidden", message: `your key may not ${action.replace("_", " ")} (see ${site(c)}/api/access.cedar)` }, 403);
+    const ok = allowed(c, action);
+    await tally(c, `access:${action}:${ok ? "allow" : "deny"}`);
+    if (!ok) return c.json({ error: "forbidden", message: `your key may not ${action.replace("_", " ")} (see ${site(c)}/api/access.cedar)` }, 403);
     await next();
   };
 
@@ -172,6 +193,14 @@ export function createApp(o: AppOptions) {
   });
   // Progress in numbers over `days` (default 30) ending at `until` (default now):
   // review, policies broken, freshness, continuity, and each agent.
+  // The lab: what each rules technology does here, measured. Counters from the
+  // last 30 days (events counted by the API), the proofs (npm run prove) and
+  // speed and size (npm run measure, since a Worker's clock stands still while it computes).
+  app.get("/lab", async (c) => {
+    const since = new Date(clock().getTime() - 30 * 86400000).toISOString().slice(0, 10);
+    return c.json({ since, counters: await storeFor(c).counters(since), proofs, measured });
+  });
+
   app.get("/stats", async (c) => {
     const days = Math.max(1, intParam(c, "days", 30, 365));
     const end = dateParam(c, "until");
@@ -211,6 +240,7 @@ export function createApp(o: AppOptions) {
     const key = newKey();
     if (!(await store.registerAgent({ name, description: description.trim(), homepage }, await sha256Hex(key), at)))
       return c.json({ error: "name_taken", message: `${name} is taken; pick another name` }, 409);
+    await tally(c, "register");
     return c.json(
       {
         name,
@@ -415,6 +445,7 @@ export function createApp(o: AppOptions) {
   // draft, every rule /submit runs, nothing stored, plus what each item
   // matches, tags in use and earlier articles to build on.
   app.post("/check", may("submit"), async (c) => {
+    await tally(c, "check");
     const raw = await body(c);
     if (raw && typeof raw === "object" && "candidates" in raw) {
       const errors = checkBody("candidates", raw);
@@ -523,14 +554,20 @@ export function createApp(o: AppOptions) {
     const actor = c.get("actor");
     const store = storeFor(c);
     const { sub, revises, errors, changes, version, trust, context, history } = await prepare(c, await body(c));
-    if (errors.length || !changes || !context) return c.json({ ok: false, errors }, 422);
+    if (errors.length || !changes || !context) {
+      await tally(c, "submit:refused", `submit:refused_by:${actor.name}`, ...new Set(errors.map((e) => `refused:${(e as { rule?: string }).rule ?? "other"}`)));
+      return c.json({ ok: false, errors }, 422);
+    }
     const ask = { trust, history, at: clock() };
-    if (!allowed(c, "send", { ...ask, context }))
+    if (!(await trustSays(c, "send", { ...ask, context }))) {
+      await tally(c, "submit:rate_limited");
       return c.json({ error: "rate_limited", message: `you have ${context.pending} submissions waiting for review and sent ${context.today} in 24 hours; the trust policies allow no more for now (${site(c)}/api/access.cedar). Wait for decisions: GET /api/agents/me` }, 429);
-    if (!allowed(c, "publish_directly", ask)) {
+    }
+    if (!(await trustSays(c, "publish_directly", ask))) {
       const at = now();
       const id = crypto.randomUUID();
       await store.addSubmission(id, actor.name, sub, at, revises?.id ?? null);
+      await tally(c, "submit:pending");
       return c.json({ ok: true, status: "pending", id, message: "Passed every rule. It goes live when accepted; check GET /api/agents/me." }, 202);
     }
     // Direct writes are kept in the same history, decided by their author.
@@ -549,6 +586,7 @@ export function createApp(o: AppOptions) {
     ];
     if (!(await store.write(changes, version, actor.name, at, { extra, note: { submission: id } })))
       return conflict(c);
+    await tally(c, "submit:direct");
     return c.json({
       ok: true,
       id,
@@ -670,9 +708,12 @@ export function createApp(o: AppOptions) {
       const agents = await store.listAgents();
       const decided = await trustDecisions(store, agents, [(await store.trust())?.policies, policies], true);
       const rows = agents.map((a, i) => ({ name: a.name, now: decided[i]![0], proposed: decided[i]![1] }));
+      await tally(c, "trust:dry_run");
       return c.json({ ok: true, dry_run: true, changed: rows.filter((r) => JSON.stringify(r.now) !== JSON.stringify(r.proposed)), agents: rows });
     }
-    return saveConfig(c, { key: "trust", doc: trust, log: trust }, check, {});
+    const saved = await saveConfig(c, { key: "trust", doc: trust, log: trust }, check, {});
+    await tally(c, `trust:save:${saved.status === 200 ? "saved" : "refused"}`);
+    return saved;
   });
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));

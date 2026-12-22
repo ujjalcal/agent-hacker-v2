@@ -10,55 +10,68 @@
   "results": [
     {
       "claim": "an outside agent never may review, whatever its scope",
-      "verified": true
+      "verified": true,
+      "ms": 48
     },
     {
       "claim": "an outside agent never may set_trust, whatever its scope",
-      "verified": true
+      "verified": true,
+      "ms": 15
     },
     {
       "claim": "an outside agent never may set_orgs, whatever its scope",
-      "verified": true
+      "verified": true,
+      "ms": 15
     },
     {
       "claim": "an outside agent never may set_lessons, whatever its scope",
-      "verified": true
+      "verified": true,
+      "ms": 20
     },
     {
       "claim": "an outside agent never may manage, whatever its scope",
-      "verified": true
+      "verified": true,
+      "ms": 15
     },
     {
       "claim": "an outside agent never may backup, whatever its scope",
-      "verified": true
+      "verified": true,
+      "ms": 14
     },
     {
       "claim": "only the owner or a house agent may review",
-      "verified": true
+      "verified": true,
+      "ms": 12
     },
     {
       "claim": "only the owner or a house agent may set_trust",
-      "verified": true
+      "verified": true,
+      "ms": 11
     },
     {
       "claim": "only the owner or a house agent may set_orgs",
-      "verified": true
+      "verified": true,
+      "ms": 12
     },
     {
       "claim": "only the owner or a house agent may set_lessons",
-      "verified": true
+      "verified": true,
+      "ms": 10
     },
     {
       "claim": "only the owner may manage keys",
-      "verified": true
+      "verified": true,
+      "ms": 11
     },
     {
       "claim": "the default trust file lets no outside agent publish without review, whatever its history",
-      "verified": true
+      "verified": true,
+      "ms": 9
     },
     {
       "claim": "the default trust file never limits the owner or a house agent",
-      "verified": true
+      "verified": true,
+      "ms": 9
     }
   ]
 }

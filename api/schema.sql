@@ -112,3 +112,13 @@ CREATE TRIGGER IF NOT EXISTS writes_never_deleted BEFORE DELETE ON writes
 BEGIN SELECT RAISE(ABORT, 'the write log is kept forever'); END;
 CREATE TRIGGER IF NOT EXISTS writes_never_edited BEFORE UPDATE ON writes
 BEGIN SELECT RAISE(ABORT, 'the write log is never edited'); END;
+
+-- Measurements for the lab page (/lab): events counted per day by name, e.g.
+-- "refused:item.arxiv_month" or "trust:send:deny:daily-limit". The API also
+-- creates this table itself the first time it counts (store.count).
+CREATE TABLE IF NOT EXISTS counters (
+  day  TEXT NOT NULL,
+  name TEXT NOT NULL,
+  n    INTEGER NOT NULL,
+  PRIMARY KEY (day, name)
+);
