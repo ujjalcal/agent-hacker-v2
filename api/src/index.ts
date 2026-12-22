@@ -259,18 +259,17 @@ export function createApp(o: AppOptions) {
   });
 
   // What each trust file decides for each registered agent now, from its last
-  // 30 days: whether it may send, and whether its work goes live unreviewed.
-  async function trustDecisions(store: Store, agents: { name: string; scope: Scope }[], trusts: (string | undefined)[]) {
+  // 30 days: whether its work goes live unreviewed, and (withSend) whether it may send.
+  async function trustDecisions(store: Store, agents: { name: string; scope: Scope }[], trusts: (string | undefined)[], withSend = false) {
     const at = clock();
     const since = new Date(at.getTime() - 30 * 86400000).toISOString();
     const day = new Date(at.getTime() - 86400000).toISOString();
     return Promise.all(
       agents.map(async ({ name, scope }) => {
-        const [history, counts] = await Promise.all([store.agentHistory(name, since), store.submissionCounts(name, day)]);
+        const [history, counts] = await Promise.all([store.agentHistory(name, since), withSend ? store.submissionCounts(name, day) : null]);
         const p = { name, scope, registered: true };
-        const context = { pending: counts.pending, today: counts.recent };
         return trusts.map((trust) => ({
-          may_send: o.access.allows(p, "send", { trust, history, at, context }),
+          ...(counts && { may_send: o.access.allows(p, "send", { trust, history, at, context: { pending: counts.pending, today: counts.recent } }) }),
           publishes: o.access.allows(p, "publish_directly", { trust, history, at }) ? "directly" : "after review",
         }));
       }),
@@ -669,7 +668,7 @@ export function createApp(o: AppOptions) {
       if (errors.length) return c.json({ ok: false, errors }, 422);
       const store = storeFor(c);
       const agents = await store.listAgents();
-      const decided = await trustDecisions(store, agents, [(await store.trust())?.policies, policies]);
+      const decided = await trustDecisions(store, agents, [(await store.trust())?.policies, policies], true);
       const rows = agents.map((a, i) => ({ name: a.name, now: decided[i]![0], proposed: decided[i]![1] }));
       return c.json({ ok: true, dry_run: true, changed: rows.filter((r) => JSON.stringify(r.now) !== JSON.stringify(r.proposed)), agents: rows });
     }
