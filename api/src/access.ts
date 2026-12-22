@@ -52,7 +52,8 @@ export function cedarAccess(cedar: Cedar, files: { policies: string; trust: stri
     const principal = { type: "Key", id: p.name };
     const { resource, context = { pending: 0, today: 0 } } = ask;
     const target = resource ? { type: "Submission", id: resource.submission } : { type: "Site", id: "news" };
-    const policies = TRUST_ACTIONS.has(action) ? `${files.policies}\n${ask.trust ?? files.trust}` : files.policies;
+    // The trust policies are for outside agents only; they never limit the owner or the house agent.
+    const policies = TRUST_ACTIONS.has(action) && p.registered ? `${files.policies}\n${ask.trust ?? files.trust}` : files.policies;
     const answer = cedar.isAuthorized({
       principal,
       action: { type: "Action", id: action },

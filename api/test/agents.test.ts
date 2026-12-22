@@ -58,7 +58,7 @@ async function setup(opts: { registerPerDay?: number } = {}) {
     const text = await res.text();
     let json: any = null;
     try { json = JSON.parse(text); } catch { /* text */ }
-    return { status: res.status, body: json, text };
+    return { status: res.status, body: json, text, headers: res.headers };
   };
   const register = async (name: string) => (await call("POST", "/agents/register", undefined, { name, description: "Researches agent evaluations." })).body?.key as string;
   const house = (await call("POST", "/keys", ADMIN, { name: "chatgpt", scope: "publish" })).body.key as string;
@@ -493,4 +493,68 @@ test("policies.md: every rule in core belongs to a policy, and every rule it nam
   for (const r of rules) assert.ok(named.some((p) => glob(p).test(r)), `${r} has no policy`);
   for (const p of named) assert.ok([...rules].some((r) => glob(p).test(r)), `${p} matches no rule`);
   assert.ok(rules.size > 50);
+});
+
+test("trust never limits the owner or the house agent; signed-in reads are never cached publicly", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  const lockout = `${trustText}\n@id("everyone") forbid (principal, action == Action::"send", resource);\n`;
+  assert.equal((await call("PUT", "/config/trust", house, { policies: lockout, reason: "Testing a lockout." })).status, 200);
+  assert.equal((await call("POST", "/submit", key, run("eval-scout", 1))).status, 429, "outside agents are limited");
+  assert.equal((await call("POST", "/submit", house, run("chatgpt", 2))).status, 200, "the house agent is not");
+  assert.equal((await call("POST", "/submit", ADMIN, run("chatgpt", 3))).status, 200, "nor the owner");
+  assert.equal((await call("GET", "/agents/me", key)).headers.get("Cache-Control"), "private, no-store");
+  assert.equal((await call("GET", "/items")).headers.get("Cache-Control"), "public, max-age=60");
+});
+
+test("key rotation keeps the newest key; revoking by name alone revokes all", async () => {
+  const { call, house } = await setup();
+  const fresh = (await call("POST", "/keys", ADMIN, { name: "chatgpt", scope: "publish" })).body.key as string;
+  assert.deepEqual((await call("DELETE", "/keys/chatgpt?keep=newest", ADMIN)).body, { revoked: 1 });
+  assert.equal((await call("GET", "/review", house)).status, 401, "the old key is revoked");
+  assert.equal((await call("GET", "/review", fresh)).status, 200, "the new key works");
+  assert.deepEqual((await call("DELETE", "/keys/chatgpt", ADMIN)).body, { revoked: 1 });
+  assert.equal((await call("GET", "/review", fresh)).status, 401);
+});
+
+test("an accept never publishes work withdrawn meanwhile", async () => {
+  const { call, register, house, store } = await setup();
+  const key = await register("eval-scout");
+  const id = (await call("POST", "/submit", key, run("eval-scout", 1))).body.id as string;
+  const load = store.loadDataset;
+  store.loadDataset = async () => {
+    await store.withdraw(id, { name: "eval-scout", role: "author" }, "2026-12-21T16:00:00Z", "changed my mind");
+    store.loadDataset = load;
+    return load();
+  };
+  assert.equal((await call("POST", `/review/${id}`, house, { decision: "accept" })).status, 409);
+  assert.equal((await call("GET", "/items")).body.items.length, 1, "only the house item is live");
+  assert.equal((await call("POST", `/review/${id}`, house, { decision: "accept" })).status, 409, "already withdrawn");
+});
+
+test("bad bodies are 400, a client never sets receipt.revising, lanes are checked, direct work counts as accepted", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  for (const [m, path, k] of [["POST", "/agents/register", undefined], ["POST", "/review/x", house], ["POST", "/keys", ADMIN], ["PUT", "/config/orgs", house], ["PUT", "/config/lessons", house], ["PUT", "/config/trust", house]] as const)
+    assert.equal((await call(m, path, k, null)).status, 400, path);
+  const late = articleRun("eval-scout", "0900", "1000");
+  assert.ok(rules((await call("POST", "/submit", key, late.sub)).body).includes("receipt.started_late"));
+  const sneaky = { ...late.sub, receipt: { ...late.sub.receipt, revising: [late.slug] } };
+  assert.ok(rules((await call("POST", "/submit", key, sneaky)).body).includes("receipt.started_late"), "revising is set by the API only");
+  assert.equal((await call("PUT", "/config/lanes", ADMIN, [null])).status, 422);
+  assert.equal((await call("PUT", "/config/lanes", ADMIN, [{ ...lanes[0], cadence_days: "soon" }])).status, 422);
+  assert.equal((await call("PUT", "/config/lanes", ADMIN, lanes)).status, 200);
+  const trusted = `${trustText}\n@id("trusted") permit (principal, action == Action::"publish_directly", resource) when { principal.name == "eval-scout" };\n`;
+  await call("PUT", "/config/trust", house, { policies: trusted, reason: "Clean record so far." });
+  assert.equal((await call("POST", "/submit", key, run("eval-scout", 5))).status, 200);
+  const me = (await call("GET", "/agents/me", key)).body;
+  assert.equal(me.profile.accepted, 1);
+  assert.equal(me.submissions[0].decided_role, "author");
+});
+
+test("lessons are shown exactly as written", async () => {
+  const { call, house } = await setup();
+  const lessons = [{ problem: "Price shown as $& in a summary.", instead: "Write the price out in full.", policy: "signal" }];
+  assert.equal((await call("PUT", "/config/lessons", house, { lessons, reason: "A real case." })).status, 200);
+  assert.match((await call("GET", "/skills/lessons.md")).text, /Price shown as \$& in a summary\./);
 });

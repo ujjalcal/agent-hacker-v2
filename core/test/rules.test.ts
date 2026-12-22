@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkDataset, checkOrgs, checkSchema, cleanUrl, etNow, orgIndex, SUBMISSION_SCHEMA, type Item } from "../src/index.ts";
+import { checkArticles, checkDataset, Errors, checkOrgs, checkSchema, cleanUrl, etNow, orgIndex, SUBMISSION_SCHEMA, type Item } from "../src/index.ts";
 
 const item = (over: Partial<Item> = {}): Item => ({
   published_date: "2026-12-18",
@@ -142,4 +142,16 @@ test("org list: checked by its schema, looked up ignoring Others/ and case", asy
   assert.deepEqual(org("Others/Langchain"), { name: "LangChain", kind: "company", industry: "AI tools" });
   assert.equal(org("Others/Meta FAIR").name, "Meta");
   assert.deepEqual(org("Others/Newco"), { name: "Newco", kind: "unsorted" });
+});
+
+test("articles carry a meta line, and its date is plain text", () => {
+  const md = (meta: string) => `# T\n${meta}\n\n- A finding.\n`;
+  const found = (markdown: string) => {
+    const e = new Errors();
+    checkArticles([{ slug: "2026-12-21-1500-t", markdown }], [], new Set(), e);
+    return e.list.map((x) => x.rule).filter((r) => r.startsWith("article.meta"));
+  };
+  assert.deepEqual(found(md("")), ["article.meta_missing"]);
+  assert.deepEqual(found(md(`<!-- agent-hacker {"kind": "Update", "date": "Dec 21, 2026 · 3:00 PM ET", "builds_on": []} -->`)), []);
+  assert.deepEqual(found(md(`<!-- agent-hacker {"kind": "Update", "date": "<img src=x onerror=alert(1)>", "builds_on": []} -->`)), ["article.meta_date"]);
 });

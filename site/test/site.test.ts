@@ -231,3 +231,32 @@ test("news data names each org cleanly, with its kind and industry", async () =>
   // The deployed site reads the list from the API's export.
   assert.deepEqual(siteData({ items: [], articles: [], orgs: d.orgs }).orgs, d.orgs);
 });
+
+test("article data never closes the page's script, and the date line is escaped", async () => {
+  const d = await data("x </script><script>alert(1)</script>");
+  d.articles[0]!.markdown = d.articles[0]!.markdown.replace("Dec 19, 2026 · 9:05 PM ET", "<img src=x onerror=alert(2)>");
+  const html = await (await site(async () => d).request("/")).text();
+  assert.doesNotMatch(html, /<\/script><script>alert/);
+  assert.doesNotMatch(html, /<img src=x/);
+  assert.match(html, /&lt;img src=x onerror=alert\(2\)&gt;/);
+});
+
+test("a malformed article or an unknown type leaves the rest of the site up", async () => {
+  const d = await data();
+  d.articles.push({ slug: "2026-12-20-0900-broken", markdown: "# Broken\n\nNo meta line, no bullets.\n" });
+  d.items[0] = { ...d.items[0]!, doc_type: "Podcast" as never };
+  const r = await site(async () => d).request("/");
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /Durable Runs/);
+});
+
+test("while the API is down, the last render is served and the API is asked once a minute, not on every request", async () => {
+  const clock = { t: 0 };
+  let calls = 0, up = true;
+  const app = site(async () => (calls++, up ? data() : Promise.reject(new Error("down"))), clock);
+  await app.request("/");
+  up = false;
+  clock.t = FRESH_MS + 1;
+  for (let i = 0; i < 5; i++) assert.equal((await app.request("/")).status, 200);
+  assert.equal(calls, 2);
+});

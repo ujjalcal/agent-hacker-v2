@@ -194,7 +194,15 @@ export function loadSyntheses(articles: readonly SiteArticle[]): ParsedSynth[] {
     const [d, t, builds] = heads.get(slug)!;
     for (const b of builds) (kids.get(b) ?? kids.set(b, []).get(b)!).push([d, slug, t]);
   }
-  const out = articles.map((a) => parseSynthesis(a, kids.get(a.slug) ?? []));
+  // One malformed article is left out and logged; it never takes the site down.
+  const out = articles.flatMap((a) => {
+    try {
+      return [parseSynthesis(a, kids.get(a.slug) ?? [])];
+    } catch (err) {
+      console.error(`skipped article: ${String(err)}`);
+      return [];
+    }
+  });
   out.sort((x, y) => cmpTuple([y.fileDate, y.minutes, -(kindRule(y.kind)?.rank ?? 4), y.slug], [x.fileDate, x.minutes, -(kindRule(x.kind)?.rank ?? 4), x.slug]));
   return out;
 }

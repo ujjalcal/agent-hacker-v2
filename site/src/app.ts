@@ -60,8 +60,11 @@ export function createSite(o: SiteOptions) {
         return f;
       })
       .catch((err) => {
-        if (cache) return cache.files; // API down: keep serving the last good render
-        throw err;
+        if (!cache) throw err;
+        // API down: keep serving the last good render, and try again in a minute, not on every request.
+        console.error(`render failed: ${String(err)}`);
+        cache = { at: now(), files: cache.files };
+        return cache.files;
       })
       .finally(() => (pending = null));
     return pending;

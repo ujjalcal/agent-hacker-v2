@@ -233,11 +233,14 @@ export function sqlStore(db: SqlDb) {
       return r.results;
     },
 
-    /** Revoke every active key with this name; returns how many. */
-    async revokeKeys(name: string, at: string): Promise<number> {
-      const before = await db.prepare("SELECT count(*) AS n FROM keys WHERE name = ? AND revoked_at IS NULL").bind(name).first<{ n: number }>();
-      await db.prepare("UPDATE keys SET revoked_at = ? WHERE name = ? AND revoked_at IS NULL").bind(at, name).run();
-      return before?.n ?? 0;
+    /** Revoke the active keys with this name (all but the newest, to rotate); returns how many. */
+    async revokeKeys(name: string, at: string, keepNewest = false): Promise<number> {
+      const keep = keepNewest ? " AND key_hash <> (SELECT key_hash FROM keys WHERE name = ? AND revoked_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1)" : "";
+      const args = keepNewest ? [at, name, name] : [at, name];
+      const where = `WHERE name = ? AND revoked_at IS NULL${keep}`;
+      const n = await db.prepare(`SELECT count(*) AS n FROM keys ${where}`).bind(...args.slice(1)).first<{ n: number }>();
+      await db.prepare(`UPDATE keys SET revoked_at = ? ${where}`).bind(...args).run();
+      return n?.n ?? 0;
     },
 
     /** Create an agent and its submit key together. False if the name is taken. */

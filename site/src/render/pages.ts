@@ -7,7 +7,8 @@ import { loadSyntheses, publicSynth, type ParsedSynth, type SiteArticle } from "
 import { addDays, cmpTuple, esc, fmtDate } from "./html.ts";
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-const dumps = (v: unknown): string => JSON.stringify(v);
+// JSON safe inside a <script>: "<" is escaped, so data can never close the tag.
+const dumps = (v: unknown): string => JSON.stringify(v).replaceAll("<", "\\u003c");
 
 export const EMBED_MAX = 60;
 export const EMBED_DAYS = 30;
@@ -111,7 +112,7 @@ function replaceVar(text: string, name: string, json: string): string {
 /** The home page with `s` as the open article. */
 function openAt(text: string, s: ParsedSynth, body: string): string {
   return text
-    .replace(/(<span class="kicker" id="synthKicker">)[^<]*/g, (_m, a: string) => a + synthLabel(s))
+    .replace(/(<span class="kicker" id="synthKicker">)[^<]*/g, (_m, a: string) => a + esc(synthLabel(s)))
     .replace(/(<h2 id="synthTitle">)[^<]*/g, (_m, a: string) => a + esc(s.title))
     .replace(/(<div id="synthBody">)[\s\S]*?(\n<\/div>\n<\/section>)/g, (_m, a: string, b: string) => a + "\n" + body + b);
 }
@@ -168,12 +169,8 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
   text = t.news.replace(/var REF="[^"]*", YEST="[^"]*", WEEKSTART="[^"]*";/g, () => `var REF="${ref}", YEST="${yest}", WEEKSTART="${week}";`);
   const counts = new Map<string, number>();
   for (const r of rows) counts.set(r.doc_type, (counts.get(r.doc_type) ?? 0) + 1);
-  const unknown = [...counts.keys()].filter((k) => !(DOC_TYPES as readonly string[]).includes(k));
-  if (unknown.length) throw new Error(`unknown doc_type(s) ${unknown.join(", ")}`);
-  for (const dt of DOC_TYPES) {
-    if (!text.includes(`data-v="${dt}"`)) throw new Error(`news.html missing filter chip for ${dt}`);
-    if (!counts.has(dt)) counts.set(dt, 0);
-  }
+  // A type without a chip (one added before the site redeploys) just has no filter button.
+  for (const dt of DOC_TYPES) if (!counts.has(dt)) counts.set(dt, 0);
   counts.set("all", rows.length);
   for (const [v, c] of counts) {
     const re = new RegExp(`(data-v="${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*>[^<]*<span class="n">)\\d+`, "g");

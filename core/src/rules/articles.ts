@@ -77,7 +77,10 @@ export function checkArticles(
     const title = articleTitle(a.markdown);
     if (title === null) e.add("article.title_missing", `${name}: missing H1 headline`, a.slug);
 
-    if (!META.test(a.markdown)) continue;
+    if (!META.test(a.markdown)) {
+      e.add("article.meta_missing", `${name}: missing the <!-- agent-hacker {...} --> meta line`, a.slug);
+      continue;
+    }
     let meta: Record<string, unknown>;
     try {
       meta = articleMeta(a.markdown)!;
@@ -85,6 +88,9 @@ export function checkArticles(
       e.add("article.meta_json", `${name}: bad agent-hacker meta JSON`, a.slug);
       continue;
     }
+    // Shown as the line above the headline: plain text such as "Dec 21, 2026 · 2:30 PM ET".
+    if (meta.date !== undefined && (typeof meta.date !== "string" || !/^[A-Za-z0-9 ,.:·-]{1,80}$/.test(meta.date)))
+      e.add("article.meta_date", `${name}: meta date must be plain text like "Dec 21, 2026 · 2:30 PM ET"`, a.slug);
     const kind = meta.kind;
     const topic = parts.topic;
     const rule = kindRule(kind);

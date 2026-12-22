@@ -5,7 +5,7 @@
 
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { DOC_TYPES, ARTICLE_KINDS, SCOPES, SUBMISSION_SCHEMA, ORGS_SCHEMA, LESSONS_SCHEMA, applySubmission, checkOrgs, checkLessons, lessonsTable, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Lesson, type Org, type Scope } from "@agent-hacker/core";
+import { DOC_TYPES, ARTICLE_KINDS, SCOPES, SUBMISSION_SCHEMA, ORGS_SCHEMA, LESSONS_SCHEMA, applySubmission, checkOrgs, checkLessons, checkLanes, lessonsTable, checkDataset, itemId, publicItem, stripSignature, type Item, type Lane, type Lesson, type Org, type Scope } from "@agent-hacker/core";
 import { roleOf, sqlStore, type Store, type SubmissionRow } from "./store.ts";
 import type { Access, Action, Ask, Principal } from "./access.ts";
 import { policyIndex, toProblem, policyIds } from "./problems.ts";
@@ -90,7 +90,8 @@ export function createApp(o: AppOptions) {
   app.use("*", cors({ origin: "*", allowMethods: ["GET", "POST"] }));
   app.use("*", async (c, next) => {
     await next();
-    if (c.req.method === "GET" && c.res.status === 200) c.header("Cache-Control", "public, max-age=60");
+    if (c.req.method === "GET" && c.res.status === 200)
+      c.header("Cache-Control", c.req.header("Authorization") ? "private, no-store" : "public, max-age=60");
   });
   app.onError((err, c) =>
     err instanceof BadRequest ? c.json({ error: "bad_request", message: err.message }, 400) : c.json({ error: "internal" }, 500),
@@ -114,10 +115,12 @@ export function createApp(o: AppOptions) {
 
   const body = async (c: C): Promise<unknown> => {
     try {
-      return await c.req.json();
+      const v: unknown = await c.req.json();
+      if (v && typeof v === "object") return v;
     } catch {
-      throw new BadRequest("body must be JSON");
+      /* not JSON */
     }
+    throw new BadRequest("body must be a JSON object or array");
   };
 
   app.get("/health", (c) => c.json({ ok: true, version: "v2-step5" }));
@@ -133,7 +136,8 @@ export function createApp(o: AppOptions) {
     const text = m ? skills[m[1]!] : undefined;
     if (text === undefined) return c.json({ error: "not_found" }, 404);
     // lessons.md carries the current list, as the house agent keeps it.
-    return md(text.includes("{{LESSONS}}") ? text.replace("{{LESSONS}}", lessonsTable((await lessonsFor(c)).list)) : text)(c);
+    const table = text.includes("{{LESSONS}}") ? lessonsTable((await lessonsFor(c)).list) : "";
+    return md(text.replace("{{LESSONS}}", () => table))(c);
   });
   const lessonsFor = async (c: C) => (await storeFor(c).lessons()) ?? { list: o.lessons ?? [], at: null };
   app.get("/lessons", async (c) => c.json({ ...(await lessonsFor(c)), schema: `${site(c)}/api/lessons.schema.json` }));
@@ -354,6 +358,7 @@ export function createApp(o: AppOptions) {
     // receipt records which articles it revises, so their earlier slug time
     // is not "work dated before the receipt".
     const { revises: rev, ...sub } = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    if (sub.receipt && typeof sub.receipt === "object") delete (sub.receipt as Record<string, unknown>).revising;
     let revises: SubmissionRow | null = null;
     if (rev !== undefined) {
       if (typeof rev !== "string") throw new BadRequest("revises must be a submission id");
@@ -365,8 +370,8 @@ export function createApp(o: AppOptions) {
       const old = (revises.doc ?? {}) as { items?: { article_url?: string }[]; articles?: { slug?: string }[] };
       const oldSlugs = new Set((old.articles ?? []).map((a) => a.slug));
       const oldUrls = new Set((old.items ?? []).map((i) => i.article_url));
-      const slugs = (Array.isArray(sub.articles) ? (sub.articles as { slug?: string }[]) : []).map((a) => a.slug).filter((s) => oldSlugs.has(s));
-      const urls = (Array.isArray(sub.items) ? (sub.items as { article_url?: string }[]) : []).filter((i) => oldUrls.has(i.article_url));
+      const slugs = (Array.isArray(sub.articles) ? (sub.articles as ({ slug?: string } | null)[]) : []).map((a) => a?.slug).filter((s) => oldSlugs.has(s));
+      const urls = (Array.isArray(sub.items) ? (sub.items as ({ article_url?: string } | null)[]) : []).filter((i) => oldUrls.has(i?.article_url));
       if (!slugs.length && !urls.length)
         return c.json({ ok: false, errors: [{ rule: "revision.unrelated", message: `nothing here matches submission ${rev}: keep the article slug or item URL you are revising` }] }, 422);
       if (slugs.length && sub.receipt && typeof sub.receipt === "object") sub.receipt = { ...(sub.receipt as object), revising: slugs };
@@ -391,7 +396,7 @@ export function createApp(o: AppOptions) {
     // Direct writes are kept in the same history, decided by their author.
     const at = now();
     const id = crypto.randomUUID();
-    const role = roleOf(actor.scope);
+    const role = "author";
     const extra = [
       ...(revises?.status === "pending"
         ? [{ sql: "UPDATE submissions SET status = 'withdrawn', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'", args: [`replaced by ${id}`, actor.name, role, at, revises.id] }]
@@ -400,6 +405,7 @@ export function createApp(o: AppOptions) {
         sql: "INSERT INTO submissions (id, agent, status, created_at, doc, revises, decided_by, decided_role, decided_at) VALUES (?, ?, 'accepted', ?, ?, ?, ?, ?, ?)",
         args: [id, actor.name, at, JSON.stringify(sub), revises?.id ?? null, actor.name, role, at],
       },
+      { sql: "UPDATE agents SET accepted = accepted + 1 WHERE name = ?", args: [actor.name] },
     ];
     if (!(await store.write(changes, version, actor.name, at, { extra, note: { submission: id } })))
       return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
@@ -453,13 +459,15 @@ export function createApp(o: AppOptions) {
     }
     // Checked again against the data as it is now; it may have changed since.
     const { dataset, version } = await store.loadDataset();
-    const { errors, changes } = applySubmission(dataset, sub.doc, { name: sub.agent, scope: "publish", registered: true });
+    const { errors, changes } = applySubmission(dataset, sub.doc, { name: sub.agent, scope: "publish", registered: !!(await store.agent(sub.agent)) });
     if (errors.length) return c.json({ ok: false, errors, message: "no longer passes the rules; reject it with these reasons" }, 422);
     const extra = [
       {
         sql: "UPDATE submissions SET status = 'accepted', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'",
         args: [reason || null, by, roleOf(c.get("actor").scope), now(), sub.id],
       },
+      // Withdrawn or rejected meanwhile: claim this version a second time, so the batch fails as a conflict.
+      { sql: "INSERT INTO writes (version, at, actor, summary) SELECT ?, '', '', '' FROM submissions WHERE id = ? AND status <> 'accepted'", args: [version + 1, sub.id] },
       { sql: "UPDATE agents SET accepted = accepted + 1 WHERE name = ?", args: [sub.agent] },
     ];
     if (!(await store.write(changes, version, sub.agent, now(), { extra, note: { submission: sub.id, reviewed_by: by } })))
@@ -478,20 +486,20 @@ export function createApp(o: AppOptions) {
     return c.json({ name, scope: b.scope, key, note: "Shown once. Store it as a secret." }, 201);
   });
   app.get("/keys", may("manage"), async (c) => c.json({ keys: await storeFor(c).listKeys() }));
-  app.delete("/keys/:name", may("manage"), async (c) => c.json({ revoked: await storeFor(c).revokeKeys(c.req.param("name") ?? "", now()) }));
+  app.delete("/keys/:name", may("manage"), async (c) => c.json({ revoked: await storeFor(c).revokeKeys(c.req.param("name") ?? "", now(), c.req.query("keep") === "newest") }));
 
   // Lanes are the owner's settings. A change must keep every stored receipt valid.
   app.put("/config/lanes", may("manage"), async (c) => {
     const lanes = await body(c);
-    if (!Array.isArray(lanes)) throw new BadRequest("body must be an array of lanes");
     const store = storeFor(c);
     const { dataset, version } = await store.loadDataset();
-    const errors = checkDataset({ ...dataset, lanes: lanes as Lane[] });
+    const shape = checkLanes(lanes);
+    const errors = shape.length ? shape : checkDataset({ ...dataset, lanes: lanes as Lane[] });
     if (errors.length) return c.json({ ok: false, errors }, 422);
     const empty = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
     if (!(await store.write(empty, version, c.get("actor").name, now(), { lanes: lanes as Lane[] })))
       return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
-    return c.json({ ok: true, version: version + 1, lanes: lanes.length });
+    return c.json({ ok: true, version: version + 1, lanes: (lanes as Lane[]).length });
   });
 
   // Lessons from review: the house agent replaces the list whole, with a
