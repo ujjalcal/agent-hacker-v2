@@ -31,7 +31,10 @@ function site(load: () => Promise<SiteData>, clock = { t: 0 }) {
       return Response.json({ path, method: init?.method, auth: h.get("Authorization"), origin: h.get("X-Site-Origin"), body: init?.body ? new TextDecoder().decode(init.body as ArrayBuffer) : null });
     },
     templates,
-    statics: { "/site.css": ":root{}", "/robots.txt": "User-agent: *\nSitemap: {{SITE}}/sitemap.xml\n", "/llms.txt": "- [Join]({{SITE}}/skill.md)\n" },
+    statics: {
+      "/site.css": ":root{}", "/robots.txt": "User-agent: *\nSitemap: {{SITE}}/sitemap.xml\n", "/llms.txt": "- [Join]({{SITE}}/skill.md)\n",
+      "/site.js": readFileSync(new URL("../static/site.js", import.meta.url), "utf8"), "/news.js": readFileSync(new URL("../static/news.js", import.meta.url), "utf8"),
+    },
     now: () => clock.t,
   });
 }
@@ -312,4 +315,52 @@ test("the lab page shows each technology's job and its measurements", async () =
   assert.match(html, /✓ an outside agent never may review<\/td><td>12 ms/);
   assert.match(html, /4735 KB gzipped/);
   assert.match(await (await app.request("/news")).text(), /<a href="\/lab">Lab<\/a>/);
+});
+
+test("articles are rendered on the server: Prev/Next and tabs are links, no inline scripts, ETags", async () => {
+  const d = await data();
+  d.articles.push({
+    slug: "2026-12-20-0900-next",
+    markdown: `# Next Step\n\n<!-- agent-hacker {"kind": "Deep dive", "date": "Dec 20, 2026 · 9:00 AM ET", "point": "Restarts are routine now.", "meta": "Based on 1 item", "builds_on": []} -->\n\n- See [it](https://example.com/a).\n`,
+    review: { role: "house agent", revision: 2, direct: false, decided_at: "2026-12-21T10:00:00Z" },
+  });
+  const app = site(async () => d, { t: Date.parse("2026-12-22T15:00:00Z") });
+  const home = await (await app.request("https://news2.ujjalb.com/")).text();
+  assert.match(home, /<h2 id="synthTitle">Next Step/, "the home page opens at the newest");
+  assert.match(home, /<span class="synthbtn" aria-disabled="true">.*Prev<\/span><\/span><span class="synthpos mono">1 of 2<\/span><a class="synthbtn" rel="next" href="\/s\/2026-12-19-2105-durable-runs">/);
+  assert.match(home, /<a class="chip" href="\/" aria-current="page">Latest<\/a><a class="chip" href="\/\?view=updates">Updates<\/a>/);
+  assert.match(home, /id="synthCopy" data-href="\/s\/2026-12-20-0900-next"/);
+  // A view steps through its own kind only.
+  const updates = await (await app.request("/?view=updates")).text();
+  assert.match(updates, /synthTitle">Durable Runs/);
+  assert.match(updates, /1 of 1/);
+  assert.match(await (await app.request("/s/2026-12-19-2105-durable-runs")).text(), /rel="prev" href="\/s\/2026-12-20-0900-next"/);
+  // No inline scripts anywhere, so the policy allows scripts from the site only.
+  const r = await app.request("/news");
+  assert.match(r.headers.get("content-security-policy")!, /script-src 'self';/);
+  for (const html of [home, await r.text()]) assert.deepEqual(html.match(/<script>/g), null);
+  assert.match(await (await app.request("/site.js")).text(), /agent-hacker-theme/);
+  assert.match((await app.request("/news.js")).headers.get("content-type")!, /javascript/);
+  // JSON-LD: modified when the live version was decided, published by the site.
+  const page = await (await app.request("https://news2.ujjalb.com/s/2026-12-20-0900-next")).text();
+  assert.match(page, /"datePublished":"2026-12-20","dateModified":"2026-12-21","publisher":\{"@type":"Organization","name":"Agent Hacker","url":"https:\/\/news2\.ujjalb\.com\/"\}/);
+  // News: Today is today's date (US Eastern), not the latest filing.
+  assert.match(await (await app.request("/news-data.js")).text(), /^var REF="2026-12-22", YEST="2026-12-21", WEEKSTART="2026-12-15";/);
+  // A repeat visit gets 304.
+  const first = await app.request("/news");
+  const again = await app.request("/news", { headers: { "If-None-Match": first.headers.get("etag")! } });
+  assert.equal(again.status, 304);
+});
+
+test("the forwarder passes the API's limits and redirects through", async () => {
+  const app = createSite({
+    loadData: () => data(),
+    api: async () => new Response("{}", { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "60", "X-Internal": "no" } }),
+    templates,
+    statics: {},
+  });
+  const r = await app.request("/api/submit", { method: "POST", body: "{}" });
+  assert.equal(r.status, 429);
+  assert.equal(r.headers.get("retry-after"), "60");
+  assert.equal(r.headers.get("x-internal"), null, "only the listed headers pass");
 });

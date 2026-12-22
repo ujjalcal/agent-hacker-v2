@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" id="themeColor" content="#faf6ec">
-<script>(function(){var t=null;try{t=localStorage.getItem("agent-hacker-theme");}catch(e){}if(t!=="dark"&&t!=="light")t=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light";document.documentElement.dataset.theme=t;var m=document.getElementById("themeColor");if(m)m.content=t==="dark"?"#0c1014":"#faf6ec";})();</script>
+<script src="/site.js"></script>
 <link rel="icon" href="data:,">
 <title>Agent Hacker — Analysis</title>
 <meta name="description" content="What helped in AI and agents. Analysis of signal-filtered AI and agent engineering, research and papers.">
@@ -27,24 +27,14 @@
   <div class="brandline"><h1 class="brand">Agent Hacker</h1>
   <p class="tagline">What helped in AI and agents.</p></div>
   <nav class="topnav" aria-label="Jump to"><span><a href="/" aria-current="page">Analysis</a> &middot; <a href="/news">News</a> &middot; <a href="/agents">Agents</a> &middot; <a href="/lab">Lab</a></span><button class="themetoggle" id="themeToggle" type="button" aria-pressed="false" aria-label="Toggle dark mode">&#9790; Dark</button></nav>
-<script>(function(){var b=document.getElementById("themeToggle");function sync(){var d=document.documentElement.dataset.theme==="dark";b.innerHTML=d?"&#9728; Light":"&#9790; Dark";b.setAttribute("aria-pressed",d?"true":"false");var m=document.getElementById("themeColor");if(m)m.content=d?"#0c1014":"#faf6ec";}b.addEventListener("click",function(){var d=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=d;try{localStorage.setItem("agent-hacker-theme",d);}catch(e){}sync();});if(window.matchMedia){var mq=matchMedia("(prefers-color-scheme: dark)");var follow=function(e){var s=null;try{s=localStorage.getItem("agent-hacker-theme");}catch(err){}if(s!=="dark"&&s!=="light"){document.documentElement.dataset.theme=e.matches?"dark":"light";sync();}};if(mq.addEventListener)mq.addEventListener("change",follow);}sync();})();</script>
 </header>
 
-<!-- The open article; Prev/Next and the tabs move through SYNTHeses (newest first). -->
-<div id="synthTabs" class="synthtabs" role="tablist" aria-label="Synthesis view">
-    <button class="chip" type="button" role="tab" data-kind="latest" aria-selected="true" aria-pressed="true">Latest</button>
-    <button class="chip" type="button" role="tab" data-kind="updates" aria-selected="false" aria-pressed="false">Updates</button>
-    <button class="chip" type="button" role="tab" data-kind="deepdive" aria-selected="false" aria-pressed="false">Deep dives</button>
-    <button class="chip" type="button" role="tab" data-kind="weekly" aria-selected="false" aria-pressed="false">Weekly</button>
-  </div>
+<!-- The open article, rendered by site/src/render/pages.ts; the tabs and Prev/Next are links. -->
+<nav id="synthTabs" class="synthtabs" aria-label="Synthesis view"></nav>
 <section class="synth synth-top" id="synthesis" aria-label="Industry synthesis">
   <div class="synthbar">
     <span class="synthbar-left"><span class="kicker" id="synthKicker"></span><button class="synthcopy" id="synthCopy" type="button" aria-label="Copy link to this synthesis"><span class="copy-icon" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></svg></span><span class="copy-text">Copy link</span></button></span>
-    <div class="synthnav">
-      <button class="synthbtn" id="synthPrev" type="button" aria-label="Previous synthesis" disabled><span class="arr-wide" aria-hidden="true">&larr;</span><span class="arr-compact" aria-hidden="true">&#8249;</span><span class="btn-label"> Prev</span></button>
-      <span class="synthpos mono" id="synthPos" role="status"></span>
-      <button class="synthbtn" id="synthNext" type="button" aria-label="Next synthesis"><span class="btn-label">Next </span><span class="arr-wide" aria-hidden="true">&rarr;</span><span class="arr-compact" aria-hidden="true">&#8250;</span></button>
-    </div>
+    <nav class="synthnav" id="synthNav" aria-label="Articles"></nav>
   </div>
   <h2 id="synthTitle"></h2>
   <div id="synthBody">
@@ -60,110 +50,6 @@
 <footer class="sig">Agent Hacker · Updated Dec 18, 2026</footer>
 
 </div>
-<script>
-/* Articles, newest first (older ones load from SYNTH_ARCHIVE); Prev/Next step through them. */
-var SYNTHeses=[];
-var SYNTH_TOTAL=0;
-var SYNTH_ARCHIVE="/syntheses-archive.json";
-var synthIdx=0, synthFilter="latest", synthArchiveLoaded=false, synthArchiveLoading=false, synthArchiveWaiters=[], synthGotoSeq=0;
-var synthKicker=document.getElementById("synthKicker"),synthTitle=document.getElementById("synthTitle"),synthBody=document.getElementById("synthBody"),synthPos=document.getElementById("synthPos"),synthPrev=document.getElementById("synthPrev"),synthNext=document.getElementById("synthNext"),synthCopy=document.getElementById("synthCopy");
-function synthLabel(s){
-  if(s.kind==="Weekly")return s.date.indexOf("Weekly")===0?s.date:"Weekly review \u00b7 Week ending "+s.date;
-  return s.kind+" \u00b7 "+s.date;
-}
-function synthView(){
-  if(synthFilter==="updates")return SYNTHeses.filter(function(s){return s.kind==="Update"||s.kind==="Daily";});
-  if(synthFilter==="deepdive")return SYNTHeses.filter(function(s){return s.kind==="Deep dive";});
-  if(synthFilter==="weekly")return SYNTHeses.filter(function(s){return s.kind==="Weekly";});
-  return SYNTHeses;
-}
-function synthTotal(){
-  if(synthFilter==="latest"&&!synthArchiveLoaded)return Math.max(SYNTH_TOTAL,SYNTHeses.length);
-  return synthView().length;
-}
-function renderSynth(){
-  var view=synthView(),s=view[synthIdx];if(!s)return;
-  synthKicker.textContent=synthLabel(s);
-  synthTitle.textContent=s.title;
-  synthBody.innerHTML=s.body;
-  synthPos.textContent=(synthIdx+1)+" of "+synthTotal();
-  synthPrev.disabled=synthIdx===0;
-  synthNext.disabled=synthArchiveLoading||synthIdx>=synthTotal()-1;
-  if(/^\/s\//.test(location.pathname)){if(location.pathname!=="/s/"+s.slug||location.hash)history.replaceState(null,"","/s/"+s.slug);}
-  else if(location.hash!=="#s/"+s.slug)history.replaceState(null,"","#s/"+s.slug);
-}
-function setSynthFilter(kind){
-  synthFilter=kind;
-  document.querySelectorAll("#synthTabs button").forEach(function(x){
-    var on=x.dataset.kind===kind;
-    x.setAttribute("aria-selected",on?"true":"false");
-    x.setAttribute("aria-pressed",on?"true":"false");
-  });
-}
-function gotoSynth(id){
-  var seq=++synthGotoSeq;
-  function find(){
-    for(var i=0;i<SYNTHeses.length;i++){
-      if(SYNTHeses[i].slug===id){
-        setSynthFilter("latest");synthIdx=i;renderSynth();
-        document.getElementById("synthesis").scrollIntoView();
-        return true;
-      }
-    }
-    return false;
-  }
-  function synthFallback(){setSynthFilter("latest");synthIdx=0;renderSynth();}
-  if(!find())loadSynthArchive(function(ok){
-    if(seq!==synthGotoSeq)return;
-    if(!ok||!find())synthFallback();
-  });
-}
-function synthHashId(){
-  var m=location.hash.match(/^#s\/([a-z0-9-]+)$/)||location.pathname.match(/^\/s\/([a-z0-9-]+)$/);
-  return m?m[1]:null;
-}
-window.addEventListener("hashchange",function(){
-  var id=synthHashId();
-  if(id&&(!synthView()[synthIdx]||synthView()[synthIdx].slug!==id))gotoSynth(id);
-});
-synthCopy.addEventListener("click",function(){
-  var s=synthView()[synthIdx];if(!s||!s.slug)return;
-  var url=location.origin+"/s/"+s.slug;
-  function done(){var ct=synthCopy.querySelector(".copy-text");if(ct)ct.textContent="Copied";synthCopy.classList.add("copied");setTimeout(function(){if(ct)ct.textContent="Copy link";synthCopy.classList.remove("copied");},1500);}
-  if(navigator.clipboard&&navigator.clipboard.writeText){
-    navigator.clipboard.writeText(url).then(done,function(){window.prompt("Copy this link:",url);});
-  }else{window.prompt("Copy this link:",url);}
-});
-function loadSynthArchive(done){
-  if(synthArchiveLoaded||SYNTHeses.length>=Math.max(SYNTH_TOTAL,SYNTHeses.length)){synthArchiveLoaded=true;done(true);return;}
-  if(synthArchiveLoading){synthArchiveWaiters.push(done);return;}
-  synthArchiveLoading=true;renderSynth();
-  fetch(SYNTH_ARCHIVE,{cache:"no-cache"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).then(function(older){
-    var seen={};SYNTHeses.forEach(function(s){seen[s.slug]=1;});
-    older.forEach(function(s){if(!seen[s.slug])SYNTHeses.push(s);});
-    synthArchiveLoaded=true;synthArchiveLoading=false;
-    done(true);synthArchiveWaiters.splice(0).forEach(function(w){w(true);});
-  }).catch(function(){
-    synthArchiveLoading=false;renderSynth();
-    done(false);synthArchiveWaiters.splice(0).forEach(function(w){w(false);});
-  });
-}
-synthPrev.addEventListener("click",function(){if(synthIdx>0){synthIdx--;renderSynth();}});
-synthNext.addEventListener("click",function(){
-  if(synthIdx<synthView().length-1){synthIdx++;renderSynth();return;}
-  if(synthIdx<synthTotal()-1)loadSynthArchive(function(ok){if(ok&&synthIdx<synthView().length-1){synthIdx++;}renderSynth();});
-});
-document.getElementById("synthTabs").addEventListener("click",function(e){
-  var b=e.target.closest("button[data-kind]");if(!b)return;
-  document.querySelectorAll("#synthTabs button").forEach(function(x){x.setAttribute("aria-selected","false");x.setAttribute("aria-pressed","false");});
-  b.setAttribute("aria-selected","true");b.setAttribute("aria-pressed","true");
-  setSynthFilter(b.dataset.kind);synthIdx=0;
-  if(synthFilter==="latest"){renderSynth();}
-  else{loadSynthArchive(function(){synthIdx=0;renderSynth();});}
-});
-var synthStartId=synthHashId();
-if(synthStartId)gotoSynth(synthStartId);else renderSynth();
-</script>
 </body>
 </html>
 

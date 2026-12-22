@@ -3,16 +3,12 @@
 
 import { DOC_TYPES, orgIndex, type Org, type OrgInfo, type PublicItem } from "@agent-hacker/core";
 import { cleanLink } from "@agent-hacker/core";
-import { loadSyntheses, publicSynth, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
+import { loadSyntheses, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
 import { addDays, cmpTuple, esc, fmtDate } from "./html.ts";
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 // JSON safe inside a <script>: "<" is escaped, so data can never close the tag.
 const dumps = (v: unknown): string => JSON.stringify(v).replaceAll("<", "\\u003c");
-
-export const EMBED_MAX = 60;
-export const EMBED_DAYS = 30;
-export const ARCHIVE_FILE = "syntheses-archive.json";
 
 export interface SiteData {
   items: PublicItem[];
@@ -27,14 +23,20 @@ export interface Templates {
 }
 
 export interface SiteFiles {
-  "index.html": string;
   "news.html": string;
   "news-data.js": string;
-  "syntheses-archive.json": string;
   "sitemap.xml": string;
-  /** An article's own page (/s/<slug>): the home page opened at it, or null if there is none. */
-  article: (slug: string) => string | null;
+  /** The home page (slug null: the newest) or an article's own page (/s/<slug>) in a view, or null if there is none. */
+  article: (slug: string | null, view?: string) => string | null;
 }
+
+/** The home page's tabs: which articles Prev/Next step through. */
+const VIEWS: Record<string, [string, (kind: string) => boolean]> = {
+  latest: ["Latest", () => true],
+  updates: ["Updates", (k) => k === "Update" || k === "Daily"],
+  deepdive: ["Deep dives", (k) => k === "Deep dive"],
+  weekly: ["Weekly", (k) => k === "Weekly"],
+};
 
 const cardId = (r: PublicItem) => "card-" + r.id;
 
@@ -74,14 +76,6 @@ function newsArticles(items: readonly PublicItem[], citedBy: Map<string, [string
   });
 }
 
-function splitSyntheses(synths: ParsedSynth[]): [ParsedSynth[], ParsedSynth[]] {
-  if (!synths.length) return [[], []];
-  const cutoff = addDays(synths[0]!.fileDate, -(EMBED_DAYS - 1));
-  let embedded = synths.filter((s, i) => i < EMBED_MAX && s.fileDate >= cutoff);
-  if (!embedded.length) embedded = synths.slice(0, 1);
-  return [embedded, synths.slice(embedded.length)];
-}
-
 function synthLabel(s: ParsedSynth): string {
   if (s.kind === "Weekly") return s.date.startsWith("Weekly") ? s.date : `Weekly review · Week ending ${s.date}`;
   return `${s.kind} · ${s.date}`;
@@ -89,20 +83,38 @@ function synthLabel(s: ParsedSynth): string {
 
 const footer = (text: string, ref: string) => text.replace(/Agent Hacker · Updated [^<]+/g, () => `Agent Hacker · Updated ${fmtDate(ref)}`);
 
-/** The home page with `s` as the open article. */
-function openAt(text: string, s: ParsedSynth, body: string): string {
+/** The home page with `s` as the open article, and links to the tabs and its neighbours in `view`. */
+function openAt(text: string, s: ParsedSynth, list: ParsedSynth[], view: string): string {
+  const i = list.indexOf(s);
+  const q = view === "latest" ? "" : `?view=${view}`;
+  const step = (to: ParsedSynth | undefined, rel: string, label: string) =>
+    to ? `<a class="synthbtn" rel="${rel}" href="/s/${to.slug}${q}">${label}</a>` : `<span class="synthbtn" aria-disabled="true">${label}</span>`;
+  const tabs = Object.entries(VIEWS)
+    .map(([v, [name]]) => `<a class="chip" href="/${v === "latest" ? "" : `?view=${v}`}"${v === view ? ' aria-current="page"' : ""}>${name}</a>`)
+    .join("");
+  const prev = '<span class="arr-wide" aria-hidden="true">&larr;</span><span class="arr-compact" aria-hidden="true">&#8249;</span><span class="btn-label"> Prev</span>';
+  const next = '<span class="btn-label">Next </span><span class="arr-wide" aria-hidden="true">&rarr;</span><span class="arr-compact" aria-hidden="true">&#8250;</span>';
+  const nav = `${step(list[i - 1], "prev", prev)}<span class="synthpos mono">${i + 1} of ${list.length}</span>${step(list[i + 1], "next", next)}`;
   return text
+    .replace(/(<nav id="synthTabs"[^>]*>)/, (_m, a: string) => a + tabs)
+    .replace(/(<nav class="synthnav" id="synthNav"[^>]*>)/, (_m, a: string) => a + nav)
+    .replace(/(<button class="synthcopy" id="synthCopy")/, (_m, a: string) => `${a} data-href="/s/${s.slug}"`)
     .replace(/(<span class="kicker" id="synthKicker">)[^<]*/g, (_m, a: string) => a + esc(synthLabel(s)))
     .replace(/(<h2 id="synthTitle">)[^<]*/g, (_m, a: string) => a + esc(s.title))
-    .replace(/(<div id="synthBody">)[\s\S]*?(\n<\/div>\n<\/section>)/g, (_m, a: string, b: string) => a + "\n" + body + b);
+    .replace(/(<div id="synthBody">)[\s\S]*?(\n<\/div>\n<\/section>)/g, (_m, a: string, b: string) => a + "\n" + s.body.replaceAll('href="#s/', 'href="/s/') + b);
 }
 
-export function renderSite(data: SiteData, t: Templates): SiteFiles {
+/** Today's date where the site's times are written (US Eastern). */
+const easternDate = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(ms);
+
+export function renderSite(data: SiteData, t: Templates, now = Date.now()): SiteFiles {
   const rows = data.items;
   if (!rows.length) throw new Error("no items");
+  // The latest filing, for "Updated"; the News page's Today, Yesterday and This week follow the clock.
   const ref = rows.map((r) => r.filed_date.slice(0, 10)).reduce((a, b) => (cmp(a, b) >= 0 ? a : b));
-  const yest = addDays(ref, -1);
-  const week = addDays(ref, -7);
+  const today = easternDate(now);
+  const yest = addDays(today, -1);
+  const week = addDays(today, -7);
   const synths = loadSyntheses(data.articles);
   if (!synths.length) throw new Error("no articles");
   const { citedMap, citedBy } = citations(rows, synths);
@@ -110,9 +122,6 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
 
   // --- Analysis home (/)
   let text = t.index;
-  const [embedded, archive] = splitSyntheses(synths);
-  text = text.replace("var SYNTHeses=[];", () => `var SYNTHeses=${dumps(embedded.map(publicSynth))};`);
-  text = text.replace("var SYNTH_TOTAL=0;", () => `var SYNTH_TOTAL=${synths.length};`);
   const recent = rows
     .map((r, i) => [r, i] as const)
     .sort((a, b) => cmpTuple([b[0].filed_date, b[0].published_date, b[0].tab_title], [a[0].filed_date, a[0].published_date, a[0].tab_title]) || a[1] - b[1])
@@ -124,18 +133,25 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
   let n = 0;
   text = text.replace(/(<ul id="recentList">)[\s\S]*?(<\/ul>)/g, (_m, a: string, b: string) => (n++, a + li + b));
   if (n !== 1) throw new Error("index.html missing Recently filed strip");
-  text = footer(text, ref);
-  text = text.replace(/(<span class="synthpos mono" id="synthPos" role="status">)[^<]*/g, (_m, a: string) => a + `1 of ${synths.length}`);
-  const index = openAt(text, synths[0]!, synths[0]!.body);
+  const index = footer(text, ref);
   const bySlug = new Map(synths.map((s) => [s.slug, s]));
-  // Same page, opened at one article, with that article's title, description and address.
-  const article = (slug: string): string | null => {
-    const s = bySlug.get(slug);
+  const modified = new Map(data.articles.map((a) => [a.slug, a.review?.decided_at?.slice(0, 10)]));
+  // The home page opens at the newest article in the view; /s/<slug> at that article, with its title, description and address.
+  const article = (slug: string | null, view = "latest"): string | null => {
+    const v = view in VIEWS ? view : "latest";
+    const list = synths.filter((x) => VIEWS[v]![1](x.kind));
+    const s = slug === null ? list[0] ?? synths[0] : bySlug.get(slug);
     if (!s) return null;
+    const page = openAt(index, s, list.includes(s) ? list : synths, list.includes(s) ? v : "latest");
+    if (slug === null) return page;
     const url = `{{SITE}}/s/${s.slug}`;
     const title = esc(s.title), desc = esc(s.point || s.title);
-    const ld = JSON.stringify({ "@context": "https://schema.org", "@type": "Article", headline: s.title, description: s.point || s.title, datePublished: s.fileDate, url }).replaceAll("<", "\\u003c");
-    return openAt(index, s, s.body.replaceAll('href="#s/', 'href="/s/'))
+    const ld = JSON.stringify({
+      "@context": "https://schema.org", "@type": "Article", headline: s.title, description: s.point || s.title, url,
+      datePublished: s.fileDate, dateModified: modified.get(s.slug) ?? s.fileDate,
+      publisher: { "@type": "Organization", name: "Agent Hacker", url: "{{SITE}}/" },
+    }).replaceAll("<", "\\u003c");
+    return page
       .replace(/<title>[^<]*<\/title>/, () => `<title>${title} · Agent Hacker</title>`)
       .replace(/<meta name="description" content="[^"]*">/, () => `<meta name="description" content="${desc}">`)
       .replace(/<link rel="canonical" href="[^"]*">/, () => `<link rel="canonical" href="${url}">`)
@@ -145,8 +161,8 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
   };
 
   // --- News page (/news) and its data file
-  const newsData = "var ARTICLES=" + dumps(newsArticles(rows, citedBy, org)) + ";\nvar CITED=" + dumps(citedMap) + ";\n";
-  text = t.news.replace(/var REF="[^"]*", YEST="[^"]*", WEEKSTART="[^"]*";/g, () => `var REF="${ref}", YEST="${yest}", WEEKSTART="${week}";`);
+  const newsData = `var REF="${today}", YEST="${yest}", WEEKSTART="${week}";\nvar ARTICLES=` + dumps(newsArticles(rows, citedBy, org)) + ";\nvar CITED=" + dumps(citedMap) + ";\n";
+  text = t.news;
   const counts = new Map<string, number>();
   for (const r of rows) counts.set(r.doc_type, (counts.get(r.doc_type) ?? 0) + 1);
   // A type without a chip (one added before the site redeploys) just has no filter button.
@@ -159,10 +175,8 @@ export function renderSite(data: SiteData, t: Templates): SiteFiles {
   const news = footer(text, ref);
 
   return {
-    "index.html": index,
     "news.html": news,
     "news-data.js": newsData,
-    "syntheses-archive.json": dumps(archive.map(publicSynth)) + "\n",
     "sitemap.xml":
       '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
       `<url><loc>{{SITE}}/</loc><lastmod>${ref}</lastmod></url>\n` +

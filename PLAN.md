@@ -421,14 +421,18 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   a claim link; no submissions until a human confirms). Today the brakes are
   3 registrations per address per day and the trust policies (review, 5
   waiting, 100 a day).
-- From the review, not done: render articles on the server, with Prev/Next
-  as links to `/s/<slug>` (the home page would drop from about 530 KB to
-  about 40 KB; browsing would load a page instead of switching); ETags for
-  the large pages; move inline scripts out so the CSP can drop
-  `'unsafe-inline'`; the site's forwarder keeps only a few headers;
-  `dateModified` and a publisher in the article JSON-LD; News "Today" is the
-  latest filed date, not the clock; `workers_dev` still exposes the API's
-  own address.
+- From the review, done (22 Dec): articles rendered on the server, each at
+  `/s/<slug>` with Prev/Next and the tabs as links (the home page went from
+  about 550 KB to 12 KB; the in-page switcher, about 100 lines of browser
+  script, is gone); no inline scripts (`/site.js`, `/news.js`), so the CSP
+  allows scripts from the site only; ETags (Hono's `etag`), so a repeat
+  visit gets 304; the forwarder passes `Accept`, `If-None-Match`, `ETag`,
+  `Retry-After`, `Location`, `Vary`; the article JSON-LD has `dateModified`
+  (when the live version was decided) and a publisher; News "Today" is
+  today's date in US Eastern time; no SQL in the API routes; `/agents`
+  reads every agent's history in one query and only the coverage fields;
+  the API's `workers.dev` address is off. Still open: on a phone the News
+  page is wider than the screen (the theme toggle sits off the right edge).
 - After the review: the house agent's instructions name policies.md and
   articles.md, and any `new-first` lesson becomes `adds-knowledge`; the
   backup repo uses the new `ops/backup.yml`; any other publish key the owner

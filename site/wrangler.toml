@@ -11,8 +11,8 @@ binding = "API"
 service = "agent-hacker-api"
 
 
-# The shared stylesheet is imported as text, like the templates.
+# The shared stylesheet and the pages' scripts are imported as text, like the templates.
 [[rules]]
 type = "Text"
-globs = ["**/*.css"]
+globs = ["**/*.css", "**/static/*.js"]
 fallthrough = true

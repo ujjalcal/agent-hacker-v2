@@ -270,3 +270,8 @@ a{color:inherit}
   .recent{width:100%;padding:16px 0;border:none;border-radius:0;box-shadow:none;background:transparent}
 }
 
+/* Tabs and Prev/Next are links: the current tab and an end of the list look as the buttons did. */
+a.chip,a.synthbtn{text-decoration:none}
+.chip[aria-current="page"]{background:var(--pressed-bg);border-color:var(--pressed-bg);color:var(--on-pressed)}
+a.synthbtn:hover{background:var(--pressed-bg);color:var(--on-pressed)}
+.synthbtn[aria-disabled="true"]{opacity:.35;cursor:default}

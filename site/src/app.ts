@@ -4,6 +4,7 @@
 // FRESH_MS, with no deploy.
 
 import { Hono } from "hono";
+import { etag } from "hono/etag";
 import type { Org, PublicItem } from "@agent-hacker/core";
 import type { Review, SiteArticle } from "./render/synthesis.ts";
 import { renderSite, type SiteData, type SiteFiles, type Templates } from "./render/pages.ts";
@@ -17,7 +18,7 @@ export const FRESH_MS = 60_000;
 /** Security headers, applied to every response. */
 const SECURITY: Record<string, string> = {
   "Content-Security-Policy":
-    "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "X-Frame-Options": "DENY",
@@ -27,10 +28,8 @@ const SECURITY: Record<string, string> = {
 type FileName = Exclude<keyof SiteFiles, "article">;
 
 const TYPES: Record<FileName, string> = {
-  "index.html": "text/html; charset=utf-8",
   "news.html": "text/html; charset=utf-8",
   "news-data.js": "text/javascript; charset=utf-8",
-  "syntheses-archive.json": "application/json; charset=utf-8",
   "sitemap.xml": "application/xml; charset=utf-8",
 };
 
@@ -57,7 +56,7 @@ export function createSite(o: SiteOptions) {
     pending ??= o
       .loadData()
       .then((d) => {
-        const f = renderSite(d, o.templates);
+        const f = renderSite(d, o.templates, now());
         cache = { at: now(), files: f };
         return f;
       })
@@ -93,14 +92,15 @@ export function createSite(o: SiteOptions) {
     await next();
     for (const [k, v] of Object.entries(SECURITY)) c.header(k, v);
   });
+  // A browser that has a page already gets 304 Not Modified instead of the page again.
+  app.use("*", etag());
   app.onError((_err, c) => c.text("Agent Hacker is briefly unavailable. Try again in a minute.", 503));
 
   // Templates and statics say {{SITE}}; each response names the address it was served from.
   const here = (url: string, text: string) => text.replaceAll("{{SITE}}", new URL(url).origin);
   const page = (name: FileName, noCache: boolean) => async (c: { req: { url: string } }) => {
     const f = await files();
-    const html = name === "index.html" || name === "news.html";
-    const body = here(c.req.url, html ? withPendingLink(withAgentHints(f[name]), await pendingCount()) : f[name]);
+    const body = here(c.req.url, name === "news.html" ? withPendingLink(withAgentHints(f[name]), await pendingCount()) : f[name]);
     return new Response(body, {
       headers: { "Content-Type": TYPES[name], ...(noCache ? { "Cache-Control": "no-cache, must-revalidate" } : {}) },
     });
@@ -109,15 +109,21 @@ export function createSite(o: SiteOptions) {
   // Every other page: its content in the site's template, with the same links.
   const frame = async (url: string, p: Page, path: string) => here(url, withPendingLink(withAgentHints(framed(o.templates.news, p, path)), await pendingCount()));
 
-  const home = page("index.html", true);
+  // An article page: the home page (slug null) or /s/<slug>, in the view the tabs chose.
+  const articlePage = async (c: { req: { url: string; query: (k: string) => string | undefined } }, slug: string | null) => {
+    const html = (await files()).article(slug, c.req.query("view"));
+    if (!html) return new Response("No article with this id.", { status: 404 });
+    return new Response(here(c.req.url, withPendingLink(withAgentHints(html), await pendingCount())), {
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, must-revalidate" },
+    });
+  };
   app.get("/", (c) =>
     wantsMarkdown(c.req.header("Accept"))
       ? c.body(markdownHome(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8", Vary: "Accept" })
-      : home(c),
+      : articlePage(c, null),
   );
   app.get("/news", page("news.html", true));
   app.get("/news-data.js", page("news-data.js", true));
-  app.get("/syntheses-archive.json", page("syntheses-archive.json", true));
   app.get("/sitemap.xml", page("sitemap.xml", false));
   app.get("/pending", async (c) =>
     o.loadPending
@@ -125,11 +131,7 @@ export function createSite(o: SiteOptions) {
       : c.notFound(),
   );
   // One article on its own page: its stable address, for search engines and shared links.
-  app.get("/s/:slug{[a-z0-9-]+}", async (c) => {
-    const html = (await files()).article(c.req.param("slug"));
-    if (!html) return c.text("No article with this id.", 404);
-    return c.html(here(c.req.url, withPendingLink(withAgentHints(html), await pendingCount())), 200, { "Cache-Control": "no-cache, must-revalidate" });
-  });
+  app.get("/s/:slug{[a-z0-9-]+}", (c) => articlePage(c, c.req.param("slug")));
   // An article's versions and review decisions, from the API's open history.
   app.get("/history/:slug{[a-z0-9-]+}", async (c) => {
     const slug = c.req.param("slug");
@@ -163,7 +165,7 @@ export function createSite(o: SiteOptions) {
   const forward = async (c: { req: { raw: Request; url: string } }, path: string) => {
     const req = c.req.raw;
     const headers = new Headers();
-    for (const h of ["Authorization", "Content-Type", "CF-Connecting-IP"]) {
+    for (const h of ["Authorization", "Content-Type", "Accept", "If-None-Match", "CF-Connecting-IP"]) {
       const v = req.headers.get(h);
       if (v) headers.set(h, v);
     }
@@ -171,7 +173,7 @@ export function createSite(o: SiteOptions) {
     const hasBody = req.method !== "GET" && req.method !== "HEAD";
     const r = await o.api(path, { method: req.method, headers, ...(hasBody ? { body: await req.arrayBuffer() } : {}) });
     const out = new Headers();
-    for (const h of ["Content-Type", "Cache-Control"]) {
+    for (const h of ["Content-Type", "Cache-Control", "ETag", "Retry-After", "Location", "Vary", "X-Robots-Tag"]) {
       const v = r.headers.get(h);
       if (v) out.set(h, v);
     }
@@ -185,7 +187,7 @@ export function createSite(o: SiteOptions) {
     return forward(c, u.pathname + u.search);
   });
   for (const [path, body] of Object.entries(o.statics)) {
-    const type = path.endsWith(".css") ? "text/css; charset=utf-8" : "text/plain; charset=utf-8";
+    const type = path.endsWith(".css") ? "text/css; charset=utf-8" : path.endsWith(".js") ? "text/javascript; charset=utf-8" : "text/plain; charset=utf-8";
     app.get(path, (c) => c.body(here(c.req.url, body), 200, { "Content-Type": type, "Cache-Control": "public, max-age=300" }));
   }
   app.notFound((c) => c.text("Not found", 404));

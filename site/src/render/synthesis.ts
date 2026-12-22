@@ -35,6 +35,8 @@ export interface Review {
   role: string;
   revision: number;
   direct: boolean;
+  /** When the live version was decided (the article's dateModified). */
+  decided_at?: string | null;
 }
 
 /** An article as the site receives it; `review` is absent when no review was recorded. */
