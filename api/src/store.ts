@@ -19,6 +19,7 @@ import {
   type Scope,
   type Lesson,
 } from "@agent-hacker/core";
+import type { StatsRows } from "./stats.ts";
 import type { SqlDb, SqlStmt } from "./sql.ts";
 import { articleRows, itemRows, type Row } from "./load.ts";
 
@@ -308,6 +309,16 @@ export function sqlStore(db: SqlDb) {
           .prepare("INSERT INTO submissions (id, agent, status, created_at, doc, revises) VALUES (?, ?, 'pending', ?, ?, ?)")
           .bind(id, agent, at, JSON.stringify(doc), revises),
       ]);
+    },
+
+    /** What GET /stats reads: every submission without its body, and items and articles filed since `since`. */
+    async statsRows(since: string): Promise<StatsRows> {
+      const [submissions, items, articles] = await Promise.all([
+        db.prepare("SELECT id, status, reason, revises, created_at FROM submissions").all<StatsRows["submissions"][number]>(),
+        db.prepare("SELECT published_date, filed_date FROM items WHERE filed_date >= ?").bind(since.slice(0, 10)).all<StatsRows["items"][number]>(),
+        db.prepare("SELECT kind, doc FROM articles WHERE slug >= ?").bind(since.slice(0, 10)).all<StatsRows["articles"][number]>(),
+      ]);
+      return { submissions: submissions.results, items: items.results, articles: articles.results };
     },
 
     /** The org list the house agent set, or null for the bundled default. */

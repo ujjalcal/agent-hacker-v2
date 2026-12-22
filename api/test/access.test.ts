@@ -19,11 +19,12 @@ test("who may do what", () => {
   const outside: Principal = { name: "scout", scope: "submit", registered: true };
   const outsideWithPublishKey: Principal = { name: "scout", scope: "publish", registered: true };
   const backup: Principal = { name: "backup", scope: "backup", registered: false };
-  const site: Action[] = ["read_status", "backup", "submit", "send", "publish_directly", "review", "manage", "set_trust"];
+  const site: Action[] = ["read_status", "backup", "submit", "send", "publish_directly", "review", "manage", "set_trust", "set_orgs", "set_lessons"];
   const table = (p: Principal) => site.filter((a) => access.allows(p, a));
   assert.deepEqual(table(owner), site);
-  assert.deepEqual(table(house), ["read_status", "submit", "send", "publish_directly", "review", "set_trust"]);
-  assert.deepEqual(table(otherPublishKey), ["read_status", "submit", "send"], "only chatgpt is the house agent");
+  const houseRole = ["read_status", "submit", "send", "publish_directly", "review", "set_trust", "set_orgs", "set_lessons"];
+  assert.deepEqual(table(house), houseRole);
+  assert.deepEqual(table(otherPublishKey), houseRole, "any publish key the owner issued holds the role; the name does not matter");
   assert.deepEqual(table(outside), ["read_status", "submit", "send"]);
   assert.deepEqual(table(outsideWithPublishKey), ["read_status", "submit", "send"], "a registered agent publishes unreviewed only if the trust policies say so, and never reviews");
   // The default trust policies: 5 waiting, 100 a day, for outside agents only.

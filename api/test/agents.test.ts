@@ -95,12 +95,15 @@ test("lanes: the list of labs and companies to scan is public", async () => {
   assert.deepEqual(r.body.lanes, lanes);
 });
 
-test("only chatgpt is the house agent: another publish key is reviewed and cannot review", async () => {
-  const { call } = await setup();
+test("the house agent is any publish key the owner issues, whatever its name; a registered agent never is", async () => {
+  const { call, register } = await setup();
   const ops = (await call("POST", "/keys", ADMIN, { name: "claude-ops", scope: "publish" })).body.key as string;
-  assert.equal((await call("POST", "/submit", ops, run("claude-ops", 1))).status, 202);
-  assert.equal((await call("GET", "/review", ops)).status, 403);
-  assert.equal((await call("PUT", "/config/trust", ops, { policies: "", reason: "trying" })).status, 403);
+  assert.equal((await call("POST", "/submit", ops, run("claude-ops", 1))).status, 200, "its work goes live");
+  assert.equal((await call("GET", "/review", ops)).status, 200, "it reviews");
+  const outsider = await register("house-agent");
+  assert.equal((await call("GET", "/review", outsider)).status, 403);
+  assert.equal((await call("PUT", "/config/trust", outsider, { policies: "", reason: "trying" })).status, 403);
+  assert.equal((await call("POST", "/submit", outsider, run("house-agent", 2))).status, 202, "its work is reviewed");
 });
 
 test("org list: public, in the export, replaced only by the house agent with a reason", async () => {
@@ -569,4 +572,26 @@ test("openapi.json describes every route; merged guides keep their old addresses
   }
   assert.match((await call("GET", "/skills/lessons.md")).text, /Lessons from review/);
   assert.equal((await call("GET", "/skills/research.md")).status, 200);
+});
+
+test("stats: acceptance, rejections per policy, revisions before acceptance, freshness", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  const a = (await call("POST", "/submit", key, run("eval-scout", 1))).body.id;
+  await call("POST", `/review/${a}`, house, { decision: "reject", policies: ["signal"], reason: "Launch post, no measurement." });
+  const b = (await call("POST", "/submit", key, run("eval-scout", 2))).body.id;
+  assert.equal((await call("POST", `/review/${b}`, house, { decision: "accept" })).status, 200);
+  const v1 = articleRun("eval-scout", "1100", "1100");
+  const first = (await call("POST", "/submit", key, v1.sub)).body.id;
+  const v2 = articleRun("eval-scout", "1100", "1101", "The finding, sharper.");
+  const second = (await call("POST", "/submit", key, { ...v2.sub, revises: first })).body.id;
+  assert.equal((await call("POST", `/review/${second}`, house, { decision: "accept" })).status, 200);
+  const st = (await call("GET", "/stats?days=7")).body;
+  assert.equal(st.window.days, 7);
+  assert.deepEqual(st.submissions, { sent: 4, accepted: 2, rejected: 1, withdrawn: 1, pending: 0, acceptance_rate: 0.667 });
+  assert.deepEqual(st.rejections_by_policy, { signal: 1 });
+  assert.deepEqual(st.accepted_work, { first_try: 1, after_revision: 1, average_versions: 1.5 });
+  assert.equal(st.freshness.items, 1);
+  assert.equal(st.freshness.median_days_published_to_filed, 1);
+  assert.equal(st.articles.deep_dives, 1);
 });

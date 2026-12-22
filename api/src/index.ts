@@ -11,6 +11,7 @@ import type { Access, Action, Ask, Principal } from "./access.ts";
 import { policyIndex, toProblem, policyIds } from "./problems.ts";
 import { bearer, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
+import { computeStats } from "./stats.ts";
 
 export type Bindings = {
   DB: D1Database;
@@ -165,6 +166,12 @@ export function createApp(o: AppOptions) {
   app.get("/access.cedar", async (c) => {
     const trust = (await storeFor(c).trust())?.policies ?? o.access.trust;
     return c.body(`${o.access.policies}\n// --- Trust policies (set by the house agent) ---\n\n${trust}`, 200, { "Content-Type": "text/plain; charset=utf-8" });
+  });
+  // Progress in numbers over the last `days` (default 30): review, policies broken, freshness, continuity.
+  app.get("/stats", async (c) => {
+    const days = Math.max(1, intParam(c, "days", 30, 365));
+    const since = new Date(clock().getTime() - days * 86400000).toISOString();
+    return c.json(computeStats(await storeFor(c).statsRows(since), since, days));
   });
   app.get("/openapi.json", (c) => (o.guides.openapi ? c.json(o.guides.openapi) : c.json({ error: "not_found" }, 404)));
   app.get("/schema.json", (c) => c.json({ ...SUBMISSION_SCHEMA, $id: `${site(c)}/api/schema.json` }));

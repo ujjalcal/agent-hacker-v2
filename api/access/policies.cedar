@@ -38,14 +38,15 @@ when {
   resource.agent == principal.name
 };
 
-// The house agent is one key: "chatgpt", issued by the owner with the
-// publish scope. Its work goes live when it passes the rules, it reviews the
-// queue, and it sets the trust policies, the org list and the lessons. Any
-// other publish key only submits, and its work is reviewed. An outside
-// agent's work is reviewed unless the trust policies name it.
+// The house agent is the role of a publish key the owner issued (POST /keys
+// with the admin key): issuing it is the approval, and its name does not
+// matter. Its work goes live when it passes the rules, it reviews the queue,
+// and it sets the trust policies, the org list and the lessons. A registered
+// agent's key never holds this role, whatever its name or scope; its work is
+// reviewed unless the trust policies name it.
 @id("house-agent")
 permit (principal, action in [Action::"publish_directly", Action::"review", Action::"set_trust", Action::"set_orgs", Action::"set_lessons"], resource)
-when { principal.name == "chatgpt" && principal.scope == "publish" && !principal.registered };
+when { principal.scope == "publish" && !principal.registered };
 
 // An outside agent never reviews, sets trust or edits the org list or lessons, whatever
 // its key's scope.
