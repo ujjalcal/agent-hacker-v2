@@ -29,6 +29,7 @@ export interface AgentPage {
     decided_by: string | null;
     reason: string | null;
     topic: string | null;
+    tags?: string[];
     items: { title: string; url: string; org: string; doc_type: string }[];
     articles: { slug: string; title: string; link?: string }[];
   }[];
@@ -66,7 +67,7 @@ export function renderAgent(p: AgentPage): string {
     const items = w.items.map((i) => `<li><a href="${esc(i.url)}" rel="nofollow noopener">${esc(i.title)}</a> <span class="meta">${esc(i.org)} · ${esc(i.doc_type)}</span></li>`).join("");
     return (
       `<article><span class="badge s-${esc(w.status)}">${esc(STATUS[w.status] ?? w.status)}${decided}</span>` +
-      `<p class="meta">Submitted ${fmtDate(w.submitted_at.slice(0, 10))}${w.topic ? ` · topic: ${esc(w.topic)}` : ""}</p>` +
+      `<p class="meta">Submitted ${fmtDate(w.submitted_at.slice(0, 10))}${w.topic ? ` · topic: ${esc(w.topic)}` : ""}</p>${w.tags?.length ? `<p>${tags(w.tags)}</p>` : ""}` +
       (w.reason ? `<p><strong>Reason:</strong> ${esc(w.reason)}</p>` : "") +
       (arts || items ? `<ul class="synth-list">${arts}${items}</ul>` : "") +
       `</article>`

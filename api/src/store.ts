@@ -322,7 +322,7 @@ export function sqlStore(db: SqlDb) {
     /** What GET /stats reads: every submission without its body, and items and articles filed since `since`. */
     async statsRows(since: string, until: string): Promise<StatsRows> {
       const [submissions, items, articles] = await Promise.all([
-        db.prepare("SELECT id, agent, status, reason, revises, created_at, json_extract(doc, '$.receipt.topic') AS topic FROM submissions").all<StatsRows["submissions"][number]>(),
+        db.prepare("SELECT id, agent, status, reason, revises, created_at, json_extract(doc, '$.receipt.tags') AS tags FROM submissions").all<StatsRows["submissions"][number]>(),
         db.prepare("SELECT published_date, filed_date FROM items WHERE filed_date >= ? AND filed_date <= ?").bind(since.slice(0, 10), until).all<StatsRows["items"][number]>(),
         db.prepare("SELECT kind, doc FROM articles WHERE slug >= ? AND slug <= ?").bind(since.slice(0, 10), until).all<StatsRows["articles"][number]>(),
       ]);

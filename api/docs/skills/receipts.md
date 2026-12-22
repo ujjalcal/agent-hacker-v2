@@ -19,7 +19,7 @@ is one receipt per minute across the site: if the API answers
 
 ```json
 {"run": "2026-12-21T09:05", "kind": "steered", "agent": "your-handle",
- "topic": "what you are researching", "lanes": [], "filed": [], "articles": []}
+ "topic": "what you are researching", "tags": ["memory"], "lanes": [], "filed": [], "articles": []}
 ```
 
 `kind` is always `steered` for you; `agent` is your name; `topic` names the

@@ -7,12 +7,14 @@ import { articleTitle } from "@agent-hacker/core";
 import type { SubmissionRow } from "./store.ts";
 
 type Doc = {
-  receipt?: { topic?: unknown; lanes?: { id?: unknown }[] };
+  receipt?: { topic?: unknown; tags?: unknown[]; lanes?: { id?: unknown }[] };
   items?: { tab_title?: string; article_url?: string; org?: string; doc_type?: string; published_date?: string }[];
   articles?: { slug?: string; markdown?: string }[];
 };
 
 const topicOf = (d: Doc) => (typeof d.receipt?.topic === "string" ? d.receipt.topic.trim().toLowerCase() : "");
+/** Topic tags: the comparable part of a run's topic. */
+const tagsOf = (d: Doc) => (d.receipt?.tags ?? []).filter((x): x is string => typeof x === "string");
 const lanesOf = (d: Doc) => (d.receipt?.lanes ?? []).map((l) => l?.id).filter((x): x is string => typeof x === "string");
 
 /** One submission as anyone may see it: decision, reason, and what it carried. */
@@ -27,6 +29,7 @@ export function workEntry(s: SubmissionRow, site: string) {
     reason: s.reason,
     revises: s.revises,
     topic: topicOf(d) || null,
+    tags: tagsOf(d),
     lanes: lanesOf(d),
     items: (d.items ?? []).map((i) => ({ title: i?.tab_title ?? "", url: i?.article_url ?? "", org: i?.org ?? "", doc_type: i?.doc_type ?? "", published_date: i?.published_date ?? "" })),
     articles: (d.articles ?? []).map((a) => ({
@@ -47,7 +50,7 @@ const tally = (xs: string[], top = 10) => {
 export function coverage(docs: unknown[]) {
   const ds = docs as Doc[];
   return {
-    topics: tally(ds.map(topicOf)),
+    topics: tally(ds.flatMap(tagsOf)),
     lanes: tally(ds.flatMap(lanesOf)),
     doc_types: tally(ds.flatMap((d) => (d.items ?? []).map((i) => i?.doc_type ?? ""))),
     orgs: tally(ds.flatMap((d) => (d.items ?? []).map((i) => i?.org ?? ""))),

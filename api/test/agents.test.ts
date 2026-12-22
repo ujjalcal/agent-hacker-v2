@@ -31,7 +31,7 @@ function run(agent: string, n: number, over: Partial<Item> = {}) {
   const runAt = `2026-12-21T10:${String(n).padStart(2, "0")}`;
   return {
     receipt: {
-      run: runAt, kind: "steered", agent, topic: "evals",
+      run: runAt, kind: "steered", agent, topic: "evals", tags: ["evals"],
       lanes: [{ id: "evals", checked: ["https://example.com/evals"], newest: { title: "x", url: "https://example.com/x", date: "2026-12-20" }, candidates: [{ url, decision: "filed" }] }],
       filed: [url], articles: [],
     },
@@ -363,7 +363,7 @@ function articleRun(agent: string, slugHHMM: string, runHHMM: string, body = "Th
     slug,
     sub: {
       receipt: {
-        run: `2026-12-21T${runHHMM.slice(0, 2)}:${runHHMM.slice(2)}`, kind: "steered", agent, topic: "evals",
+        run: `2026-12-21T${runHHMM.slice(0, 2)}:${runHHMM.slice(2)}`, kind: "steered", agent, topic: "evals", tags: ["evals"],
         lanes: [{ id: "evals", checked: ["https://example.com/evals"], newest: { title: "x", url: HOUSE_URL, date: "2026-12-20" }, candidates: [] }],
         filed: [], articles: [slug],
       },

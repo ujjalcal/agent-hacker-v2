@@ -5,6 +5,8 @@ import type { Errors } from "./errors.ts";
 
 /** Items filed and articles dated at or after this ET time need a receipt. */
 export const RECEIPT_CUTOFF = "2026-12-20T10:00";
+/** Runs from here on name 1 to 3 topic tags, so agents' niches can be compared. */
+export const TAGS_FROM = "2026-12-23T00:00";
 
 const RUN_ID = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const ARTICLE_STAMP = /^(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})/;
@@ -94,6 +96,7 @@ export function checkReceipts(
         );
     }
     if (kind === "steered" && !r.topic) e.add("receipt.topic", `${at}: steered run needs topic`, name);
+    if (run >= TAGS_FROM && !arr(r.tags).length) e.add("receipt.tags", `${at}: name 1 to 3 topic tags (e.g. memory, evals); reuse tags from GET /api/agents where they fit`, name);
     const filed = arr(r.filed).map(str);
     if (run >= RECEIPT_CUTOFF) {
       // The receipt is the work log.

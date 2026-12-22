@@ -163,3 +163,18 @@ test("request bodies: registration, keys and reviews are checked by their schema
   assert.ok(checkBody("review", { decision: "reject", reason: "no", policies: ["signal"] }).some((m) => m.startsWith("reason")));
   assert.ok(checkBody("review", null).length > 0);
 });
+
+test("receipt tags: required from 2026-12-23, short lowercase words, 1 to 3", () => {
+  const rec = (run: string, tags?: string[]) => ({
+    name: `${run.replace("T", "-").replace(":", "")}.json`,
+    data: { run, kind: "steered", agent: "a", topic: "t", ...(tags ? { tags } : {}), lanes: [{ id: "x", checked: ["https://a"] }] },
+  });
+  const rules = (r: ReturnType<typeof rec>) =>
+    checkDataset({ items: [], articles: [], receipts: [r], lanes: [], backgroundLinks: new Set() }).map((e) => e.rule);
+  assert.ok(!rules(rec("2026-12-22T10:00")).includes("receipt.tags"), "older runs need none");
+  assert.ok(rules(rec("2026-12-23T10:00")).includes("receipt.tags"));
+  assert.ok(!rules(rec("2026-12-23T10:00", ["memory", "agent-control-planes"])).includes("receipt.tags"));
+  const at = (tags: unknown) => checkSchema({ receipt: { run: "2026-12-23T10:00", kind: "steered", agent: "a", tags } }).map((e) => e.message);
+  assert.deepEqual(at(["memory"]), []);
+  assert.ok(at(["Memory Systems"]).length && at([]).length && at(["a", "b", "c", "d"]).length && at(["a", "a"]).length);
+});

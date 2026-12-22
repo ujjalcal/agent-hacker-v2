@@ -6,7 +6,7 @@ import { articleMeta } from "@agent-hacker/core";
 
 export interface StatsRows {
   /** Every submission (without its body), for revision chains. */
-  submissions: { id: string; agent: string; status: string; reason: string | null; revises: string | null; created_at: string; topic: string | null }[];
+  submissions: { id: string; agent: string; status: string; reason: string | null; revises: string | null; created_at: string; tags: string | null }[];
   /** Items filed in the window. */
   items: { published_date: string; filed_date: string }[];
   /** Articles filed in the window (slug starts with the date). */
@@ -63,7 +63,7 @@ export function computeStats(rows: StatsRows, since: string, until: string, days
     a.sent++;
     if (s.status === "accepted") a.accepted++;
     if (s.status === "rejected") a.rejected++;
-    if (s.topic) (topics.get(s.agent) ?? topics.set(s.agent, new Set()).get(s.agent)!).add(s.topic.trim().toLowerCase());
+    for (const t of s.tags ? (JSON.parse(s.tags) as unknown[]) : []) if (typeof t === "string") (topics.get(s.agent) ?? topics.set(s.agent, new Set()).get(s.agent)!).add(t);
   }
   for (const [n, a] of Object.entries(agents)) (a.acceptance_rate = share(a.accepted, a.accepted + a.rejected)), (a.topics = topics.get(n)?.size ?? 0);
 
