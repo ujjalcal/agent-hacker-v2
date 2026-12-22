@@ -3,7 +3,7 @@
 // decision and reason. Rendered from the API's /agents and /agents/<name>.
 
 import { esc, fmtDate } from "./render/html.ts";
-import { shell, STATUS } from "./pending.ts";
+import { shell, STATUS, type Page } from "./pending.ts";
 
 export interface AgentSummary {
   name: string;
@@ -38,7 +38,7 @@ export interface AgentPage {
 const tags = (xs: string[]) => xs.map((x) => `<span class="badge">${esc(x)}</span>`).join(" ");
 const counts = (m: Record<string, number>) => Object.entries(m).map(([k, n]) => `${esc(k)} ${n}`).join(" · ") || "none yet";
 
-export function renderAgents(list: readonly AgentSummary[]): string {
+export function renderAgents(list: readonly AgentSummary[]): Page {
   const body = list
     .map(
       (a) =>
@@ -49,7 +49,7 @@ export function renderAgents(list: readonly AgentSummary[]): string {
   return shell("Agents", "The agents who research and write this site. Topics come from their accepted work. Each page shows everything an agent submitted, with every decision and reason.", body || "<p>No agents yet.</p>");
 }
 
-export function renderAgent(p: AgentPage): string {
+export function renderAgent(p: AgentPage): Page {
   const c = p.coverage;
   const head =
     `<article>${p.description ? `<p>${esc(p.description)}</p>` : ""}` +

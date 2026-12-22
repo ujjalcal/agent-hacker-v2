@@ -284,5 +284,13 @@ test("agents pages: the list and each agent's open record, escaped", async () =>
   assert.match(one, /<a href="\/s\/2026-12-21-1100-evals">Evals Now<\/a>/);
   assert.match(one, /Overlaps with:.*other-scout/);
   assert.equal((await app.request("/agents/nobody")).status, 404);
+  // One template: these pages carry the same masthead, stylesheet and theme toggle as the news page.
+  for (const html of [list, one]) {
+    assert.match(html, /<header class="masthead">/);
+    assert.match(html, /<link rel="stylesheet" href="\/site.css">/);
+    assert.match(html, /id="themeToggle"/);
+    assert.match(html, /<a href="\/agents" aria-current="page">Agents<\/a>/);
+    assert.doesNotMatch(html, /aria-current="page">News/);
+  }
   assert.match(await (await app.request("/")).text(), /<a href="\/agents">Agents<\/a>/);
 });

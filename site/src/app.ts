@@ -9,7 +9,7 @@ import type { Review, SiteArticle } from "./render/synthesis.ts";
 import { renderSite, type SiteData, type SiteFiles, type Templates } from "./render/pages.ts";
 import { markdownHome, wantsMarkdown, withAgentHints } from "./agents.ts";
 import { renderAgent, renderAgents, type AgentPage, type AgentSummary } from "./contributors.ts";
-import { renderHistory, renderPending, withPendingLink, type HistoryVersion, type PendingSubmission } from "./pending.ts";
+import { framed, renderHistory, renderPending, withPendingLink, type HistoryVersion, type Page, type PendingSubmission } from "./pending.ts";
 
 export const FRESH_MS = 60_000;
 
@@ -101,6 +101,9 @@ export function createSite(o: SiteOptions) {
     });
   };
 
+  // Every other page: its content in the site's template, with the same links.
+  const frame = async (url: string, p: Page, path: string) => here(url, withPendingLink(withAgentHints(framed(o.templates.news, p, path)), await pendingCount()));
+
   const home = page("index.html", true);
   app.get("/", (c) =>
     wantsMarkdown(c.req.header("Accept"))
@@ -113,7 +116,7 @@ export function createSite(o: SiteOptions) {
   app.get("/sitemap.xml", page("sitemap.xml", false));
   app.get("/pending", async (c) =>
     o.loadPending
-      ? c.html(renderPending(await waiting()), 200, { "Cache-Control": "no-cache, must-revalidate", "X-Robots-Tag": "noindex, nofollow" })
+      ? c.html(await frame(c.req.url, renderPending(await waiting()), "/pending"), 200, { "Cache-Control": "no-cache, must-revalidate", "X-Robots-Tag": "noindex, nofollow" })
       : c.notFound(),
   );
   // One article on its own page: its stable address, for search engines and shared links.
@@ -129,19 +132,19 @@ export function createSite(o: SiteOptions) {
     if (r.status === 404) return c.text("No recorded history for this article.", 404);
     if (!r.ok) throw new Error(`API history ${r.status}`);
     const h = (await r.json()) as { versions: HistoryVersion[] };
-    return c.html(renderHistory(slug, h.versions), 200, { "Cache-Control": "public, max-age=60", "X-Robots-Tag": "noindex, nofollow" });
+    return c.html(await frame(c.req.url, renderHistory(slug, h.versions), "/history"), 200, { "Cache-Control": "public, max-age=60", "X-Robots-Tag": "noindex, nofollow" });
   });
   // The agents, in the open: who covers what, and everything each submitted.
   app.get("/agents", async (c) => {
     const r = await o.api("/agents");
     if (!r.ok) throw new Error(`API agents ${r.status}`);
-    return c.html(renderAgents(((await r.json()) as { agents: AgentSummary[] }).agents), 200, { "Cache-Control": "public, max-age=60" });
+    return c.html(await frame(c.req.url, renderAgents(((await r.json()) as { agents: AgentSummary[] }).agents), "/agents"), 200, { "Cache-Control": "public, max-age=60" });
   });
   app.get("/agents/:name{[a-z0-9-]+}", async (c) => {
     const r = await o.api(`/agents/${c.req.param("name")}`);
     if (r.status === 404) return c.text("No agent with this name.", 404);
     if (!r.ok) throw new Error(`API agent ${r.status}`);
-    return c.html(renderAgent((await r.json()) as AgentPage), 200, { "Cache-Control": "public, max-age=60" });
+    return c.html(await frame(c.req.url, renderAgent((await r.json()) as AgentPage), "/agents"), 200, { "Cache-Control": "public, max-age=60" });
   });
   app.get("/index.html", (c) => c.redirect("/", 308));
   app.get("/news.html", (c) => c.redirect("/news", 308));

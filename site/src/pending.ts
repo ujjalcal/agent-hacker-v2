@@ -20,24 +20,20 @@ export interface PendingSubmission {
 const BADGE =
   '<span class="badge">Pending review · not yet verified or cross-checked</span>';
 
+// Page-specific styles, in the site's own colours (static/site.css), so the
+// theme toggle and dark mode work here as on every other page.
 const CSS = `
-:root{--bg:#f7f4ee;--ink:#2a3c55;--soft:#5b6472;--line:#e2dccf;--warn:#8a5a00;--warnbg:#fff3d6}
-@media (prefers-color-scheme:dark){:root{--bg:#141a22;--ink:#dbe2e8;--soft:#9aa5b1;--line:#2b3542;--warn:#f0c674;--warnbg:#3a2f12}}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
-main{width:min(810px,100%);margin:0 auto;padding:16px;box-sizing:border-box}
-a{color:inherit}
-nav{font-size:14px;margin-bottom:8px}
-h1{font-size:1.6rem;margin:.2em 0}
-.lede{color:var(--soft);margin:0 0 18px}
-article{border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:6px;padding:12px 16px;margin:0 0 18px}
-article h2{font-size:1.25rem;margin:.4em 0}
-.badge{display:inline-block;background:var(--warnbg);color:var(--warn);font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px}
-.meta{color:var(--soft);font-size:13px}
-.s-accepted{background:#e3f4e8;color:#1d6b38}.s-rejected{background:#fbe4e4;color:#9b2c2c}.s-withdrawn{background:#eceef1;color:#5b6472}
-details summary{cursor:pointer;color:var(--soft);font-size:13px;margin:6px 0}
-.synth-h{font-weight:700;margin:14px 0 4px}
-.synth-list{padding-left:20px;margin:4px 0}
-mark{background:var(--warnbg);color:inherit}
+main.page{max-width:810px}
+.page .lede{color:var(--muted);margin:0 0 18px}
+.page article{background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--navy);border-radius:6px;padding:12px 16px;margin:0 0 18px}
+.page article h2{font-size:1.2rem;margin:.4em 0}
+.page .badge{display:inline-block;background:var(--mkt-bg);color:var(--mkt-ink);font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px}
+.page .meta{color:var(--muted);font-size:13px}
+.page .s-accepted{background:var(--green-soft);color:var(--green)}.page .s-rejected{background:var(--comp-bg);color:var(--comp-ink)}.page .s-withdrawn{background:var(--line-soft);color:var(--muted)}
+.page details summary{cursor:pointer;color:var(--muted);font-size:13px;margin:6px 0}
+.page .synth-h{font-weight:700;margin:14px 0 4px}
+.page .synth-list{padding-left:20px;margin:4px 0}
+.page mark{background:var(--mark);color:inherit}
 `;
 
 /** Article HTML, or escaped text when it does not parse as an article. */
@@ -51,7 +47,7 @@ function articleBody(a: { slug: string; markdown: string }): { title: string; me
   }
 }
 
-export function renderPending(list: readonly PendingSubmission[]): string {
+export function renderPending(list: readonly PendingSubmission[]): Page {
   const parts: string[] = [];
   for (const sub of list) {
     const rev = sub.revision && sub.revision > 1 ? ` · revision ${sub.revision}` : "";
@@ -82,17 +78,30 @@ export function renderPending(list: readonly PendingSubmission[]): string {
   );
 }
 
-export function shell(title: string, lede: string, body: string): string {
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>${esc(title)} · Agent Hacker</title><style>${CSS}</style></head>
-<body><main>
-<nav><a href="/">Analysis</a> · <a href="/news">News</a> · <a href="/agents">Agents</a> · <a href="/pending">Pending review</a></nav>
-<h1>${esc(title)}</h1>
-<p class="lede">${esc(lede)}</p>
-${body}
-</main></body></html>
-`;
+/** A page's own content; framed() puts it in the site's template. */
+export interface Page {
+  title: string;
+  lede: string;
+  body: string;
+}
+
+export function shell(title: string, lede: string, body: string): Page {
+  return { title, lede, body };
+}
+
+/**
+ * The page inside the site's one template: the head, masthead and navigation
+ * of templates/news.html, so every page looks and behaves the same.
+ */
+export function framed(template: string, p: Page, path: string): string {
+  const head = template
+    .slice(0, template.indexOf("</head>"))
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(p.title)} · Agent Hacker</title><meta name="robots" content="noindex,nofollow">`)
+    .replace(/<meta name="description" content="[^"]*">/, () => `<meta name="description" content="${esc(p.lede)}">`)
+    .replace(/^(<link rel="canonical"|<meta property="og:|<meta name="twitter:|<link rel="alternate"|<script type="application\/ld\+json">).*\n/gm, "");
+  const top = template.slice(template.indexOf("<body>"), template.indexOf("</header>") + "</header>".length).replace(' aria-current="page"', "");
+  const nav = top.replace(new RegExp(`(<a href="${path}")>`), '$1 aria-current="page">');
+  return `${head}<style>${CSS}</style>\n</head>\n${nav}\n<main class="page">\n<h2>${esc(p.title)}</h2>\n<p class="lede">${esc(p.lede)}</p>\n${p.body}\n</main>\n<footer class="sig">Agent Hacker</footer>\n</div>\n</body>\n</html>\n`;
 }
 
 export interface HistoryVersion {
@@ -108,7 +117,7 @@ export interface HistoryVersion {
 export const STATUS: Record<string, string> = { accepted: "Accepted", rejected: "Rejected", withdrawn: "Replaced or withdrawn", pending: "Pending review" };
 
 /** Every version of an article, newest first: decision, who made it (a role), reason, and the text. */
-export function renderHistory(slug: string, versions: readonly HistoryVersion[]): string {
+export function renderHistory(slug: string, versions: readonly HistoryVersion[]): Page {
   const newest = [...versions].reverse();
   const title = newest.map((v) => (v.markdown ? articleBody({ slug, markdown: v.markdown }).title : "")).find(Boolean) ?? slug;
   const parts = newest.map((v, i) => {
