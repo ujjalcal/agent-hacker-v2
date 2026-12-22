@@ -1,27 +1,16 @@
-// Article markdown -> the sanitized HTML body the pages show, with the
+// Article markdown -> the HTML body the pages show, with the
 // "Continued in" links and the review line.
 
-import { kindRule, slugParts, type Article } from "@agent-hacker/core";
-import { inlineMd, sanitize } from "./markdown.ts";
+import { articleMeta, articleTitle, kindRule, slugParts, type Article } from "@agent-hacker/core";
+import { inlineMd } from "./markdown.ts";
 import { cmpTuple, esc, MONTHS3 } from "./html.ts";
 
-const SIGNATURE = /^(?:—\s*)?(?:Filed by\s+)?[a-z0-9][a-z0-9-]* \(specialization: [^)]+\), \d{4}-\d{2}-\d{2}$/;
 const MON = MONTHS3.join("|");
 const CONTINUED = new RegExp(`^- (?:${MON}) \\d{1,2}: Continued in `);
 const CONTINUED_NOTE = new RegExp(`^- (?:${MON}) \\d{1,2}: Continued in \\[[^\\]]*\\]\\(#s/([^)]+)\\)(.*)$`);
 const SP_DATE = new RegExp(`^- (${MON}) (\\d{1,2}):`);
 const EXT_LINK = /\]\((https:\/\/[^)\s]+)\)/g;
-const W = "[\\p{L}\\p{N}_]";
 
-const strip = (s: string) => s.replace(/^\s+|\s+$/g, "");
-const rstrip = (s: string) => s.replace(/\s+$/, "");
-const isSig = (ln: string) => SIGNATURE.test(strip(ln));
-const stripChars = (s: string, chars: string) => {
-  let a = 0, b = s.length;
-  while (a < b && chars.includes(s[a]!)) a++;
-  while (b > a && chars.includes(s[b - 1]!)) b--;
-  return s.slice(a, b);
-};
 
 /** A rendered article, as the pages embed it. */
 export interface Synth {
@@ -64,30 +53,28 @@ type Child = [string, string, string];
 export function withContinued(lines: string[], fileDate: string, children: readonly Child[]): string[] {
   const notes = new Map<string, string>();
   for (const ln of lines) {
-    const mm = CONTINUED_NOTE.exec(rstrip(ln));
-    if (mm && stripChars(mm[2]!, " .")) notes.set(mm[1]!, mm[2]!);
+    const mm = CONTINUED_NOTE.exec(ln.trimEnd());
+    if (mm && mm[2]!.replace(/^[ .]+|[ .]+$/g, "")) notes.set(mm[1]!, mm[2]!);
   }
-  lines = lines.filter((ln) => !CONTINUED.test(rstrip(ln)));
+  lines = lines.filter((ln) => !CONTINUED.test(ln.trimEnd()));
   const gen = children.map(([d, s, t]) => `- ${MONTHS3[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}: Continued in [${t}](#s/${s})` + (notes.get(s) ?? "."));
-  const start = lines.findIndex((ln) => rstrip(ln) === "## Since published");
+  const start = lines.findIndex((ln) => ln.trimEnd() === "## Since published");
   if (start < 0) {
     if (!gen.length) return lines;
     lines = [...lines];
-    while (lines.length && !strip(lines[lines.length - 1]!)) lines.pop();
-    const sig = lines.map((ln, i) => (isSig(ln) ? i : -1)).filter((i) => i >= 0);
-    const at = sig.length ? sig[sig.length - 1]! : lines.length;
-    return [...lines.slice(0, at), "## Since published", "", ...gen, "", ...lines.slice(at)];
+    while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop();
+    return [...lines, "## Since published", "", ...gen];
   }
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) {
-    if (lines[i]!.startsWith("## ") || isSig(lines[i]!)) {
+    if (lines[i]!.startsWith("## ")) {
       end = i;
       break;
     }
   }
   const section = lines.slice(start + 1, end);
   const body = section.filter((ln) => ln.startsWith("- "));
-  const other = section.filter((ln) => strip(ln) && !ln.startsWith("- "));
+  const other = section.filter((ln) => ln.trim() && !ln.startsWith("- "));
   const y0 = Number(fileDate.slice(0, 4)), m0 = Number(fileDate.slice(5, 7));
   const key = (ln: string): number[] => {
     const mm = SP_DATE.exec(ln);
@@ -105,7 +92,6 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
   const p = slugParts(a.slug);
   if (!p) throw new Error(`bad synthesis slug ${a.slug}`);
   const hhmm = p.hhmm;
-  if (hhmm && (Number(hhmm.slice(0, 2)) > 23 || Number(hhmm.slice(2)) > 59)) throw new Error(`${a.slug}: bad HHMM timestamp ${hhmm}`);
   const raw = a.markdown.replace(/\r\n?/g, "\n");
   const links = [...(raw.split("## Since published")[0] ?? "").matchAll(EXT_LINK)].map((m) => m[1]!);
   const lines = withContinued(raw.replace(/\n$/, "").split(/\r?\n/), p.date, children);
@@ -120,29 +106,25 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
   };
   let i = 0;
   while (i < lines.length) {
-    const line = rstrip(lines[i]!);
+    const line = lines[i]!.trimEnd();
     i++;
     if (line.startsWith("```")) {
       const fence: string[] = [];
       while (i < lines.length && !lines[i]!.startsWith("```")) fence.push(lines[i++]!);
       i++;
       ensure()[1].push(["pre", fence.join("\n")]);
-    } else if (line.startsWith("# ")) title = strip(line.slice(2));
+    } else if (line.startsWith("# ")) title = line.slice(2).trim();
     else if (line.startsWith("<!-- agent-hacker ")) meta = JSON.parse(line.slice("<!-- agent-hacker ".length, -" -->".length));
-    else if (line.startsWith("## ")) blocks.push((cur = [strip(line.slice(3)), []]));
-    else if (line.startsWith("- ")) ensure()[1].push(["li", strip(line.slice(2))]);
-    else if (isSig(line)) continue;
-    else if (strip(line)) ensure()[1].push(["p", strip(line)]);
+    else if (line.startsWith("## ")) blocks.push((cur = [line.slice(3).trim(), []]));
+    else if (line.startsWith("- ")) ensure()[1].push(["li", line.slice(2).trim()]);
+    else if (line.trim()) ensure()[1].push(["p", line.trim()]);
   }
   if (!title || !meta || !blocks.length) throw new Error(`${a.slug}: need # title, agent-hacker meta comment, and bullets`);
   // ## Since published always renders last (stable)
   blocks.sort((x, y) => Number(x[0] === "Since published") - Number(y[0] === "Since published"));
   const point = typeof meta["point"] === "string" ? meta["point"] : "";
   const label = point.startsWith("Hypothesis:") ? "Hypothesis \u00b7 " : point.startsWith("Proposal:") ? "Proposal \u00b7 " : "";
-  let metaText = String(meta["meta"]);
-  metaText = metaText.replace(new RegExp(`(?<!${W})articles(?!${W})`, "gu"), "items");
-  metaText = metaText.replace(new RegExp(`(?<!${W})article(?!${W})`, "gu"), "item");
-  let metaHtml = esc(metaText, false);
+  let metaHtml = esc(String(meta["meta"]), false);
   if (links.length) metaHtml = metaHtml.replace(/(Based on \d+ (?:cited )?items?)/, (m) => `<a href="/news?s=${a.slug}">${m}</a>`);
   const parts = [`<p class="synth-meta">${label}${metaHtml}${a.review ? reviewLine(a.slug, a.review) : ""}</p>`];
   for (const [heading, entries] of blocks) {
@@ -165,7 +147,7 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
   return {
     date: String(meta["date"]),
     title,
-    body: sanitize(parts.join("\n")),
+    body: parts.join("\n"),
     kind: String(meta["kind"]),
     slug: a.slug,
     builds_on: Array.isArray(meta["builds_on"]) ? (meta["builds_on"] as string[]) : [],
@@ -176,21 +158,21 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
   };
 }
 
-const HEAD_META = /^<!-- agent-hacker (\{.*\}) -->$/m;
-
 /** All articles rendered, newest first. */
 export function loadSyntheses(articles: readonly SiteArticle[]): ParsedSynth[] {
   const heads = new Map<string, [string, string, string[]]>();
   for (const a of articles) {
     const p = slugParts(a.slug);
-    if (!p) continue;
-    const t = /^# (.+)$/m.exec(a.markdown);
-    const mt = HEAD_META.exec(a.markdown);
-    const builds = mt ? ((JSON.parse(mt[1]!) as { builds_on?: string[] }).builds_on ?? []) : [];
-    heads.set(a.slug, [p.date, t ? strip(t[1]!) : a.slug, builds]);
+    let builds: unknown;
+    try {
+      builds = articleMeta(a.markdown)?.builds_on;
+    } catch {
+      /* bad meta: parseSynthesis skips it */
+    }
+    if (p) heads.set(a.slug, [p.date, articleTitle(a.markdown) ?? a.slug, Array.isArray(builds) ? (builds as string[]) : []]);
   }
   const kids = new Map<string, Child[]>();
-  for (const slug of [...heads.keys()].sort((x, y) => cmpTuple([x], [y]))) {
+  for (const slug of [...heads.keys()].sort()) {
     const [d, t, builds] = heads.get(slug)!;
     for (const b of builds) (kids.get(b) ?? kids.set(b, []).get(b)!).push([d, slug, t]);
   }

@@ -24,10 +24,3 @@ export function cmpTuple(a: readonly (string | number)[], b: readonly (string | 
   }
   return a.length - b.length;
 }
-
-/** Short stable hex hash of a string (FNV-1a), for element ids. */
-export function hash(s: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(16).padStart(8, "0");
-}

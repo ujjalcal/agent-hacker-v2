@@ -10,3 +10,9 @@ routes = [{ pattern = "news2.ujjalb.com", custom_domain = true }]
 binding = "API"
 service = "agent-hacker-api"
 
+
+# The shared stylesheet is imported as text, like the templates.
+[[rules]]
+type = "Text"
+globs = ["**/*.css"]
+fallthrough = true

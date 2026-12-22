@@ -4,8 +4,7 @@ import { readFileSync } from "node:fs";
 import { itemId, publicItem, type Article, type Item } from "@agent-hacker/core";
 import { createSite, FRESH_MS, siteData } from "../src/app.ts";
 import type { SiteData } from "../src/render/pages.ts";
-import { inlineMd, sanitize } from "../src/render/markdown.ts";
-import { hash } from "../src/render/html.ts";
+import { inlineMd } from "../src/render/markdown.ts";
 
 const tpl = (n: string) => readFileSync(new URL(`../templates/${n}`, import.meta.url), "utf8");
 const templates = { index: tpl("index.html"), news: tpl("news.html") };
@@ -32,7 +31,7 @@ function site(load: () => Promise<SiteData>, clock = { t: 0 }) {
       return Response.json({ path, method: init?.method, auth: h.get("Authorization"), origin: h.get("X-Site-Origin"), body: init?.body ? new TextDecoder().decode(init.body as ArrayBuffer) : null });
     },
     templates,
-    statics: { "/robots.txt": "User-agent: *\nSitemap: {{SITE}}/sitemap.xml\n", "/llms.txt": "- [Join]({{SITE}}/skill.md)\n" },
+    statics: { "/site.css": ":root{}", "/robots.txt": "User-agent: *\nSitemap: {{SITE}}/sitemap.xml\n", "/llms.txt": "- [Join]({{SITE}}/skill.md)\n" },
     now: () => clock.t,
   });
 }
@@ -128,13 +127,11 @@ test("API down: last good render is served; none at all is a 503", async () => {
   assert.equal((await cold.request("/")).status, 503);
 });
 
-test("inline markdown and sanitizer", () => {
-  assert.equal(inlineMd("==a **b**== [x](https://e.com/?utm_source=1&k=2) <i>"),
-    '<mark>a <strong>b</strong></mark> <a href="https://e.com/?k=2" target="_blank" rel="noopener">x</a> &lt;i&gt;');
-  // Disallowed tags and attributes dropped, text kept, a stray </a> kept.
-  assert.equal(sanitize('<p onclick="x"><script>bad</script><a href="javascript:x">y</a></p>'), "<p>bady</a></p>");
-  assert.equal(hash("abc"), "1a47e90b");
-  assert.equal(hash("abc"), hash("abc"));
+test("inline markdown escapes everything it did not build", () => {
+  assert.equal(inlineMd("==a **b**== [x](https://e.com/?k=2&j=3) <i>"),
+    '<mark>a <strong>b</strong></mark> <a href="https://e.com/?k=2&amp;j=3" target="_blank" rel="noopener">x</a> &lt;i&gt;');
+  assert.equal(inlineMd('[x](https://e.com/"onmouseover="alert(1))'), '<a href="https://e.com/&quot;onmouseover=&quot;alert(1" target="_blank" rel="noopener">x</a>)');
+  assert.equal(inlineMd("[x](javascript:alert(1)) <script>"), "[x](javascript:alert(1)) &lt;script&gt;");
 });
 
 test("pages name the address they are served from, never another", async () => {
@@ -203,7 +200,7 @@ test("review line on articles with recorded history; history page lists every ve
     now: () => 0,
   });
   const home = await (await s.request("/")).text();
-  assert.match(home, /<a href=\\?"\/history\/2026-12-19-2105-durable-runs\\?" class=\\?"review-link\\?">Reviewed by the house agent · revision 3<\/a>/);
+  assert.match(home, /<a href=\\?"\/history\/2026-12-19-2105-durable-runs\\?">Reviewed by the house agent · revision 3<\/a>/);
   const h = await s.request("/history/2026-12-19-2105-durable-runs");
   assert.equal(h.status, 200);
   const html = await h.text();
@@ -214,7 +211,7 @@ test("review line on articles with recorded history; history page lists every ve
   assert.equal((await s.request("/history/unknown-slug")).status, 404);
   // Articles with no review record render without the review line.
   const plain = await (await site(async () => data()).request("/")).text();
-  assert.doesNotMatch(plain, /review-link/);
+  assert.doesNotMatch(plain, /\/history\//);
 });
 
 test("news data names each org cleanly, with its kind and industry", async () => {

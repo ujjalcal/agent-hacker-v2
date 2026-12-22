@@ -15,7 +15,7 @@ export const FRESH_MS = 60_000;
 /** Security headers, applied to every response. */
 const SECURITY: Record<string, string> = {
   "Content-Security-Policy":
-    "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
+    "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "X-Frame-Options": "DENY",
@@ -158,7 +158,8 @@ export function createSite(o: SiteOptions) {
     return forward(c, u.pathname + u.search);
   });
   for (const [path, body] of Object.entries(o.statics)) {
-    app.get(path, (c) => c.text(here(c.req.url, body)));
+    const type = path.endsWith(".css") ? "text/css; charset=utf-8" : "text/plain; charset=utf-8";
+    app.get(path, (c) => c.body(here(c.req.url, body), 200, { "Content-Type": type, "Cache-Control": "public, max-age=300" }));
   }
   app.notFound((c) => c.text("Not found", 404));
   return app;

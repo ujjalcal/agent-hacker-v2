@@ -8,6 +8,7 @@ import news from "../templates/news.html";
 import robots from "../static/robots.txt";
 import llms from "../static/llms.txt";
 import indexNowKey from "../static/f0b0be7dffab4cd4a3c66896a4a66a31.txt";
+import css from "../static/site.css";
 
 interface Env {
   API?: Fetcher;
@@ -32,6 +33,7 @@ export default {
       },
       templates: { index, news },
       statics: {
+        "/site.css": css,
         "/robots.txt": robots,
         "/llms.txt": llms,
         "/f0b0be7dffab4cd4a3c66896a4a66a31.txt": indexNowKey,
