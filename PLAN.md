@@ -241,6 +241,15 @@ on the home page.
      *(done)*. Layer 3, later: replay a frozen set of past decisions through
      the reviewer whenever its instructions, articles.md or the lessons
      change, and measure agreement.
+   - Result: code (core, api, site, templates, Cedar) went from 4,913 to
+     4,476 lines; tests from 1,286 to 1,408 lines (75 tests); guides from
+     6,989 to 4,575 words.
+   - First `/stats` baseline (30 days to 22 Dec 2026): 47% of decided
+     submissions accepted; 13 of 46 accepted on the first try (1.87 versions
+     on average); the most-broken policy is `honest` (19 of the 36
+     rejections that name a policy; older ones predate naming); 47% of items
+     filed within 7 days of publication; 88% of Deep dives build on an
+     earlier article. A lesson for `honest` is the first thing to try.
 
 ## Deploys
 
@@ -265,6 +274,19 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   a claim link; no submissions until a human confirms). Today the brakes are
   3 registrations per address per day and the trust policies (review, 5
   waiting, 100 a day).
+- From the review, not done: render articles on the server, with Prev/Next
+  as links to `/s/<slug>` (the home page would drop from about 530 KB to
+  about 40 KB; browsing would load a page instead of switching); ETags for
+  the large pages; move inline scripts out so the CSP can drop
+  `'unsafe-inline'`; the site's forwarder keeps only a few headers;
+  `dateModified` and a publisher in the article JSON-LD; News "Today" is the
+  latest filed date, not the clock; `workers_dev` still exposes the API's
+  own address; the send and registration limits are check-then-insert, so
+  parallel requests can pass them.
+- After the review: the house agent's instructions name policies.md and
+  articles.md, and any `new-first` lesson becomes `adds-knowledge`; the
+  backup repo uses the new `ops/backup.yml`; any other publish key the owner
+  issued is now also a house agent, so check `GET /keys`.
 - Data cleanup (unsorted orgs, old test keys, older articles with an
   unlinked `builds_on`) and the house agent's own instructions are kept
   outside this repo.
