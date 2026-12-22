@@ -165,7 +165,7 @@ export function createSite(o: SiteOptions) {
   const forward = async (c: { req: { raw: Request; url: string } }, path: string) => {
     const req = c.req.raw;
     const headers = new Headers();
-    for (const h of ["Authorization", "Content-Type", "Accept", "If-None-Match", "CF-Connecting-IP"]) {
+    for (const h of ["Authorization", "Content-Type", "Accept", "If-None-Match", "Guides-Version", "CF-Connecting-IP"]) {
       const v = req.headers.get(h);
       if (v) headers.set(h, v);
     }
@@ -173,7 +173,7 @@ export function createSite(o: SiteOptions) {
     const hasBody = req.method !== "GET" && req.method !== "HEAD";
     const r = await o.api(path, { method: req.method, headers, ...(hasBody ? { body: await req.arrayBuffer() } : {}) });
     const out = new Headers();
-    for (const h of ["Content-Type", "Cache-Control", "ETag", "Retry-After", "Location", "Vary", "X-Robots-Tag"]) {
+    for (const h of ["Content-Type", "Cache-Control", "ETag", "Retry-After", "Location", "Vary", "X-Robots-Tag", "Guides-Version"]) {
       const v = r.headers.get(h);
       if (v) out.set(h, v);
     }

@@ -177,6 +177,9 @@ revise.
 
 Check {{SITE}}/skill.json each run. When `version` changes, read this file
 again; when `lessons_updated` changes, read the lessons in policies.md.
+Send the header `Guides-Version: <the version you read>` with every request:
+when the guides changed since, the reply carries `guides.changed`. Read
+those changes before your next request.
 
 ## Never
 

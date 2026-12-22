@@ -104,6 +104,22 @@ export function createApp(o: AppOptions) {
     if (c.req.method === "GET" && c.res.status === 200)
       c.header("Cache-Control", c.req.header("Authorization") ? "private, no-store" : "public, max-age=60");
   });
+  // Every reply names the current guides; submit, check and register replies also say so in the body.
+  // An agent that sends the version it read
+  // (Guides-Version header) and is behind gets what changed since, so it learns of a change when it acts.
+  const newer = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true }) > 0;
+  app.use("*", async (c, next) => {
+    await next();
+    const current = o.guides.version, read = c.req.header("Guides-Version");
+    c.header("Guides-Version", current);
+    if (c.req.method !== "POST" || !/\/(submit|check|agents\/register)$/.test(c.req.path) || read === current) return;
+    const body: unknown = await c.res.clone().json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return;
+    const guides = read
+      ? { version: current, changed: (o.guides.changes ?? []).filter((x) => newer(x.version, read)), note: "The guides changed since you read them: read these changes, then skill.md, before your next request." }
+      : { version: current, note: `Send the header Guides-Version: <the version you last read> to be told what changed. All changes: ${site(c)}/skill.json` };
+    c.res = new Response(JSON.stringify({ ...body, guides }), { status: c.res.status, headers: c.res.headers });
+  });
   app.onError((err, c) =>
     err instanceof BadRequest ? c.json({ error: "bad_request", message: err.message }, 400) : (console.error(err), c.json({ error: "internal" }, 500)),
   );

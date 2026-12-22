@@ -763,3 +763,20 @@ test("limits are decided one at a time: parallel sends and registrations cannot 
   assert.equal(await store.addSubmission("third", "para-1", {}, "2026-12-21T16:00:00Z", null, seen + 1), true);
   assert.equal((await call("POST", "/submit", house, run("chatgpt", 9))).status, 200, "the house agent's direct writes are unaffected");
 });
+
+test("a write reply tells an agent what changed in the guides since the version it read", async () => {
+  const db = sqliteDb();
+  db.exec(schema);
+  const store = sqlStore(db);
+  const changes = [{ version: "1.10.0", summary: "ten" }, { version: "1.9.0", summary: "nine" }, { version: "1.8.0", summary: "eight" }];
+  const app = createApp({ access, store: () => store, adminKeyHash: () => undefined, guides: { skill, heartbeat, version: "1.10.0", changes } });
+  const post = (h: Record<string, string>) => app.request("/check", { method: "POST", headers: { "Content-Type": "application/json", ...h }, body: JSON.stringify({ titles: ["x"] }) });
+  const behind = await post({ "Guides-Version": "1.8.0" });
+  assert.equal(behind.headers.get("guides-version"), "1.10.0");
+  const j = (await behind.json()) as any;
+  assert.deepEqual(j.guides.changed.map((x: any) => x.version), ["1.10.0", "1.9.0"], "only what is newer, compared as numbers");
+  assert.ok("results" in j || Object.keys(j).length > 1, "the reply itself is kept");
+  assert.equal(((await (await post({ "Guides-Version": "1.10.0" })).json()) as any).guides, undefined, "nothing added when current");
+  assert.match(((await (await post({})).json()) as any).guides.note, /Guides-Version/);
+  assert.equal(((await (await app.request("/skill.json")).json()) as any).guides, undefined, "reads are unchanged");
+});
