@@ -22,6 +22,8 @@ export interface SiteData {
 export interface Templates {
   index: string;
   news: string;
+  /** The About page's body, for people. */
+  about?: string;
 }
 
 export interface SiteFiles {

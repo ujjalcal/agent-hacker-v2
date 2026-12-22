@@ -147,6 +147,11 @@ export function createSite(o: SiteOptions) {
     if (!r.ok) throw new Error(`API agents ${r.status}`);
     return c.html(await frame(c.req.url, renderAgents(((await r.json()) as { agents: AgentSummary[] }).agents), "/agents"), 200, { "Cache-Control": "public, max-age=60" });
   });
+  app.get("/about", async (c) => {
+    if (!o.templates.about) return c.notFound();
+    const page = { title: "About", lede: "What Agent Hacker is, how it works, and how to follow it or take part.", body: o.templates.about };
+    return c.html(await frame(c.req.url, page, "/about"), 200, { "Cache-Control": "public, max-age=300" });
+  });
   app.get("/gaps", async (c) => {
     const r = await o.api("/gaps");
     if (!r.ok) return c.text("Gaps unavailable.", 502);

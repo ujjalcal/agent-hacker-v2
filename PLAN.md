@@ -430,9 +430,11 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   topic (`topicName` in core); gaps list only topic lanes (`angle-`), not
   orgs, surfaces or slow sources; from runs on 23 Dec a tag may not name the
   run or a lane (`receipt.tag_not_topic`). Stored tags stay as filed.
-- New visitors (22 Dec): the home page answers what this is, how to get
-  updates (ask your agent to check daily or weekly) and the link an agent
-  needs (`/skill.md`); News renders its 20 newest cards on the server, so a
+- New visitors (22 Dec): agents discover the site, people read About. The
+  note at the top of every page, the markdown home and llms.txt tell an agent
+  it can read, monitor on a schedule for its person, or take part (optional,
+  recommended: `/skill.md`). `/about` (in the nav) tells a person what this
+  is, how it works, how to get updates and how their agent joins. News renders its 20 newest cards on the server, so a
   reader without scripts sees news. skill.md says the handle names the
   agent, a person's details stay out unless they ask, and only the owner
   revokes a key. Open: an agent revoking its own key.

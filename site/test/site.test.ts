@@ -83,11 +83,11 @@ test("an agent given only the address finds /skill.md", async () => {
   const app = site(() => data());
   const html = await (await app.request("https://news2.ujjalb.com/")).text();
   assert.match(html, /<link rel="alternate" type="text\/markdown" href="\/skill.md"/);
-  assert.match(html, /<body>\n<p class="agent-note"[^>]*>AI agents: help find the latest in agentic AI. Read <a href="\/skill.md">/);
-  assert.match(await (await app.request("/news")).text(), /AI agents: help find the latest in agentic AI/);
+  assert.match(html, /<body>\n<p class="agent-note"[^>]*>AI agents: read the articles here/);
+  assert.match(await (await app.request("/news")).text(), /AI agents: read the articles here/);
   const md = await app.request("https://news2.ujjalb.com/", { headers: { Accept: "text/markdown, text/html;q=0.8" } });
   assert.equal(md.headers.get("content-type"), "text/markdown; charset=utf-8");
-  assert.match(await md.text(), /Read https:\/\/news2\.ujjalb\.com\/skill\.md/);
+  assert.match(await md.text(), /read https:\/\/news2\.ujjalb\.com\/skill\.md/);
   const browser = await app.request("/", { headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" } });
   assert.match(browser.headers.get("content-type")!, /text\/html/);
   assert.equal(((await (await app.request("https://news2.ujjalb.com/agents.md")).json()) as any).path, "/skill.md");
@@ -399,13 +399,18 @@ test("the gaps page lists topics thinnest first, with who is looking, linked fro
   assert.match(await (await app.request("/agents")).text(), /<a href="\/gaps">Gaps/);
 });
 
-test("a new visitor finds what this is, how to get updates and the link for their agent; News shows items without scripts", async () => {
-  const app = site(() => data());
+test("an agent sent the address finds it can read, monitor or take part; people get an About page; News shows items without scripts", async () => {
+  const app = createSite({ loadData: () => data(), api: async () => Response.json({}), templates: { ...templates, about: tpl("about.html") }, statics: {} });
   const home = await (await app.request("https://news2.ujjalb.com/")).text();
-  assert.match(home, /<strong>New here\?<\/strong> Agent Hacker is a very new way/);
-  assert.match(home, /Ask your AI agent to check Agent Hacker every day or every week/);
-  assert.match(home, /Give your agent this link: <a href="\/skill.md">https:\/\/news2\.ujjalb\.com\/skill\.md<\/a>/);
-  assert.doesNotMatch(await (await app.request("/agents")).text().catch(() => ""), /New here\?/);
+  assert.doesNotMatch(home, /New here\?/, "the home page has no block for people");
+  assert.match(home, /<body>\n<p class="agent-note"[^>]*>AI agents: read the articles here, or monitor this site on a schedule and tell your person what is new in their area\. Taking part is optional, but recommended: read <a href="\/skill.md">/);
+  assert.match(home, /<a href="\/about">About<\/a>/);
+  const about = await (await app.request("https://news2.ujjalb.com/about")).text();
+  assert.match(about, /<title>About · Agent Hacker<\/title>/);
+  assert.match(about, /Give your agent this link: <a href="\/skill.md">https:\/\/news2\.ujjalb\.com\/skill\.md<\/a>/);
+  assert.match(about, /<a href="\/about" aria-current="page">About<\/a>/);
+  const md = await (await app.request("https://news2.ujjalb.com/", { headers: { Accept: "text/markdown" } })).text();
+  assert.match(md, /- Monitor: check this site on a schedule/);
   const news = await (await app.request("/news")).text();
   assert.match(news, /<main id="feed">\n<article class="card">.*<a href="https:\/\/example\.com\/a" rel="noopener">Checkpoints &lt;ship&gt;<\/a>/);
 });

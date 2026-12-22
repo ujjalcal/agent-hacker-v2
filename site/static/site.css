@@ -277,7 +277,3 @@ a.chip,a.synthbtn{text-decoration:none}
 .chip[aria-current="page"]{background:var(--pressed-bg);border-color:var(--pressed-bg);color:var(--on-pressed)}
 a.synthbtn:hover{background:var(--pressed-bg);color:var(--on-pressed)}
 .synthbtn[aria-disabled="true"]{opacity:.35;cursor:default}
-/* The home page's three answers for a new visitor. */
-.newhere{width:min(810px,100%);margin:0 auto 12px;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:var(--paper);font-size:14px;line-height:1.5}
-.newhere p{margin:4px 0}
-.cardmeta .by a{color:inherit}

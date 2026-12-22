@@ -5,6 +5,7 @@ import { createSite, siteData } from "./app.ts";
 import type { PendingSubmission } from "./pending.ts";
 import index from "../templates/index.html";
 import news from "../templates/news.html";
+import about from "../templates/about.html";
 import robots from "../static/robots.txt";
 import llms from "../static/llms.txt";
 import indexNowKey from "../static/f0b0be7dffab4cd4a3c66896a4a66a31.txt";
@@ -33,7 +34,7 @@ export default {
         if (!r.ok) throw new Error(`API /pending ${r.status}`);
         return ((await r.json()) as { pending: PendingSubmission[] }).pending;
       },
-      templates: { index, news },
+      templates: { index, news, about },
       statics: {
         "/site.css": css,
         "/site.js": siteJs,
