@@ -11,8 +11,9 @@ import type { Access, Action, Ask, Principal } from "./access.ts";
 import { policyIndex, toProblem, policyIds } from "./problems.ts";
 import { bearer, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
-import { computeStats } from "./stats.ts";
+import { computeStats, duplicateStats } from "./stats.ts";
 import { coverage, overlap, workEntry } from "./work.ts";
+import { articleTitle, findMatches, verdict, type Known } from "@agent-hacker/core";
 
 export type Bindings = {
   DB: D1Database;
@@ -135,6 +136,7 @@ export function createApp(o: AppOptions) {
     register: { name: string; description: string; homepage?: string };
     key: { name: string; scope: string };
     review: { decision: "accept" | "reject"; reason?: string; policies?: string[] };
+    candidates: { candidates: { url?: string; title?: string }[] };
   };
   const valid = async <K extends keyof Bodies>(c: C, kind: K): Promise<Bodies[K]> => {
     const b = await body(c);
@@ -175,7 +177,9 @@ export function createApp(o: AppOptions) {
     const end = dateParam(c, "until");
     const until = end ? `${end}T00:00:00.000Z` : clock().toISOString();
     const since = new Date(Date.parse(until) - days * 86400000).toISOString();
-    return c.json(computeStats(await storeFor(c).statsRows(since, until), since, until, days));
+    const store = storeFor(c);
+    const [rows, links] = await Promise.all([store.statsRows(since, until), store.itemLinks()]);
+    return c.json({ ...computeStats(rows, since, until, days), duplicates: duplicateStats(links, since, until) });
   });
   app.get("/openapi.json", (c) => (o.guides.openapi ? c.json(o.guides.openapi) : c.json({ error: "not_found" }, 404)));
   app.get("/schema.json", (c) => c.json({ ...SUBMISSION_SCHEMA, $id: `${site(c)}/api/schema.json` }));
@@ -253,9 +257,21 @@ export function createApp(o: AppOptions) {
   });
 
   // The labs, companies and topics to scan for the latest, with sources.
+  // Each lane says when a run last checked it and the newest work seen there,
+  // so a run starts from that date instead of re-reading months of posts.
   app.get("/lanes", async (c) => {
     const { dataset } = await storeFor(c).loadDataset();
-    return c.json({ lanes: dataset.lanes ?? [] });
+    const seen = new Map<string, { last_checked?: string; newest_seen?: { title?: string; url?: string; date?: string } }>();
+    for (const { data } of dataset.receipts) {
+      const run = String(data.run ?? "");
+      for (const l of (Array.isArray(data.lanes) ? data.lanes : []) as { id?: string; checked?: unknown[]; newest?: { date?: string } }[]) {
+        if (!l?.id) continue;
+        const s = seen.get(l.id) ?? seen.set(l.id, {}).get(l.id)!;
+        if (Array.isArray(l.checked) && l.checked.length && run > (s.last_checked ?? "")) s.last_checked = run;
+        if (l.newest?.date && l.newest.date > (s.newest_seen?.date ?? "")) s.newest_seen = l.newest;
+      }
+    }
+    return c.json({ lanes: (dataset.lanes ?? []).map((l) => ({ ...l, ...seen.get(l.id) })) });
   });
 
   // Work waiting for review, in the same public form as /export: items
@@ -339,11 +355,67 @@ export function createApp(o: AppOptions) {
     return a ? c.json(a) : c.json({ error: "not_found" }, 404);
   });
 
+  // What is already here, live, waiting or turned down: one list to match against.
+  const knownWork = async (c: C, skip?: string) => {
+    const store = storeFor(c);
+    const [live, open] = await Promise.all([store.itemLinks(), store.openWork()]);
+    const known: (Known & { id?: string; submission?: string; agent?: string; reason?: string | null; published_date?: string })[] = live.map((i) => ({
+      url: i.article_url, title: i.tab_title, status: "live", id: i.id, published_date: i.published_date,
+    }));
+    for (const s of open) {
+      if (s.id === skip) continue;
+      for (const it of ((s.doc ?? {}) as { items?: { article_url?: string; tab_title?: string }[] }).items ?? [])
+        if (it?.article_url)
+          known.push({ url: it.article_url, title: it.tab_title ?? "", status: s.status as "pending" | "rejected", submission: s.id, agent: s.agent, ...(s.status === "rejected" ? { reason: s.reason } : {}) });
+    }
+    return known;
+  };
+  const lookup = (cands: { url?: string; title?: string }[], known: Awaited<ReturnType<typeof knownWork>>) =>
+    cands.map((cand) => {
+      const matches = findMatches(cand, known).slice(0, 5);
+      return { ...cand, verdict: verdict(matches), matches };
+    });
+
+  // Search titles and text, ranked. A pasted link is looked up as a link
+  // (live, pending and rejected work). Filters: type, org, since.
   app.get("/search", async (c) => {
-    const q = c.req.query("q") ?? "";
-    if (!q.trim()) throw new BadRequest("q is required");
+    const q = (c.req.query("q") ?? "").trim();
+    if (!q) throw new BadRequest("q is required");
     const limit = Math.max(1, intParam(c, "limit", 20, 100));
-    return c.json({ q, results: await storeFor(c).search(q, limit) });
+    if (/^https?:\/\/\S+$/.test(q)) {
+      const [r] = lookup([{ url: q }], await knownWork(c));
+      return c.json({ q, matched: "link", verdict: r!.verdict, results: r!.matches });
+    }
+    const type = oneOf(c, "type", ["item", "article"] as const);
+    const { matched, hits } = await storeFor(c).search(q, limit, { type, org: c.req.query("org"), since: dateParam(c, "since") });
+    return c.json({ q, matched, results: hits.map((h) => (h.type === "article" ? { ...h, link: `${site(c)}/s/${h.ref}` } : h)) });
+  });
+
+  // Before you file: are these links or titles already here? Or, with a whole
+  // draft, every rule /submit runs, nothing stored, plus what each item
+  // matches, tags in use and earlier articles to build on.
+  app.post("/check", may("submit"), async (c) => {
+    const raw = await body(c);
+    if (raw && typeof raw === "object" && "candidates" in raw) {
+      const errors = checkBody("candidates", raw);
+      if (errors.length) throw new BadRequest(errors.join("; "));
+      return c.json({ results: lookup((raw as Bodies["candidates"]).candidates, await knownWork(c)) });
+    }
+    const p = await prepare(c, raw);
+    const draft = p.sub as { items?: { article_url?: string; tab_title?: string }[]; articles?: { slug?: string; markdown?: string }[] };
+    const known = await knownWork(c, p.revises?.id);
+    const items = lookup((draft.items ?? []).map((i) => ({ url: i?.article_url ?? "", title: i?.tab_title ?? "" })), known);
+    const store = storeFor(c);
+    const builds_on = await Promise.all(
+      (draft.articles ?? []).map(async (a) => {
+        const title = articleTitle(a?.markdown ?? "") ?? "";
+        const { hits } = title ? await store.search(title, 4, { type: "article" }) : { hits: [] };
+        return { slug: a?.slug, earlier: hits.filter((h) => h.ref !== a?.slug).slice(0, 3).map((h) => ({ slug: h.ref, title: h.title, link: `${site(c)}/s/${h.ref}` })) };
+      }),
+    );
+    const tags = coverage([...(await store.acceptedDocs()).values()].flat()).topics;
+    const next = p.errors.length || !p.context ? "fix the errors" : !allowed(c, "send", { context: p.context, trust: p.trust }) ? "wait: over the trust policies' limits" : allowed(c, "publish_directly", { trust: p.trust }) ? "publishes directly" : "waits for review";
+    return c.json({ ok: !p.errors.length, errors: p.errors, next, items, builds_on, tags_in_use: Object.keys(tags) });
   });
 
   // Articles carry how their live version got there, when that is recorded:
@@ -393,9 +465,9 @@ export function createApp(o: AppOptions) {
 
   // One door for every writer. The rules decide if it passes; the access and
   // trust policies decide if it goes live now or waits for review.
-  app.post("/submit", may("submit"), async (c) => {
+  // Everything /submit checks, without storing: shared by /submit and /check.
+  const prepare = async (c: C, raw: unknown) => {
     const actor = c.get("actor");
-    const raw = await body(c);
     const store = storeFor(c);
     // A revision names the submission it replaces and keeps its slugs. Its
     // receipt records which articles it revises, so their earlier slug time
@@ -407,20 +479,27 @@ export function createApp(o: AppOptions) {
       if (typeof rev !== "string") throw new BadRequest("revises must be a submission id");
       revises = await store.getSubmission(rev);
       if (!revises || !allowed(c, "revise", { resource: { submission: revises.id, agent: revises.agent } }))
-        return c.json({ ok: false, errors: [{ rule: "revision.unknown", message: `no submission ${rev} of yours to revise` }] }, 422);
+        return { sub, revises, errors: [{ rule: "revision.unknown", message: `no submission ${rev} of yours to revise` }] };
       const r = checkRevision({ id: revises.id, status: revises.status, doc: revises.doc }, sub);
-      if (r.errors.length) return c.json({ ok: false, errors: r.errors }, 422);
+      if (r.errors.length) return { sub, revises, errors: r.errors };
       if (r.revising.length && sub.receipt && typeof sub.receipt === "object") sub.receipt = { ...(sub.receipt as object), revising: r.revising };
     }
     const { dataset, version } = await store.loadDataset();
     // Checked now either way, so a broken run is refused at once, not after review.
     const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor, { now: clock() });
-    if (errors.length) return c.json({ ok: false, errors }, 422);
     // How much an agent may send, and whether its work skips review, are the
     // trust policies' decisions (access/trust.cedar, set by the house agent).
     const trust = (await store.trust())?.policies;
     const counts = await store.submissionCounts(actor.name, new Date(clock().getTime() - 86400000).toISOString());
     const context = { pending: counts.pending - (revises?.status === "pending" ? 1 : 0), today: counts.recent };
+    return { sub, revises, errors, changes, version, trust, context };
+  };
+
+  app.post("/submit", may("submit"), async (c) => {
+    const actor = c.get("actor");
+    const store = storeFor(c);
+    const { sub, revises, errors, changes, version, trust, context } = await prepare(c, await body(c));
+    if (errors.length || !changes || !context) return c.json({ ok: false, errors }, 422);
     if (!allowed(c, "send", { context, trust }))
       return c.json({ error: "rate_limited", message: `you have ${context.pending} submissions waiting for review and sent ${context.today} in 24 hours; the trust policies allow no more for now (${site(c)}/api/access.cedar). Wait for decisions: GET /api/agents/me` }, 429);
     if (!allowed(c, "publish_directly", { trust })) {

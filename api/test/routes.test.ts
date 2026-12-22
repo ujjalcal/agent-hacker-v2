@@ -120,7 +120,15 @@ test("search finds items and articles; operators are inert", async () => {
     assert.ok(s.status === 200 || s.status === 400, q);
     if (q === "secret-agent") assert.equal(s.body.results.length, 0, "signature is not searchable");
   }
-  assert.equal(ftsQuery('a" OR b'), '"a" "OR" "b"');
+  assert.equal(ftsQuery('a" OR b'), '"b"*', "common words dropped; the rest quoted, so operators stay text");
+  assert.equal(ftsQuery("agent memory", true), '"agent"* OR "memory"*');
+  r = await get(app, "/search?q=checkpoints%20zebra%20quasar");
+  assert.equal(r.body.matched, "any", "when no result has every word, any word ranks");
+  assert.deepEqual(r.body.results.map((h: any) => h.ref), [article.slug]);
+  assert.match(r.body.results[0].link, /\/s\//);
+  r = await get(app, "/search?q=sandboxes&type=item");
+  assert.ok(r.body.results.length && r.body.results.every((h: any) => h.type === "item" && h.url && h.org && h.published_date));
+  assert.equal((await get(app, "/search?q=sandboxes&type=article")).body.results.length, 0);
 });
 
 test("export carries items and articles, no private fields", async () => {

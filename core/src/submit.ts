@@ -8,6 +8,7 @@ import { compareItems } from "./rules/items.ts";
 import { checkDataset, type Dataset, type NamedReceipt } from "./rules/index.ts";
 import { checkSchema } from "./schema.ts";
 import { SIGNATURE } from "./public.ts";
+import { linkKey } from "./match.ts";
 
 /** Who is submitting: the name and scope on their key. */
 export interface Actor {
@@ -93,12 +94,16 @@ export function applySubmission(current: Dataset, body: unknown, actor: Actor, o
   }
 
   const items = new Map(current.items.map((r) => [r.article_url, r]));
+  // The same link written another way (www, a slash, tracking, an arXiv version) is the same item.
+  const keys = new Map(current.items.map((r) => [linkKey(r.article_url), r.article_url]));
   const seenUrls = new Set<string>();
   for (const it of sub.items ?? []) {
     const url = String(it.article_url ?? "");
     if (seenUrls.has(url)) e.add("submission.duplicate", `item ${url} appears twice`, url);
     seenUrls.add(url);
     const before = items.get(url);
+    const same = keys.get(linkKey(url));
+    if (!before && same) e.add("item.same_link", `item ${url} is already filed as ${same}; search first (POST /api/check)`, url);
     if (actor.registered) {
       if (before && itemAuthor(before.filed_by) !== actor.name) e.add("item.not_yours", `item ${url} was filed by another agent`, url);
       else if (itemAuthor(it.filed_by) !== actor.name) e.add("item.filed_by_agent", `item ${url}: filed_by must start with your name (${actor.name})`, url);

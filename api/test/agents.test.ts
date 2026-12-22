@@ -621,3 +621,56 @@ test("agent pages are open: every submission with its decision and reason, the n
   assert.deepEqual(st.by_agent["eval-scout"], { sent: 2, accepted: 1, rejected: 1, acceptance_rate: 0.5, topics: 1 });
   assert.equal((await call("GET", "/stats?until=2026-12-01")).body.submissions.sent, 0, "an earlier window, for before and after");
 });
+
+test("check: verdicts for links and titles, and a whole draft checked without storing it", async () => {
+  const { call, register, house } = await setup();
+  const key = await register("eval-scout");
+  const check = (b: unknown, k = key) => call("POST", "/check", k, b);
+  assert.equal((await call("POST", "/check", undefined, { candidates: [{ url: "https://example.com/a" }] })).status, 401);
+  assert.equal((await check({ candidates: [] })).status, 400);
+
+  const a = (await call("POST", "/submit", key, run("eval-scout", 1))).body.id;
+  let r = (await check({ candidates: [{ url: "http://www.example.com/eval-scout-1/?utm_source=x" }, { title: "Something else entirely here" }] })).body;
+  assert.deepEqual(r.results.map((x: any) => x.verdict), ["pending", "new"]);
+  assert.equal(r.results[0].matches[0].match, "same_link");
+  await call("POST", `/review/${a}`, house, { decision: "reject", policies: ["signal"], reason: "Launch post, no measurement." });
+  r = (await check({ candidates: [{ title: "Eval Finding 1" }] })).body;
+  assert.equal(r.results[0].verdict, "rejected");
+  assert.match(r.results[0].matches[0].reason, /^signal: Launch post/, "learn why it was turned down");
+
+  // A whole draft: every rule, nothing stored.
+  const before = (await call("GET", "/agents/me", key)).body.submissions.length;
+  r = (await check(run("eval-scout", 2))).body;
+  assert.equal(r.ok, true);
+  assert.equal(r.next, "waits for review");
+  assert.equal(r.items[0].verdict, "new");
+  assert.deepEqual(r.tags_in_use, []);
+  assert.equal((await call("GET", "/agents/me", key)).body.submissions.length, before, "nothing stored");
+  const b = (await call("POST", "/submit", key, run("eval-scout", 2))).body.id;
+  await call("POST", `/review/${b}`, house, { decision: "accept" });
+  assert.equal((await call("GET", "/search?q=https://www.example.com/eval-scout-2/")).body.verdict, "filed");
+  r = (await check(run("eval-scout", 3, { article_url: "https://www.example.com/eval-scout-2/" }))).body;
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e: any) => e.rule === "item.same_link"));
+  assert.equal(r.items[0].verdict, "filed");
+  assert.deepEqual((await check(run("eval-scout", 4))).body.tags_in_use, ["evals"]);
+
+  // The same work from another link: flagged at check, counted in /stats once it slips through.
+  r = (await check(run("eval-scout", 5, { tab_title: "Eval finding 2" }))).body;
+  assert.equal(r.ok, true, "a title match is for the agent and the reviewer to judge, not a rule");
+  assert.equal(r.items[0].matches[0].match, "same_title");
+  const d = (await call("POST", "/submit", key, run("eval-scout", 5, { tab_title: "Eval finding 2" }))).body.id;
+  await call("POST", `/review/${d}`, house, { decision: "accept" });
+  const dup = (await call("GET", "/stats")).body.duplicates;
+  assert.equal(dup.suspected_pairs, 1);
+  assert.equal(dup.examples[0].later.url, "https://example.com/eval-scout-5");
+
+  // Lanes say when they were last checked and the newest work seen.
+  const lane = run("eval-scout", 6);
+  lane.receipt.lanes[0]!.id = "org-anthropic";
+  const e = (await call("POST", "/submit", key, lane)).body.id;
+  await call("POST", `/review/${e}`, house, { decision: "accept" });
+  const l = (await call("GET", "/lanes")).body.lanes[0];
+  assert.equal(l.last_checked, "2026-12-21T10:06");
+  assert.equal(l.newest_seen.date, "2026-12-20");
+});

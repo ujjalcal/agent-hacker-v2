@@ -34,6 +34,15 @@ export const BODY_SCHEMAS = {
     if: { properties: { decision: { const: "reject" } } },
     then: { required: ["reason", "policies"], properties: { reason: { minLength: 5 }, policies: { minItems: 1 } } },
   }),
+  candidates: object(["candidates"], {
+    candidates: {
+      type: "array",
+      minItems: 1,
+      maxItems: 50,
+      items: { type: "object", minProperties: 1, additionalProperties: false, properties: { url: { type: "string", maxLength: 2000 }, title: { type: "string", maxLength: 300 } } },
+      description: "1 to 50 objects, each with a url, a title or both",
+    },
+  }),
 } as const;
 
 const validators = Object.fromEntries(Object.entries(BODY_SCHEMAS).map(([k, s]) => [k, new Validator(s as object, "2020-12", false)]));

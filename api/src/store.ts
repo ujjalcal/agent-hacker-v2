@@ -55,6 +55,26 @@ export interface SearchHit {
   ref: string;
   title: string;
   snippet: string;
+  kind?: string | null;
+  url?: string;
+  org?: string;
+  doc_type?: string;
+  published_date?: string;
+  filed_date?: string;
+}
+
+export interface ItemLink {
+  id: string;
+  article_url: string;
+  tab_title: string;
+  published_date: string;
+  filed_date: string;
+}
+
+export interface SearchFilter {
+  type?: "item" | "article" | undefined;
+  org?: string | undefined;
+  since?: string | undefined;
 }
 
 /** Who made a decision. `role` is what the public sees; `name` stays private. */
@@ -140,10 +160,14 @@ const summary = ({ builds_on: _b, markdown: _m, ...s }: PublicArticle): ArticleS
  * User text -> FTS5 query: words only, each quoted, all must match. No FTS
  * operators reach SQLite, so a query cannot fail to parse or widen itself.
  */
-export function ftsQuery(q: string): string | null {
-  const words = (q.match(/[\p{L}\p{N}_]+/gu) ?? []).slice(0, 8);
-  return words.length ? words.map((w) => `"${w}"`).join(" ") : null;
+export function ftsQuery(q: string, any = false): string | null {
+  const all = q.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  const kept = all.filter((w) => !STOP.has(w.toLowerCase()));
+  const words = (kept.length ? kept : all).slice(0, 12);
+  // Each word also matches longer forms (benchmark: benchmarks); all words, or any when none match all.
+  return words.length ? words.map((w) => `"${w}"*`).join(any ? " OR " : " ") : null;
 }
+const STOP = new Set("a an and are as at by for from how in into is it its of on or the to via what when where which who why with about latest recent new papers paper posts".split(" "));
 
 /** The store's operations; one implementation, over any SqlDb. */
 export type Store = ReturnType<typeof sqlStore>;
@@ -189,17 +213,47 @@ export function sqlStore(db: SqlDb) {
       return r ? toArticle(r) : null;
     },
 
-    async search(q: string, limit: number): Promise<SearchHit[]> {
-      const fts = ftsQuery(q);
-      if (!fts) return [];
-      const rows = await db
-        .prepare(
-          `SELECT type, ref, title, snippet(search, 3, '', '', ' … ', 16) AS snippet
-           FROM search WHERE search MATCH ? ORDER BY bm25(search, 0, 0, 5, 1) LIMIT ?`,
-        )
-        .bind(fts, limit)
-        .all<SearchHit>();
-      return rows.results;
+    /** Words in titles and text, ranked; every word if possible, else any. Filters narrow it. */
+    async search(q: string, limit: number, f: SearchFilter = {}): Promise<{ matched: "all" | "any"; hits: SearchHit[] }> {
+      const where: string[] = [];
+      const args: unknown[] = [];
+      if (f.type) (where.push("s.type = ?"), args.push(f.type));
+      if (f.org) (where.push("i.org = ?"), args.push(f.org));
+      if (f.since) (where.push("(i.published_date >= ? OR substr(s.ref, 1, 10) >= ?)"), args.push(f.since, f.since));
+      const run = async (fts: string) =>
+        (
+          await db
+            .prepare(
+              `SELECT s.type, s.ref, s.title, snippet(search, 3, '', '', ' … ', 12) AS snippet, i.doc AS item, a.kind AS kind
+               FROM search s LEFT JOIN items i ON s.type = 'item' AND i.id = s.ref LEFT JOIN articles a ON s.type = 'article' AND a.slug = s.ref
+               WHERE search MATCH ?${where.map((w) => ` AND ${w}`).join("")} ORDER BY bm25(search, 0, 0, 5, 1) LIMIT ?`,
+            )
+            .bind(fts, ...args, limit)
+            .all<{ type: "item" | "article"; ref: string; title: string; snippet: string; item: string | null; kind: string | null }>()
+        ).results;
+      const all = ftsQuery(q);
+      if (!all) return { matched: "all", hits: [] };
+      let rows = await run(all);
+      let matched: "all" | "any" = "all";
+      if (!rows.length && /\s/.test(q.trim())) (rows = await run(ftsQuery(q, true)!)), (matched = "any");
+      const hits = rows.map(({ item, kind, ...h }) => {
+        if (!item) return { ...h, kind };
+        const it = JSON.parse(item) as Item;
+        return { ...h, url: it.article_url, org: it.org, doc_type: it.doc_type, published_date: it.published_date, filed_date: it.filed_date };
+      });
+      return { matched, hits };
+    },
+
+    /** Links of live items, for exact lookups. */
+    async itemLinks(): Promise<ItemLink[]> {
+      const r = await db.prepare("SELECT id, article_url, published_date, filed_date, json_extract(doc, '$.tab_title') AS tab_title FROM items").all<ItemLink>();
+      return r.results;
+    },
+
+    /** Work still open or turned down: pending and rejected submissions. */
+    async openWork(): Promise<SubmissionRow[]> {
+      const r = await db.prepare(`SELECT ${SUB_COLS} FROM submissions WHERE status IN ('pending', 'rejected') ORDER BY created_at DESC LIMIT 2000`).all<SubmissionRow & { doc: string }>();
+      return r.results.map((x) => ({ ...x, doc: JSON.parse(x.doc) as unknown }));
     },
 
     /** Everything public, for agents that want files to grep. */

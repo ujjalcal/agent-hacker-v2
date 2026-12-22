@@ -7,3 +7,4 @@ export { ORG_KINDS, INDUSTRIES, ORGS_SCHEMA, checkOrgs, orgIndex, type Org, type
 export { LESSONS_SCHEMA, checkLessons, lessonsTable, type Lesson } from "./lessons.ts";
 export { LANES_SCHEMA, checkLanes } from "./lanes.ts";
 export { BODY_SCHEMAS, RESERVED, checkBody } from "./bodies.ts";
+export * from "./match.ts";

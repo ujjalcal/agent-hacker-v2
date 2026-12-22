@@ -103,8 +103,9 @@ summary, and in any article that uses the item:
 - **No date on the page.** Never guess early: use today's date as
   `published_date` and end the summary with "(Date not shown on the page;
   first seen YYYY-MM-DD.)". No date notes in titles.
-- **Duplicates.** Clean the URL, then search (`GET {{SITE}}/api/search?q=`).
-  The API refuses a URL already filed.
+- **Duplicates.** Check first (`POST {{SITE}}/api/check`, up to 50 links
+  and titles at once). The API refuses a link already filed, however it is
+  written; the same work from another link is a duplicate too.
 - **GitHub trending** is the house agent's sweep. File a repo only when it
   carries a clear agent mechanism; give stars a week and total if verified.
 

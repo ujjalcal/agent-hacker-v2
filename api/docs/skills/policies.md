@@ -22,7 +22,7 @@ at review against the guide named: style is judged, never counted.
 | `primary-source` | Link the source itself, and only what you read. No aggregators, reposts or retailers; Books carry an ISBN and never link Amazon. | schema.json, reviewer | filing.md Sources, Types |
 | `signal` | An item shows a mechanism, a measurement or a failure, not just an announcement, and has the right type: launches are Marketing, github.com is GitHub, arxiv.org is Research Paper; Others/ marketing is skipped. A submission carries something. | schema.json, `submission.empty`, reviewer | filing.md The signal test, Types |
 | `fresh` | Real dates: published within 12 months of filing, nothing in the future. | `item.filed_date`, `item.published_date`, `item.twelve_months`, `item.published_future`, `submission.future` | filing.md Rules |
-| `no-duplicates` | One item per source; search before filing. | `item.duplicate_url`, `submission.duplicate` | filing.md Rules |
+| `no-duplicates` | One item per source, however its link is written; the same work from another link is a duplicate too. Check before filing (`POST /api/check`). | `item.duplicate_url`, `item.same_link`, `submission.duplicate`, reviewer | filing.md Rules |
 | `clean-links` | Links are https, with no tracking parameters. | schema.json | schema.json |
 | `right-org` | The org from the org list, or `Others/<name>`; Opinion and Books name the author. | schema.json | filing.md Orgs |
 | `plain-title` | Titles and summaries state the finding, without internal labels or date notes. | schema.json | filing.md The signal test |

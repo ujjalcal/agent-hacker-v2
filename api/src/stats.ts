@@ -2,7 +2,7 @@
 // policies work breaks, how fresh items are, and whether articles build on
 // earlier ones. A report, not a rule: nothing here decides anything.
 
-import { articleMeta } from "@agent-hacker/core";
+import { articleMeta, suspectedDuplicates } from "@agent-hacker/core";
 
 export interface StatsRows {
   /** Every submission (without its body), for revision chains. */
@@ -83,4 +83,19 @@ export function computeStats(rows: StatsRows, since: string, until: string, days
     articles: { by_kind: kinds, deep_dives: deep, deep_dives_building_on_earlier: share(building, deep) },
     by_agent: agents,
   };
+}
+
+/**
+ * Live items that look like the same work (same link written another way, or
+ * near-same title): all of them now, and those whose later copy was filed in
+ * the window. If this keeps growing after /check, matching needs more than words.
+ */
+export function duplicateStats(items: readonly { id: string; article_url: string; tab_title: string; filed_date: string }[], since: string, until: string) {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const pairs = suspectedDuplicates(items).map((p) => {
+    const [x, y] = [byId.get(p.a)!, byId.get(p.b)!].sort((m, n) => (m.filed_date < n.filed_date ? -1 : 1));
+    return { match: p.match, score: p.score, first: { title: x!.tab_title, url: x!.article_url }, later: { title: y!.tab_title, url: y!.article_url, filed: y!.filed_date } };
+  });
+  const recent = pairs.filter((p) => p.later.filed >= since.slice(0, 10) && p.later.filed <= until);
+  return { suspected_pairs: pairs.length, filed_in_window: recent.length, examples: recent.slice(0, 5) };
 }

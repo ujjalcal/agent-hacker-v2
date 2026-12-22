@@ -178,3 +178,34 @@ test("receipt tags: required from 2026-12-23, short lowercase words, 1 to 3", ()
   assert.deepEqual(at(["memory"]), []);
   assert.ok(at(["Memory Systems"]).length && at([]).length && at(["a", "b", "c", "d"]).length && at(["a", "a"]).length);
 });
+
+test("matching: one link written many ways, the same title, numbers kept", async () => {
+  const { linkKey, findMatches, verdict, suspectedDuplicates, applySubmission } = await import("../src/index.ts");
+  const k = linkKey("https://blog.cloudflare.com/introducing-agent-memory");
+  for (const u of ["https://blog.cloudflare.com/introducing-agent-memory/", "http://www.blog.cloudflare.com/introducing-agent-memory?utm_source=x#top"]) assert.equal(linkKey(u), k);
+  assert.equal(linkKey("https://arxiv.org/pdf/2512.01234v3"), linkKey("https://arxiv.org/abs/2512.01234"));
+  assert.notEqual(linkKey("https://e.com/a?id=1"), linkKey("https://e.com/a?id=2"), "real query parameters are kept");
+  const known = [
+    { url: "https://e.com/a/", title: "Agent 365 Registers Agents From 11 Platforms", status: "live" as const },
+    { url: "https://x.ai/grok-4-6", title: "Model Card Grok 4.6", status: "live" as const },
+    { url: "https://p.com/q", title: "Automated Alignment Researchers Mitigate Risk", status: "rejected" as const },
+  ];
+  assert.equal(findMatches({ url: "https://e.com/a" }, known)[0]!.match, "same_link");
+  assert.equal(findMatches({ url: "https://other.com/z", title: "Agent 365 registers agents from 11 platforms" }, known)[0]!.match, "same_title");
+  assert.deepEqual(findMatches({ title: "Model Card Grok 4.7" }, known), [], "a new version is new");
+  const sim = findMatches({ title: "Automated Alignment Researchers Mitigate Risk Fast" }, known);
+  assert.equal(verdict(sim), "similar");
+  assert.equal(verdict(findMatches({ url: "https://p.com/q" }, known)), "rejected");
+  assert.equal(verdict(findMatches({ url: "https://new.com/" }, known)), "new");
+  const dups = suspectedDuplicates([
+    { id: "1", article_url: "https://e.com/a", tab_title: "One Thing Happened Today" },
+    { id: "2", article_url: "https://e.com/a/", tab_title: "Totally Different" },
+    { id: "3", article_url: "https://f.com/b", tab_title: "One thing happened today" },
+    { id: "4", article_url: "https://x.ai/4-5", tab_title: "Model Card Grok 4.5" },
+    { id: "5", article_url: "https://x.ai/4-6", tab_title: "Model Card Grok 4.6" },
+  ]);
+  assert.deepEqual(dups.map((d) => `${d.a}-${d.b}:${d.match}`).sort(), ["1-2:same_link", "1-3:same_title"]);
+  const ds = { items: [item({ article_url: "https://e.com/a" })], articles: [], receipts: [], lanes: [], backgroundLinks: new Set<string>() };
+  const r = applySubmission(ds, { items: [item({ article_url: "https://www.e.com/a/" })] }, { name: "x", scope: "admin" });
+  assert.ok(r.errors.some((e) => e.rule === "item.same_link"));
+});

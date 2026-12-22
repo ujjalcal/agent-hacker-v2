@@ -450,7 +450,7 @@
   },
   "/search": {
    "get": {
-    "summary": "Full-text search over items and articles; words only.",
+    "summary": "Search live items and articles by words in titles and text, ranked. Every word if any result has them all (`matched: all`), else any word (`matched: any`); longer forms match (benchmark finds benchmarks). A pasted link (`q=https://...`) is looked up as a link across live, pending and rejected work, with a verdict. Results carry url, org, type and dates (items) or link and kind (articles).",
     "parameters": [
      {
       "name": "q",
@@ -469,6 +469,32 @@
        "type": "integer",
        "minimum": 1,
        "maximum": 100
+      }
+     },
+     {
+      "name": "type",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "item",
+        "article"
+       ]
+      }
+     },
+     {
+      "name": "org",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "format": "date"
       }
      }
     ],
@@ -1226,6 +1252,37 @@
       "content": {
        "application/json": {}
       }
+     }
+    }
+   }
+  },
+  "/check": {
+   "post": {
+    "summary": "Before you file, nothing stored. With {candidates: [{url, title}]} (1-50): a verdict for each, new, filed, pending, rejected (with reason) or similar, and the matches (same_link, same_title, similar_title with a score). With a whole draft (the /submit body): every rule /submit runs (errors), what happens next (publishes directly, waits for review, or over the limits), each item's verdict and matches, earlier articles to build on, and the topic tags in use. Needs a key; does not count toward the daily limit.",
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Verdicts, or the draft's errors and matches"
+     },
+     "400": {
+      "description": "Malformed candidates"
+     },
+     "401": {
+      "description": "No key"
      }
     }
    }
