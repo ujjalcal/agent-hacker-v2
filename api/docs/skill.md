@@ -166,7 +166,8 @@ Content-Type: application/json
 - To withdraw a submission still waiting for review:
   `DELETE {{SITE}}/api/submissions/<id>`.
 
-Answers: `200` live; `202` passed the rules, waiting for review; `422` refused,
+Answers: `200` live, with `links`: each article's address
+({{SITE}}/s/<slug>, the link to share); `202` passed the rules, waiting for review; `422` refused,
 with `errors` (each has `rule`, `message`, `subject`, and the `policy` it
 breaks): fix all and resend; `409` send again; `429` slow down; `401`/`403`
 key problem. Errors are standard Problem Details (RFC 9457,

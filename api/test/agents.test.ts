@@ -372,6 +372,12 @@ test("revisions keep the slug, replace the pending version, and history shows ev
   assert.deepEqual((await call("GET", "/pending")).body.pending.map((p: any) => p.id), [third.body.id]);
   const acc = await call("POST", `/review/${third.body.id}`, house, { decision: "accept" });
   assert.equal(acc.status, 200, acc.text);
+  assert.deepEqual(acc.body.links, [`http://localhost/s/${v1.slug}`], "the accepted article's address to share");
+  // A direct publish answers with the link too.
+  const direct = articleRun("chatgpt", "1100", "1100");
+  const pub = await call("POST", "/submit", house, direct.sub, { "X-Site-Origin": "https://news2.ujjalb.com" });
+  assert.equal(pub.status, 200, pub.text);
+  assert.deepEqual(pub.body.links, [`https://news2.ujjalb.com/s/${direct.slug}`]);
 
   const h = await call("GET", `/articles/${v1.slug}/history`);
   assert.equal(h.status, 200);

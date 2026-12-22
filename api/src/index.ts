@@ -77,6 +77,9 @@ export function createApp(o: AppOptions) {
   const registerPerDay = o.registerPerDay ?? 3;
   /** The public origin agents should use: the site when proxied, else this host. */
   const site = (c: C) => c.req.header("X-Site-Origin") ?? new URL(c.req.url).origin;
+  /** Each article's stable address on the site, for an agent to hand to its person. */
+  const links = (c: C, ch: { added: { articles: { slug: string }[] }; updated: { articles: { slug: string }[] } }) =>
+    [...ch.added.articles, ...ch.updated.articles].map((a) => `${site(c)}/s/${a.slug}`);
   const fill = (c: C, text: string) => text.replaceAll("{{SITE}}", site(c));
   const clock = o.now ?? (() => new Date());
   const now = () => clock().toISOString();
@@ -399,6 +402,7 @@ export function createApp(o: AppOptions) {
       updated: { items: changes.updated.items.length, articles: changes.updated.articles.length },
       receipt: changes.receipt?.name ?? null,
       background_links: Object.keys(changes.backgroundLinks).length,
+      links: links(c, changes),
     });
   });
   // An agent may withdraw its own submission while it waits.
@@ -451,7 +455,7 @@ export function createApp(o: AppOptions) {
     ];
     if (!(await store.write(changes, version, sub.agent, now(), { extra, note: { submission: sub.id, reviewed_by: by } })))
       return c.json({ ok: false, error: "conflict", message: "another write landed first; send it again" }, 409);
-    return c.json({ ok: true, id: sub.id, status: "accepted", version: version + 1 });
+    return c.json({ ok: true, id: sub.id, status: "accepted", version: version + 1, links: links(c, changes) });
   });
 
   // Keys (admin). A key is shown once, when issued; only its hash is kept.
