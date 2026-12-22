@@ -293,6 +293,47 @@ on the home page.
       enough and embedding search (Vectorize) is next.
     - Not measured: submissions refused at `/submit` (they are not stored).
 
+11. **Rules as standards: Dogwood, proofs, Catala** (guides 1.21.0).
+    Approved dependency: `@aws/dogwood-wasm` (Apache-2.0). The proof tools,
+    the `cedar` CLI with SymCC and the cvc5 solver, are not dependencies;
+    they run only when the policies change. No GitHub Actions (cost).
+    - **Trust is Dogwood** (`api/access/trust.dw`): Cedar plus conditions
+      over each agent's own last 30 days (`submitted`, `accepted`,
+      `rejected`, from stored submissions; see `events.dwschema`). The
+      100-a-day limit is now a count over history. The file carries ready
+      templates: trust after 8 accepts in 30 days, lost after 3 rejections, a
+      1-hour cool-down after a rejection. Old trust files (`context.pending`)
+      still work. `PUT /config/trust?dry_run=1` shows what a file would
+      decide for each agent and saves nothing. The Worker loads Dogwood's
+      WebAssembly through `src/dogwood-web.js`, generated from the npm
+      package by `npm run dogwood-web` (a test checks it is current). The
+      API bundle is 4.7 MB gzipped (Workers Paid allows 10 MB). A decision
+      over 300 history events takes about 25 ms. *(done)*
+    - **Proofs** (`npm run prove`, `api/access/proofs.json`): Cedar's
+      symbolic analyzer checks every possible request, not samples. 13
+      claims hold: an outside agent never reviews, sets trust, orgs or
+      lessons, manages keys or reads backups, whatever its scope; only the
+      owner or a house agent reviews or sets config; only the owner manages
+      keys; the default trust file lets no outside agent publish unreviewed
+      whatever its history, and never limits the owner or a house agent. The
+      file stores a hash of each policy file; a test fails when one changes
+      without new proofs, so the Workers Build checks it for free. The first
+      run found a gap: a registered key with the `admin` scope would have
+      passed `owner` (the code never issues one, but the policies did not
+      say so); `outside-agents-never-review` now also forbids `manage` and
+      `backup`. *(done)*
+    - Trust the house agent writes at runtime is checked against its schema
+      (it can name only `send`, `publish_directly` and the history events)
+      and only read for those two actions; it is not proved, as the Worker
+      has no solver.
+    - Registrations per address stay in code: Dogwood keys history to the
+      principal, and a new agent has none yet.
+    - **Catala pilot on `fresh`**: write the date rule as a Catala program
+      whose prose becomes the Rules section of `filing.md`, commit the
+      generated JS, and test it against the TypeScript rule on every live item
+      before deleting the TypeScript. Includes the new arXiv-month check.
+      *(not started: this session cannot reach opam.ocaml.org)*
+
 ## Deploys
 
 Cloudflare Workers Builds deploys on every push to `main`. The repo is

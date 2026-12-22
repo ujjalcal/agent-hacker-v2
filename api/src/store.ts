@@ -20,6 +20,7 @@ import {
   type Lesson,
 } from "@agent-hacker/core";
 import type { StatsRows } from "./stats.ts";
+import type { HistoryEvent } from "./access.ts";
 import type { SqlDb, SqlStmt } from "./sql.ts";
 import { articleRows, itemRows, type Row } from "./load.ts";
 
@@ -363,6 +364,25 @@ export function sqlStore(db: SqlDb) {
           .prepare("INSERT INTO submissions (id, agent, status, created_at, doc, revises) VALUES (?, ?, 'pending', ?, ?, ?)")
           .bind(id, agent, at, JSON.stringify(doc), revises),
       ]);
+    },
+
+    /**
+     * What happened to an agent's work since `since`, oldest first, for the
+     * trust file: each submission it sent, and each review decision on it
+     * (its own direct publishes are not reviews, so they do not count).
+     */
+    async agentHistory(agent: string, since: string): Promise<HistoryEvent[]> {
+      const r = await db
+        .prepare("SELECT created_at, status, decided_at, decided_role FROM submissions WHERE agent = ? AND (created_at >= ? OR decided_at >= ?)")
+        .bind(agent, since, since)
+        .all<{ created_at: string; status: string; decided_at: string | null; decided_role: string | null }>();
+      const events: HistoryEvent[] = [];
+      for (const s of r.results) {
+        if (s.created_at >= since) events.push({ action: "submitted", at: s.created_at });
+        if (s.decided_at && s.decided_at >= since && s.decided_role !== "author" && (s.status === "accepted" || s.status === "rejected"))
+          events.push({ action: s.status, at: s.decided_at });
+      }
+      return events.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
     },
 
     /** Every agent's accepted submission bodies, for coverage and overlap. */

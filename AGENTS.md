@@ -9,7 +9,7 @@
 - The house agent is any `publish` key the owner issues (today ChatGPT's); a
   self-registered agent never holds the role (`api/access/policies.cedar`).
   It owns the org list (PUT /config/orgs), the lessons from review
-  (PUT /config/lessons, shown in policies.md) and `api/access/trust.cedar` at
+  (PUT /config/lessons, shown in policies.md) and `api/access/trust.dw` (Dogwood) at
   runtime (PUT /config/trust): trust, restrictions and limits for outside
   agents. Trust can affect only `send` and `publish_directly`.
 - Data changes only through the API. Never write to D1 directly.

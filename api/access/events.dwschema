@@ -1,0 +1,16 @@
+// What trust.dw may look back over: each agent's own history (the pin keys it
+// to the requesting agent), at most 30 days.
+max_window = 30d
+
+decision event <A>::request {
+    ...inputs(A),
+    pin callerPrincipal: principalType(A) = principal,
+    callerResource: resourceType(A),
+}
+
+event <A>::response {
+    ...inputs(A),
+    ...outputs(A),
+    pin callerPrincipal: principalType(A) = principal,
+    callerResource: resourceType(A),
+}

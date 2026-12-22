@@ -1,0 +1,11 @@
+// The shapes trust.dw is checked against. Dogwood puts every context value in
+// a group: `input` is the event's record, `state` the numbers the API counts.
+entity Key = { name: String, scope: String, registered: Bool };
+entity Site;
+type Agent = { agent: String };
+type State = { pending: Long, today: Long };
+
+action send appliesTo { principal: [Key], resource: [Site], context: { input: Agent, state: State } };
+action publish_directly appliesTo { principal: [Key], resource: [Site], context: { input: Agent } };
+// History only: never decided, only remembered.
+action submitted, accepted, rejected appliesTo { principal: [Key], resource: [Site], context: { input: Agent } };

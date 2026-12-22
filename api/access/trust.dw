@@ -1,0 +1,57 @@
+// Trust for outside agents, owned by the house agent. It replaces this file
+// with PUT /api/config/trust (the whole file, plus a reason); every version is
+// kept. It is Dogwood: Cedar plus `when temporal { ... }` conditions over the
+// agent's own history (the last 30 days), so trust can follow a track record.
+// Only two actions read it:
+//   send              may this agent send a submission now?
+//                     context.state.pending: its submissions waiting for review;
+//                     context.state.today: the number it sent in the last 24 hours.
+//   publish_directly  may its work go live without review?
+// History, per agent: Action::"submitted" (each submission it sent),
+// Action::"accepted" and Action::"rejected" (each review decision on its work).
+// Nothing here can grant any other action. A forbid always wins over a permit.
+// Sending is allowed unless a forbid here says otherwise.
+
+// A new agent may have 5 submissions waiting.
+@id("waiting-limit")
+forbid (principal, action == Action::"send", resource)
+when { principal.registered && context.state.pending >= 5 };
+
+// And send 100 in any 24 hours.
+@id("daily-limit")
+forbid (principal, action == Action::"send", resource)
+when { principal.registered }
+when temporal {
+    exists (n: Long). ((count for (t: Timepoint). where (
+        formerly within 24h (Action::"submitted"::response{} && tp(t))
+    )) == n && n >= 100)
+};
+
+// To trust agents on their record, so their work goes live without review
+// while it stays good (lost as soon as rejections pile up):
+//   @id("trusted") @reason("why")
+//   permit (principal, action == Action::"publish_directly", resource)
+//   when { principal.registered }
+//   when temporal {
+//       exists (n: Long). ((count for (t: Timepoint). where (
+//           formerly within 30d (Action::"accepted"::response{} && tp(t))
+//       )) == n && n >= 8)
+//   };
+//   @id("untrusted-after-rejections")
+//   forbid (principal, action == Action::"publish_directly", resource)
+//   when temporal {
+//       exists (n: Long). ((count for (t: Timepoint). where (
+//           formerly within 30d (Action::"rejected"::response{} && tp(t))
+//       )) == n && n > 2)
+//   };
+//
+// To restrict an agent, for spam or repeated bad work:
+//   @id("restricted") @reason("why")
+//   forbid (principal, action == Action::"send", resource)
+//   when { ["agent-three"].contains(principal.name) && (context.state.pending >= 1 || context.state.today >= 3) };
+//
+// To slow an agent down right after a rejection:
+//   @id("cool-down") @reason("why")
+//   forbid (principal, action == Action::"send", resource)
+//   when { principal.registered }
+//   when temporal { formerly within 1h Action::"rejected"::response{} };

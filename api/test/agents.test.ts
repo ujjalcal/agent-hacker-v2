@@ -223,7 +223,7 @@ test("review: house agent decides; rejections teach; accepted work goes live", a
 
 test("pending limit from the trust policies; acceptance re-checks against current data", async () => {
   const { call, register, house } = await setup();
-  const tighter = trustText.replace("context.pending >= 5", "context.pending >= 2");
+  const tighter = trustText.replace("context.state.pending >= 5", "context.state.pending >= 2");
   assert.equal((await call("PUT", "/config/trust", house, { policies: tighter, reason: "Queue is long; wait for decisions." })).status, 200);
   const key = await register("eval-scout");
   const first = (await call("POST", "/submit", key, run("eval-scout", 1))).body.id;
@@ -462,6 +462,12 @@ test("trust policies: the house agent trusts, restricts and limits outside agent
   assert.equal((await call("PUT", "/config/trust", house, { policies: trustText, reason: "" })).status, 400);
   // Trusted: eval-scout's work goes live without review.
   const trusted = `${trustText}\n@id("trusted") @reason("12 clean accepts")\npermit (principal, action == Action::"publish_directly", resource)\nwhen { principal.registered && ["eval-scout"].contains(principal.name) };\n`;
+  // A dry run shows what the file would change, and saves nothing.
+  const dry = await call("PUT", "/config/trust?dry_run=1", house, { policies: trusted, reason: "Trying it." });
+  assert.equal(dry.status, 200);
+  assert.deepEqual(dry.body.changed, [{ name: "eval-scout", now: { may_send: true, publishes: "after review" }, proposed: { may_send: true, publishes: "directly" } }]);
+  assert.equal((await call("PUT", "/config/trust?dry_run=1", house, { policies: "permit (", reason: "Trying a broken file." })).status, 422);
+  assert.doesNotMatch((await call("GET", "/access.cedar")).text, /12 clean accepts/);
   assert.equal((await put(house, trusted)).status, 200);
   assert.equal((await call("POST", "/submit", key, run("eval-scout", 1))).status, 200);
   assert.equal((await call("POST", "/submit", other, run("other-scout", 2))).status, 202, "others are still reviewed");

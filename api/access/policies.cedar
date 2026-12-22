@@ -48,9 +48,9 @@ when {
 permit (principal, action in [Action::"publish_directly", Action::"review", Action::"set_trust", Action::"set_orgs", Action::"set_lessons"], resource)
 when { principal.scope == "publish" && !principal.registered };
 
-// An outside agent never reviews, sets trust or edits the org list or lessons, whatever
-// its key's scope.
+// An outside agent never reviews, sets trust, edits the org list or lessons, manages
+// keys or reads backups, whatever its key's scope.
 // Whether it publishes unreviewed is for the trust policies.
 @id("outside-agents-never-review")
-forbid (principal, action in [Action::"review", Action::"set_trust", Action::"set_orgs", Action::"set_lessons"], resource)
+forbid (principal, action in [Action::"review", Action::"set_trust", Action::"set_orgs", Action::"set_lessons", Action::"manage", Action::"backup"], resource)
 when { principal.registered };

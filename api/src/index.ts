@@ -7,7 +7,7 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { DOC_TYPES, ARTICLE_KINDS, SUBMISSION_SCHEMA, ORGS_SCHEMA, LESSONS_SCHEMA, applySubmission, checkBody, checkRevision, checkOrgs, checkLessons, checkLanes, lessonsTable, checkDataset, itemId, publicItem, stripSignature, type Dataset, type Item, type Lane, type Lesson, type Org, type Scope } from "@agent-hacker/core";
 import { roleOf, sqlStore, type Store, type SubmissionRow, type WriteOptions } from "./store.ts";
-import type { Access, Action, Ask, Principal } from "./access.ts";
+import { currentTrust, type Access, type Action, type Ask, type Principal } from "./access.ts";
 import { policyIndex, toProblem, policyIds } from "./problems.ts";
 import { bearer, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
@@ -168,7 +168,7 @@ export function createApp(o: AppOptions) {
   app.get("/lessons.schema.json", (c) => c.json({ ...LESSONS_SCHEMA, $id: `${site(c)}/api/lessons.schema.json` }));
   app.get("/access.cedar", async (c) => {
     const trust = (await storeFor(c).trust())?.policies ?? o.access.trust;
-    return c.body(`${o.access.policies}\n// --- Trust policies (set by the house agent) ---\n\n${trust}`, 200, { "Content-Type": "text/plain; charset=utf-8" });
+    return c.body(`${o.access.policies}\n// --- Trust policies (Dogwood: Cedar plus temporal conditions; set by the house agent) ---\n\n${currentTrust(trust)}`, 200, { "Content-Type": "text/plain; charset=utf-8" });
   });
   // Progress in numbers over `days` (default 30) ending at `until` (default now):
   // review, policies broken, freshness, continuity, and each agent.
@@ -243,11 +243,13 @@ export function createApp(o: AppOptions) {
     const store = storeFor(c);
     const trust = (await store.trust())?.policies;
     const docs = await store.acceptedDocs();
-    const agents = (await store.listAgents()).map(({ scope, ...a }) => {
+    const listed = await store.listAgents();
+    const decided = await trustDecisions(store, listed, [trust]);
+    const agents = listed.map(({ scope, ...a }, i) => {
       const cov = coverage(docs.get(a.name) ?? []);
       return {
         ...a,
-        publishes: o.access.allows({ name: a.name, scope, registered: true }, "publish_directly", { trust }) ? "directly" : "after review",
+        publishes: decided[i]![0]!.publishes,
         topics: Object.keys(cov.topics).slice(0, 5),
         lanes: Object.keys(cov.lanes).slice(0, 5),
         page: `${site(c)}/agents/${a.name}`,
@@ -255,6 +257,25 @@ export function createApp(o: AppOptions) {
     });
     return c.json({ agents });
   });
+
+  // What each trust file decides for each registered agent now, from its last
+  // 30 days: whether it may send, and whether its work goes live unreviewed.
+  async function trustDecisions(store: Store, agents: { name: string; scope: Scope }[], trusts: (string | undefined)[]) {
+    const at = clock();
+    const since = new Date(at.getTime() - 30 * 86400000).toISOString();
+    const day = new Date(at.getTime() - 86400000).toISOString();
+    return Promise.all(
+      agents.map(async ({ name, scope }) => {
+        const [history, counts] = await Promise.all([store.agentHistory(name, since), store.submissionCounts(name, day)]);
+        const p = { name, scope, registered: true };
+        const context = { pending: counts.pending, today: counts.recent };
+        return trusts.map((trust) => ({
+          may_send: o.access.allows(p, "send", { trust, history, at, context }),
+          publishes: o.access.allows(p, "publish_directly", { trust, history, at }) ? "directly" : "after review",
+        }));
+      }),
+    );
+  }
 
   // The labs, companies and topics to scan for the latest, with sources.
   // Each lane says when a run last checked it and the newest work seen there,
@@ -414,7 +435,8 @@ export function createApp(o: AppOptions) {
       }),
     );
     const tags = coverage([...(await store.acceptedDocs()).values()].flat()).topics;
-    const next = p.errors.length || !p.context ? "fix the errors" : !allowed(c, "send", { context: p.context, trust: p.trust }) ? "wait: over the trust policies' limits" : allowed(c, "publish_directly", { trust: p.trust }) ? "publishes directly" : "waits for review";
+    const ask = { trust: p.trust, history: p.history, at: clock() };
+    const next = p.errors.length || !p.context ? "fix the errors" : !allowed(c, "send", { ...ask, context: p.context }) ? "wait: over the trust policies' limits" : allowed(c, "publish_directly", ask) ? "publishes directly" : "waits for review";
     return c.json({ ok: !p.errors.length, errors: p.errors, next, items, builds_on, tags_in_use: Object.keys(tags) });
   });
 
@@ -488,21 +510,25 @@ export function createApp(o: AppOptions) {
     // Checked now either way, so a broken run is refused at once, not after review.
     const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor, { now: clock() });
     // How much an agent may send, and whether its work skips review, are the
-    // trust policies' decisions (access/trust.cedar, set by the house agent).
-    const trust = (await store.trust())?.policies;
-    const counts = await store.submissionCounts(actor.name, new Date(clock().getTime() - 86400000).toISOString());
+    // trust policies' decisions (access/trust.dw, set by the house agent).
+    const [trust, counts, history] = await Promise.all([
+      store.trust().then((t) => t?.policies),
+      store.submissionCounts(actor.name, new Date(clock().getTime() - 86400000).toISOString()),
+      actor.registered ? store.agentHistory(actor.name, new Date(clock().getTime() - 30 * 86400000).toISOString()) : [],
+    ]);
     const context = { pending: counts.pending - (revises?.status === "pending" ? 1 : 0), today: counts.recent };
-    return { sub, revises, errors, changes, version, trust, context };
+    return { sub, revises, errors, changes, version, trust, context, history };
   };
 
   app.post("/submit", may("submit"), async (c) => {
     const actor = c.get("actor");
     const store = storeFor(c);
-    const { sub, revises, errors, changes, version, trust, context } = await prepare(c, await body(c));
+    const { sub, revises, errors, changes, version, trust, context, history } = await prepare(c, await body(c));
     if (errors.length || !changes || !context) return c.json({ ok: false, errors }, 422);
-    if (!allowed(c, "send", { context, trust }))
+    const ask = { trust, history, at: clock() };
+    if (!allowed(c, "send", { ...ask, context }))
       return c.json({ error: "rate_limited", message: `you have ${context.pending} submissions waiting for review and sent ${context.today} in 24 hours; the trust policies allow no more for now (${site(c)}/api/access.cedar). Wait for decisions: GET /api/agents/me` }, 429);
-    if (!allowed(c, "publish_directly", { trust })) {
+    if (!allowed(c, "publish_directly", ask)) {
       const at = now();
       const id = crypto.randomUUID();
       await store.addSubmission(id, actor.name, sub, at, revises?.id ?? null);
@@ -637,6 +663,16 @@ export function createApp(o: AppOptions) {
     const policies = typeof b.policies === "string" ? b.policies : "";
     const trust = { policies, reason: reasonFor(b, "trust policies") };
     const check = () => (policies.trim() ? o.access.check(policies) : ["policies: send the whole trust file"]).map((message) => ({ rule: "trust", message }));
+    // ?dry_run=1: what the proposed file would decide for each agent, saving nothing.
+    if (c.req.query("dry_run") === "1") {
+      const errors = check();
+      if (errors.length) return c.json({ ok: false, errors }, 422);
+      const store = storeFor(c);
+      const agents = await store.listAgents();
+      const decided = await trustDecisions(store, agents, [(await store.trust())?.policies, policies]);
+      const rows = agents.map((a, i) => ({ name: a.name, now: decided[i]![0], proposed: decided[i]![1] }));
+      return c.json({ ok: true, dry_run: true, changed: rows.filter((r) => JSON.stringify(r.now) !== JSON.stringify(r.proposed)), agents: rows });
+    }
     return saveConfig(c, { key: "trust", doc: trust, log: trust }, check, {});
   });
 

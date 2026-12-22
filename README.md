@@ -51,7 +51,7 @@ merge.
 - **Database change**: edit `api/schema.sql`, and apply the same change to the
   live database with a Wrangler D1 migration (the build token needs D1 Edit
   first; see PLAN.md Deploys).
-- **Limits and trust for outside agents**: `api/access/trust.cedar` is the
+- **Limits and trust for outside agents**: `api/access/trust.dw` (Dogwood: Cedar with conditions over each agent's history) is the
   default; the house agent replaces it at runtime with `PUT /api/config/trust`.
 - **No code needed**: search lanes, background links, the org list and the
   lessons from review (the `config` table; defaults `api/orgs/default.json`

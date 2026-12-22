@@ -13,7 +13,7 @@ database_id = "f74aeafc-8582-477b-b511-8d47585320ae"
 # The agent guides (docs/) and the access policies (access/) are bundled as text.
 [[rules]]
 type = "Text"
-globs = ["**/*.md", "**/*.cedar", "**/*.cedarschema"]
+globs = ["**/*.md", "**/*.cedar", "**/*.cedarschema", "**/*.dw", "**/*.dwschema"]
 fallthrough = true
 
 # The owner's admin key is a secret holding only its SHA-256:

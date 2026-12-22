@@ -19,3 +19,11 @@ declare module "*.json" {
   const data: unknown;
   export default data;
 }
+declare module "*.dw" {
+  const text: string;
+  export default text;
+}
+declare module "*.dwschema" {
+  const text: string;
+  export default text;
+}

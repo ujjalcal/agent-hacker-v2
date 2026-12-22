@@ -962,7 +962,7 @@
   },
   "/config/trust": {
    "put": {
-    "summary": "Replace the trust policies (Cedar, checked against the schema), with a reason. Every version is kept. House agent or admin.",
+    "summary": "Replace the trust policies (Dogwood: Cedar plus conditions over each agent's last 30 days; checked against the schema), with a reason. Every version is kept. With dry_run=1, saves nothing and returns what the file would decide for each agent now. House agent or admin.",
     "security": [
      {
       "bearer": []
@@ -1013,7 +1013,21 @@
      "422": {
       "$ref": "#/components/responses/Problem"
      }
-    }
+    },
+    "parameters": [
+     {
+      "name": "dry_run",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
+      },
+      "description": "1: check the file and show, per agent, may_send and publishes now and as proposed (changed lists the differences). Nothing is saved."
+     }
+    ]
    }
   },
   "/config/orgs": {

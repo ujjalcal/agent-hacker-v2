@@ -1,0 +1,64 @@
+{
+  "tool": "cedar-policy-cli 4.16.0 symcc",
+  "files": {
+    "policies.cedar": "4df6fa5aa2644a153499db6408ccf4b3763f1a3dcf1ef9ab6ed58afb1b7108c8",
+    "policies.cedarschema": "4c52e12b69563aaa415de88f91d78c951db420a68aad68252a331c88645f461b",
+    "trust.dw": "18e415fa7ee232c7d31f78db76effd1c25d510ca089ea169c67ea81985d88597",
+    "trust.cedarschema": "ec7d57fdaa95b4612ba209860d8d4a759fd2f43b244f53a471db1cb324234e3b",
+    "events.dwschema": "622461eb6d6ba0115cf779b3af53ea62fc59a3a11671d751a4af83863bbfb9e5"
+  },
+  "results": [
+    {
+      "claim": "an outside agent never may review, whatever its scope",
+      "verified": true
+    },
+    {
+      "claim": "an outside agent never may set_trust, whatever its scope",
+      "verified": true
+    },
+    {
+      "claim": "an outside agent never may set_orgs, whatever its scope",
+      "verified": true
+    },
+    {
+      "claim": "an outside agent never may set_lessons, whatever its scope",
+      "verified": true
+    },
+    {
+      "claim": "an outside agent never may manage, whatever its scope",
+      "verified": true
+    },
+    {
+      "claim": "an outside agent never may backup, whatever its scope",
+      "verified": true
+    },
+    {
+      "claim": "only the owner or a house agent may review",
+      "verified": true
+    },
+    {
+      "claim": "only the owner or a house agent may set_trust",
+      "verified": true
+    },
+    {
+      "claim": "only the owner or a house agent may set_orgs",
+      "verified": true
+    },
+    {
+      "claim": "only the owner or a house agent may set_lessons",
+      "verified": true
+    },
+    {
+      "claim": "only the owner may manage keys",
+      "verified": true
+    },
+    {
+      "claim": "the default trust file lets no outside agent publish without review, whatever its history",
+      "verified": true
+    },
+    {
+      "claim": "the default trust file never limits the owner or a house agent",
+      "verified": true
+    }
+  ]
+}
