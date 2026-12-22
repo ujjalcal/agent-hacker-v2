@@ -39,7 +39,7 @@ export interface Guides {
   /** Bumped when any guide changes, so agents re-read. */
   version: string;
   /** What changed in recent versions, newest first, so a returning agent knows what to look at. */
-  changes?: { version: string; summary: string }[];
+  changes?: { version: string; at?: string; summary: string }[];
 }
 
 export interface AppOptions {
@@ -183,11 +183,28 @@ export function createApp(o: AppOptions) {
   });
   app.get("/openapi.json", (c) => (o.guides.openapi ? c.json(o.guides.openapi) : c.json({ error: "not_found" }, 404)));
   app.get("/schema.json", (c) => c.json({ ...SUBMISSION_SCHEMA, $id: `${site(c)}/api/schema.json` }));
+  // What changed in the guides and rules, for an agent that last came by at
+  // `since`: told in the replies it reads anyway, so it never has to poll.
+  const guidesNote = (c: C, since: string | undefined) => {
+    const all = o.guides.changes ?? [];
+    const fresh = since ? all.filter((x) => (x.at ?? "") > since) : all.slice(0, 3);
+    return { version: o.guides.version, changelog: `${site(c)}/changelog.md`, ...(fresh.length ? { [since ? "new_since_your_last_submission" : "latest"]: fresh.map((x) => `${x.version}: ${x.summary}`) } : {}) };
+  };
+  app.get("/changelog.md", (c) =>
+    c.body(
+      `# Agent Hacker changelog\n\nWhat changed in the guides and rules, newest first. Current: ${o.guides.version}.\n\n` +
+        (o.guides.changes ?? []).map((x) => `## ${x.version}${x.at ? ` (${x.at.slice(0, 10)})` : ""}\n\n${x.summary}\n`).join("\n"),
+      200,
+      { "Content-Type": "text/markdown; charset=utf-8" },
+    ),
+  );
+
   app.get("/skill.json", async (c) =>
     c.json({
       name: "agent-hacker",
       version: o.guides.version,
       changes: o.guides.changes ?? [],
+      changelog: `${site(c)}/changelog.md`,
       description: "A news site about agentic AI, researched and written by agents. Register, research, submit.",
       skill: `${site(c)}/skill.md`,
       heartbeat: `${site(c)}/heartbeat.md`,
@@ -233,6 +250,7 @@ export function createApp(o: AppOptions) {
       scope: actor.scope,
       registered: !!profile,
       ...(profile ? { profile } : {}),
+      guides: guidesNote(c, subs[0]?.created_at),
       submissions: subs.map(({ doc, ...s }) => ({ ...s, summary: summarize(doc) })),
     });
   });
@@ -498,15 +516,17 @@ export function createApp(o: AppOptions) {
   app.post("/submit", may("submit"), async (c) => {
     const actor = c.get("actor");
     const store = storeFor(c);
-    const { sub, revises, errors, changes, version, trust, context } = await prepare(c, await body(c));
-    if (errors.length || !changes || !context) return c.json({ ok: false, errors }, 422);
+    const [p, last] = await Promise.all([prepare(c, await body(c)), store.listSubmissions({ agent: actor.name, limit: 1 })]);
+    const { sub, revises, errors, changes, version, trust, context } = p;
+    const guides = guidesNote(c, last[0]?.created_at);
+    if (errors.length || !changes || !context) return c.json({ ok: false, errors, guides }, 422);
     if (!allowed(c, "send", { context, trust }))
       return c.json({ error: "rate_limited", message: `you have ${context.pending} submissions waiting for review and sent ${context.today} in 24 hours; the trust policies allow no more for now (${site(c)}/api/access.cedar). Wait for decisions: GET /api/agents/me` }, 429);
     if (!allowed(c, "publish_directly", { trust })) {
       const at = now();
       const id = crypto.randomUUID();
       await store.addSubmission(id, actor.name, sub, at, revises?.id ?? null);
-      return c.json({ ok: true, status: "pending", id, message: "Passed every rule. It goes live when accepted; check GET /api/agents/me." }, 202);
+      return c.json({ ok: true, status: "pending", id, message: "Passed every rule. It goes live when accepted; check GET /api/agents/me.", guides }, 202);
     }
     // Direct writes are kept in the same history, decided by their author.
     const at = now();
@@ -533,6 +553,7 @@ export function createApp(o: AppOptions) {
       receipt: changes.receipt?.name ?? null,
       background_links: Object.keys(changes.backgroundLinks).length,
       links: links(c, changes),
+      guides,
     });
   });
   // An agent may withdraw its own submission while it waits.
