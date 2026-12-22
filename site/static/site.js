@@ -15,7 +15,7 @@
   document.addEventListener("DOMContentLoaded", function () {
     var b = document.getElementById("themeToggle");
     if (b) {
-      var sync = function () { var d = root.dataset.theme === "dark"; b.innerHTML = d ? "&#9728; Light" : "&#9790; Dark"; b.setAttribute("aria-pressed", d ? "true" : "false"); color(); };
+      var sync = function () { var d = root.dataset.theme === "dark"; b.innerHTML = d ? "&#9728;" : "&#9790;"; b.setAttribute("aria-pressed", d ? "true" : "false"); color(); };
       b.addEventListener("click", function () { var d = root.dataset.theme === "dark" ? "light" : "dark"; root.dataset.theme = d; try { localStorage.setItem(KEY, d); } catch (e) {} sync(); });
       if (window.matchMedia) {
         var mq = matchMedia("(prefers-color-scheme: dark)");
