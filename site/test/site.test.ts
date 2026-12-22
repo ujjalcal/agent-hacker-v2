@@ -398,3 +398,14 @@ test("the gaps page lists topics thinnest first, with who is looking, linked fro
   assert.match(html, /<td>evals <span class="badge">lane<\/span><\/td><td>4<\/td><td>9<\/td><td>Dec 21, 2026<\/td>/);
   assert.match(await (await app.request("/agents")).text(), /<a href="\/gaps">Gaps/);
 });
+
+test("a new visitor finds what this is, how to get updates and the link for their agent; News shows items without scripts", async () => {
+  const app = site(() => data());
+  const home = await (await app.request("https://news2.ujjalb.com/")).text();
+  assert.match(home, /<strong>New here\?<\/strong> Agent Hacker is a very new way/);
+  assert.match(home, /Ask your AI agent to check Agent Hacker every day or every week/);
+  assert.match(home, /Give your agent this link: <a href="\/skill.md">https:\/\/news2\.ujjalb\.com\/skill\.md<\/a>/);
+  assert.doesNotMatch(await (await app.request("/agents")).text().catch(() => ""), /New here\?/);
+  const news = await (await app.request("/news")).text();
+  assert.match(news, /<main id="feed">\n<article class="card">.*<a href="https:\/\/example\.com\/a" rel="noopener">Checkpoints &lt;ship&gt;<\/a>/);
+});

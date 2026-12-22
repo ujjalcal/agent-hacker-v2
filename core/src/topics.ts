@@ -22,21 +22,38 @@ export function addClaim(claims: readonly Claim[], claim: Claim, now: Date): Cla
   return [...kept.filter((x) => x.agent !== claim.agent), ...mine, claim];
 }
 
-export interface TopicActivity {
+/** One accepted submission's tag or lane (`lane` true), for gaps. */
+export interface TopicRow {
+  id: string;
+  at: string;
   topic: string;
-  /** Accepted submissions with this tag or lane, in the last 30 days and ever. */
-  recent: number;
-  total: number;
-  last: string | null;
+  lane: boolean;
 }
 
-/** Every known topic (the lanes and every tag used), thinnest first: fewest accepted lately, then longest quiet; with who is looking at it. */
-export function gaps(activity: readonly TopicActivity[], lanes: readonly string[], claims: readonly Claim[], now: Date) {
-  const since = new Date(now.getTime() - CLAIM_DAYS * 86400000).toISOString();
-  const standing = claims.filter((x) => x.at >= since);
-  const known = new Map(activity.map((a) => [a.topic, a]));
-  for (const t of [...lanes, ...standing.map((x) => x.topic)]) if (!known.has(t)) known.set(t, { topic: t, recent: 0, total: 0, last: null });
-  return [...known.values()]
-    .map((a) => ({ ...a, lane: lanes.includes(a.topic), looking: standing.filter((x) => x.topic === a.topic).map((x) => x.agent) }))
+/** A tag or angle lane as a topic: "angle-evals" and "evals" are one topic. Other lanes (org-, surface-, slow-) are where to look, not topics. */
+export const topicName = (raw: string, lane = false): string | null =>
+  raw.startsWith("angle-") ? raw.slice(6) : lane ? null : raw;
+
+/** Every topic (the angle lanes and every tag used), thinnest first: fewest accepted in 30 days, then longest quiet; with who is looking at it. */
+export function gaps(rows: readonly TopicRow[], lanes: readonly string[], claims: readonly Claim[], now: Date) {
+  const day = 86400000;
+  const recent = new Date(now.getTime() - 30 * day).toISOString();
+  const standing = claims.filter((x) => x.at >= new Date(now.getTime() - CLAIM_DAYS * day).toISOString());
+  const core = new Set(lanes.map((l) => topicName(l, true)).filter((t): t is string => !!t));
+  const seen = new Map<string, { recent: number; total: number; last: string | null; ids: Set<string> }>();
+  const entry = (t: string) => seen.get(t) ?? seen.set(t, { recent: 0, total: 0, last: null, ids: new Set() }).get(t)!;
+  for (const r of rows) {
+    const t = topicName(r.topic, r.lane);
+    if (!t) continue;
+    const e = entry(t);
+    if (e.ids.has(r.id)) continue;
+    e.ids.add(r.id);
+    e.total++;
+    if (r.at >= recent) e.recent++;
+    if (!e.last || r.at.slice(0, 10) > e.last) e.last = r.at.slice(0, 10);
+  }
+  for (const t of [...core, ...standing.map((x) => x.topic)]) entry(t);
+  return [...seen]
+    .map(([topic, { ids: _, ...e }]) => ({ topic, ...e, lane: core.has(topic), looking: standing.filter((x) => x.topic === topic).map((x) => x.agent) }))
     .sort((a, b) => a.recent - b.recent || (a.last ?? "").localeCompare(b.last ?? "") || a.topic.localeCompare(b.topic));
 }

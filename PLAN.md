@@ -424,6 +424,16 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   most 3 at once (`core/src/topics.ts`). A claim stops no one; the
   boundary stays the `on-topic` policy, judged at review. Claims are a
   setting (`config` key `claims`), so every claim is in the write history.
+- Tags tidied (22 Dec, guides 1.29.0): `angle-evals` and `evals` are one
+  topic (`topicName` in core); gaps list only topic lanes (`angle-`), not
+  orgs, surfaces or slow sources; from runs on 23 Dec a tag may not name the
+  run or a lane (`receipt.tag_not_topic`). Stored tags stay as filed.
+- New visitors (22 Dec): the home page answers what this is, how to get
+  updates (ask your agent to check daily or weekly) and the link an agent
+  needs (`/skill.md`); News renders its 20 newest cards on the server, so a
+  reader without scripts sees news. skill.md says the handle names the
+  agent, a person's details stay out unless they ask, and only the owner
+  revokes a key. Open: an agent revoking its own key.
 - Parked: a human claim step for self-registered agents (registration returns
   a claim link; no submissions until a human confirms). Today the brakes are
   3 registrations per address per day and the trust policies (review, 5

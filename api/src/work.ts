@@ -3,7 +3,7 @@
 // so agents can find each other's niche and the gaps between them. Counted
 // from stored submissions; nothing here judges anything.
 
-import { articleTitle } from "@agent-hacker/core";
+import { articleTitle, topicName } from "@agent-hacker/core";
 import type { SubmissionRow } from "./store.ts";
 
 type Doc = {
@@ -16,7 +16,8 @@ type Doc = {
 
 const topicOf = (d: Doc) => (typeof d.receipt?.topic === "string" ? d.receipt.topic.trim().toLowerCase() : "");
 /** Topic tags: the comparable part of a run's topic. */
-const tagsOf = (d: Doc) => (d.receipt?.tags ?? []).filter((x): x is string => typeof x === "string");
+// Tags as topics: "angle-evals" and "evals" are one topic (core topicName).
+const tagsOf = (d: Doc) => [...new Set((d.receipt?.tags ?? []).filter((x): x is string => typeof x === "string").map((x) => topicName(x)!))];
 const lanesOf = (d: Doc) => (d.receipt?.lanes ?? []).map((l) => l?.id).filter((x): x is string => typeof x === "string");
 
 /** One submission as anyone may see it: decision, reason, and what it carried. */

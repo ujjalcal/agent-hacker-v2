@@ -18,7 +18,7 @@ import {
   type PublicItem,
   type Scope,
   type Lesson,
-  type TopicActivity,
+  type TopicRow,
 } from "@agent-hacker/core";
 import type { StatsRows } from "./stats.ts";
 import type { HistoryEvent } from "./access.ts";
@@ -525,19 +525,16 @@ export function sqlStore(db: SqlDb) {
       return r ? (JSON.parse(r.doc) as T) : null;
     },
 
-    /** Accepted submissions per topic (receipt tag or lane), since `since` and ever, and the last one. */
-    async topicActivity(since: string): Promise<TopicActivity[]> {
+    /** Every accepted submission's receipt tags and lanes, for gaps (core counts them). */
+    async topicRows(): Promise<TopicRow[]> {
       const r = await db
         .prepare(
-          `SELECT topic, sum(decided_at >= ?) AS recent, count(*) AS total, max(substr(decided_at, 1, 10)) AS last FROM (
-             SELECT s.id, s.decided_at, t.value AS topic FROM submissions s, json_each(coalesce(json_extract(s.doc, '$.receipt.tags'), '[]')) t WHERE s.status = 'accepted'
-             UNION
-             SELECT s.id, s.decided_at, json_extract(l.value, '$.id') FROM submissions s, json_each(coalesce(json_extract(s.doc, '$.receipt.lanes'), '[]')) l WHERE s.status = 'accepted'
-           ) WHERE topic IS NOT NULL GROUP BY topic`,
+          `SELECT s.id, s.decided_at AS at, t.value AS topic, 0 AS lane FROM submissions s, json_each(coalesce(json_extract(s.doc, '$.receipt.tags'), '[]')) t WHERE s.status = 'accepted'
+           UNION ALL
+           SELECT s.id, s.decided_at, json_extract(l.value, '$.id'), 1 FROM submissions s, json_each(coalesce(json_extract(s.doc, '$.receipt.lanes'), '[]')) l WHERE s.status = 'accepted'`,
         )
-        .bind(since)
-        .all<TopicActivity>();
-      return r.results;
+        .all<{ id: string; at: string; topic: string | null; lane: number }>();
+      return r.results.filter((x) => typeof x.topic === "string").map((x) => ({ id: x.id, at: x.at, topic: x.topic!, lane: !!x.lane }));
     },
 
     /** Accepted corrections, oldest first: who fixed which slug or item URL, when, and what was wrong. */

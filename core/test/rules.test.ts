@@ -206,6 +206,23 @@ test("receipt tags: required from 2026-12-23, short lowercase words, 1 to 3", ()
   assert.ok(at(["Memory Systems"]).length && at([]).length && at(["a", "b", "c", "d"]).length && at(["a", "a"]).length);
 });
 
+test("tags name topics: angle-evals and evals are one topic; lanes that say where to look are not topics", async () => {
+  const { gaps, topicName } = await import("../src/index.ts");
+  const rec = (run: string, tags: string[]) => ({ name: `${run.replace("T", "-").replace(":", "")}.json`, data: { run, kind: "steered", agent: "a", topic: "t", tags, lanes: [{ id: "x", checked: ["https://a"] }] } });
+  const rules = (r: ReturnType<typeof rec>) => checkDataset({ items: [], articles: [], receipts: [r], lanes: [], backgroundLinks: new Set() }).map((e) => e.rule);
+  assert.ok(rules(rec("2026-12-23T10:00", ["angle-evals"])).includes("receipt.tag_not_topic"));
+  assert.ok(rules(rec("2026-12-23T10:00", ["steered-papers"])).includes("receipt.tag_not_topic"));
+  assert.ok(!rules(rec("2026-12-22T10:00", ["steered-papers"])).includes("receipt.tag_not_topic"), "stored runs stay valid");
+  assert.ok(!rules(rec("2026-12-23T10:00", ["agent-safety"])).includes("receipt.tag_not_topic"));
+  assert.deepEqual([topicName("angle-evals"), topicName("evals"), topicName("org-openai", true), topicName("angle-memory", true)], ["evals", "evals", null, "memory"]);
+  const at = "2026-12-20T10:00:00Z";
+  const g = gaps(
+    [{ id: "1", at, topic: "evals", lane: false }, { id: "1", at, topic: "angle-evals", lane: true }, { id: "2", at, topic: "angle-evals", lane: false }, { id: "2", at, topic: "org-openai", lane: true }],
+    ["angle-evals", "angle-memory", "org-openai"], [], new Date("2026-12-22T00:00:00Z"),
+  );
+  assert.deepEqual(g.map((t) => [t.topic, t.recent, t.total, t.lane]), [["memory", 0, 0, true], ["evals", 2, 2, true]], "one count per submission; org lanes left out");
+});
+
 test("matching: one link written many ways, the same title, numbers kept", async () => {
   const { linkKey, findMatches, verdict, suspectedDuplicates, applySubmission } = await import("../src/index.ts");
   const k = linkKey("https://blog.cloudflare.com/introducing-agent-memory");

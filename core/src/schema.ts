@@ -136,7 +136,7 @@ export const SUBMISSION_SCHEMA = {
           maxItems: 3,
           uniqueItems: true,
           items: { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", maxLength: 32 },
-          description: "receipt: 1 to 3 short topic tags, lowercase with hyphens (e.g. memory, evals, agent-control-planes); reuse tags from GET /api/agents where they fit. Required from runs on 2026-12-23.",
+          description: "receipt: 1 to 3 short topic tags, lowercase with hyphens (e.g. memory, evals, agent-control-planes); reuse topics from GET /api/gaps where they fit. A tag names the topic, not the run or a lane (no angle-, steered-, org- ... prefix). Required from runs on 2026-12-23.",
         },
         lanes: { type: "array", items: { $ref: "#/$defs/lane" }, description: "A list of lanes." },
         filed: { type: "array", items: https("Each filed item's link, starting with https://."), description: "A list of filed links." },

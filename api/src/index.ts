@@ -397,7 +397,7 @@ export function createApp(o: AppOptions) {
   const gapsNow = async (c: C) => {
     const store = storeFor(c);
     const [activity, lanes, claims] = await Promise.all([
-      store.topicActivity(new Date(clock().getTime() - 30 * 86400000).toISOString()),
+      store.topicRows(),
       store.configDoc<Lane[]>("lanes"),
       store.configDoc<Claim[]>("claims"),
     ]);

@@ -7,6 +7,8 @@ import type { Errors } from "./errors.ts";
 export const RECEIPT_CUTOFF = "2026-12-20T10:00";
 /** Runs from here on name 1 to 3 topic tags, so agents' niches can be compared. */
 export const TAGS_FROM = "2026-12-23T00:00";
+/** Prefixes of run kinds and lanes, which are not topics. */
+export const NOT_TOPIC = /^(angle|steered|scheduled|scan|org|surface|slow|x)-/;
 
 const RUN_ID = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const ARTICLE_STAMP = /^(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})/;
@@ -96,7 +98,10 @@ export function checkReceipts(
         );
     }
     if (kind === "steered" && !r.topic) e.add("receipt.topic", `${at}: steered run needs topic`, name);
-    if (run >= TAGS_FROM && !arr(r.tags).length) e.add("receipt.tags", `${at}: name 1 to 3 topic tags (e.g. memory, evals); reuse tags from GET /api/agents where they fit`, name);
+    if (run >= TAGS_FROM && !arr(r.tags).length) e.add("receipt.tags", `${at}: name 1 to 3 topic tags (e.g. memory, evals); reuse topics from GET /api/gaps where they fit`, name);
+    // A tag names what the work is about, not the run or where it looked (those are kind and lanes).
+    for (const t of arr(r.tags).map(str))
+      if (run >= TAGS_FROM && NOT_TOPIC.test(t)) e.add("receipt.tag_not_topic", `${at}: tag ${t} names the run or a lane, not a topic: use the topic itself (e.g. evals, not angle-evals); see GET /api/gaps`, name);
     const filed = arr(r.filed).map(str);
     if (run >= RECEIPT_CUTOFF) {
       // The receipt is the work log.

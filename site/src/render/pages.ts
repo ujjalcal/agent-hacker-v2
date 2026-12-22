@@ -166,7 +166,11 @@ export function renderSite(data: SiteData, t: Templates, now = Date.now()): Site
 
   // --- News page (/news) and its data file
   const newsData = `var REF="${today}", YEST="${yest}", WEEKSTART="${week}";\nvar ARTICLES=` + dumps(newsArticles(rows, citedBy, org, data.corrected)) + ";\nvar CITED=" + dumps(citedMap) + ";\n";
-  text = t.news;
+  // The newest 20 as plain cards, for readers without scripts (news.js replaces them).
+  const cards = [...rows].sort(byPublished).slice(0, 20).map((r) =>
+    `<article class="card"><div class="cardmeta"><span class="org">${esc(r.org)}</span><span class="date">${fmtDate(r.published_date)}</span></div>` +
+    `<h3 class="cardtitle"><a href="${esc(r.article_url)}" rel="noopener">${esc(r.tab_title)}</a></h3><p class="summary">${esc(r.summary)}</p></article>`);
+  text = t.news.replace('<main id="feed"></main>', () => `<main id="feed">\n${cards.join("\n")}\n</main>`);
   const counts = new Map<string, number>();
   for (const r of rows) counts.set(r.doc_type, (counts.get(r.doc_type) ?? 0) + 1);
   // A type without a chip (one added before the site redeploys) just has no filter button.
