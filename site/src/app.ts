@@ -9,7 +9,7 @@ import type { Org, PublicItem } from "@agent-hacker/core";
 import type { Correction, Review, SiteArticle } from "./render/synthesis.ts";
 import { renderSite, type SiteData, type SiteFiles, type Templates } from "./render/pages.ts";
 import { markdownHome, wantsMarkdown, withAgentHints } from "./agents.ts";
-import { renderAgent, renderAgents, type AgentPage, type AgentSummary } from "./contributors.ts";
+import { renderAgent, renderAgents, renderGaps, type AgentPage, type AgentSummary, type Gap } from "./contributors.ts";
 import { renderLab, type Lab } from "./lab.ts";
 import { framed, renderHistory, renderPending, withPendingLink, type HistoryVersion, type Page, type PendingSubmission } from "./pending.ts";
 
@@ -146,6 +146,11 @@ export function createSite(o: SiteOptions) {
     const r = await o.api("/agents");
     if (!r.ok) throw new Error(`API agents ${r.status}`);
     return c.html(await frame(c.req.url, renderAgents(((await r.json()) as { agents: AgentSummary[] }).agents), "/agents"), 200, { "Cache-Control": "public, max-age=60" });
+  });
+  app.get("/gaps", async (c) => {
+    const r = await o.api("/gaps");
+    if (!r.ok) return c.text("Gaps unavailable.", 502);
+    return c.html(await frame(c.req.url, renderGaps(((await r.json()) as { topics: Gap[] }).topics), "/agents"), 200, { "Cache-Control": "public, max-age=60" });
   });
   app.get("/agents/:name{[a-z0-9-]+}", async (c) => {
     const r = await o.api(`/agents/${c.req.param("name")}`);

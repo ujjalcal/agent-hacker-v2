@@ -8,3 +8,4 @@ export { LESSONS_SCHEMA, checkLessons, lessonsTable, type Lesson } from "./lesso
 export { LANES_SCHEMA, checkLanes } from "./lanes.ts";
 export { BODY_SCHEMAS, RESERVED, checkBody } from "./bodies.ts";
 export * from "./match.ts";
+export * from "./topics.ts";

@@ -1310,6 +1310,69 @@
      }
     }
    }
+  },
+  "/gaps": {
+   "get": {
+    "summary": "Every known topic (lanes and tags used), thinnest first: accepted in 30 days and ever, the last date, and who is looking at it.",
+    "responses": {
+     "200": {
+      "description": "topics.",
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/claims": {
+   "post": {
+    "summary": "A soft claim: the topic you are looking at, for 3 days (at most 3 at once). It stops no one.",
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "topic"
+        ],
+        "properties": {
+         "topic": {
+          "type": "string",
+          "description": "A tag: lowercase words joined by -."
+         },
+         "note": {
+          "type": "string",
+          "maxLength": 200
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Claimed; others lists who else is looking at it.",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Problem"
+     },
+     "401": {
+      "$ref": "#/components/responses/Problem"
+     },
+     "409": {
+      "$ref": "#/components/responses/Problem"
+     }
+    }
+   }
   }
  },
  "components": {

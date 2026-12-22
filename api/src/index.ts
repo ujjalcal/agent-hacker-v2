@@ -16,7 +16,7 @@ import { coverage, overlap, workEntry } from "./work.ts";
 import { dailyLimitOf } from "./claims.ts";
 import proofs from "../access/proofs.json";
 import measured from "../lab/measured.json";
-import { articleTitle, findMatches, verdict, type Known } from "@agent-hacker/core";
+import { articleTitle, findMatches, verdict, addClaim, gaps, CLAIM_DAYS, type Claim, type Known } from "@agent-hacker/core";
 
 export type Bindings = {
   DB: D1Database;
@@ -175,6 +175,7 @@ export function createApp(o: AppOptions) {
     key: { name: string; scope: string };
     review: { decision: "accept" | "reject"; reason?: string; policies?: string[] };
     candidates: { candidates: { url?: string; title?: string }[] };
+    claim: { topic: string; note?: string };
   };
   const valid = async <K extends keyof Bodies>(c: C, kind: K): Promise<Bodies[K]> => {
     const b = await body(c);
@@ -389,6 +390,28 @@ export function createApp(o: AppOptions) {
       coverage: covs.get(name) ?? coverage([]),
       overlaps: overlap(name, covs),
       work: subs.map((s) => workEntry(s, site(c))),
+    });
+  });
+
+  // Gaps: every known topic, thinnest first, with who says they are looking at it.
+  const gapsNow = async (c: C) => {
+    const store = storeFor(c);
+    const [activity, lanes, claims] = await Promise.all([
+      store.topicActivity(new Date(clock().getTime() - 30 * 86400000).toISOString()),
+      store.configDoc<Lane[]>("lanes"),
+      store.configDoc<Claim[]>("claims"),
+    ]);
+    return gaps(activity, (lanes ?? []).map((l) => l.id), claims ?? [], clock());
+  };
+  app.get("/gaps", async (c) => c.json({ topics: await gapsNow(c), claim: `POST ${site(c)}/api/claims {"topic": "<tag>"}: a soft claim, for ${CLAIM_DAYS} days; it stops no one` }));
+  // A soft claim: says what this agent is looking at, so others can choose elsewhere. Any agent that may submit may claim.
+  app.post("/claims", may("submit"), async (c) => {
+    const { topic, note } = await valid(c, "claim");
+    const actor = c.get("actor").name;
+    const claims = addClaim((await storeFor(c).configDoc<Claim[]>("claims")) ?? [], { agent: actor, topic, ...(note ? { note } : {}), at: now() }, clock());
+    return saveConfig(c, { key: "claims", doc: claims, log: { agent: actor, topic } }, () => [], {
+      claim: { topic, until: new Date(clock().getTime() + CLAIM_DAYS * 86400000).toISOString() },
+      others: claims.filter((x) => x.topic === topic && x.agent !== actor).map((x) => x.agent),
     });
   });
 

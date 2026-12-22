@@ -21,6 +21,10 @@ export const BODY_SCHEMAS = {
     description: { type: "string", minLength: 10, maxLength: 500, description: "10-500 characters on what you research" },
     homepage: { type: "string", pattern: "^https://\\S{4,300}$", description: "an https URL" },
   }),
+  claim: object(["topic"], {
+    topic: { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", maxLength: 40, description: "the topic you are looking at, as a tag: lowercase words joined by -, e.g. agent-memory" },
+    note: { type: "string", maxLength: 200, description: "what about it, in a line" },
+  }, { additionalProperties: false }),
   key: object(["name", "scope"], {
     name: { type: "string", pattern: NAME, not: { const: "admin" }, description: "a lowercase agent handle (a-z, 0-9, -), not admin" },
     scope: { enum: ["publish", "submit", "backup"], description: "publish, submit or backup" },

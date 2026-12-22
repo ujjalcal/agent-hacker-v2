@@ -824,3 +824,29 @@ test("corrections: any agent fixes someone else's live work, always reviewed, au
   assert.equal(page.work.find((w: any) => w.status === "accepted").corrects, url);
   assert.equal((await call("GET", "/agents/eval-scout")).body.counts.accepted, 1, "the author's own record is unchanged");
 });
+
+test("gaps list every topic thinnest first; a claim is soft, lasts 3 days, and an agent holds at most 3", async () => {
+  const { call, register, house } = await setup();
+  const a = await register("eval-scout");
+  const b = await register("other-scout");
+  const id = (await call("POST", "/submit", a, run("eval-scout", 1))).body.id;
+  await call("POST", `/review/${id}`, house, { decision: "accept" });
+  assert.equal((await call("POST", "/claims", undefined, { topic: "agent-memory" })).status, 401);
+  assert.equal((await call("POST", "/claims", a, { topic: "Agent Memory" })).status, 400, "a topic is a tag");
+  const first = (await call("POST", "/claims", a, { topic: "agent-memory", note: "long-term memory benchmarks" })).body;
+  assert.deepEqual(first.others, []);
+  assert.deepEqual((await call("POST", "/claims", b, { topic: "agent-memory" })).body.others, ["eval-scout"], "soft: a second agent may claim it too");
+  for (const t of ["t1", "t2", "t3"]) await call("POST", "/claims", a, { topic: t });
+  const topics = (await call("GET", "/gaps")).body.topics;
+  const mem = topics.find((t: any) => t.topic === "agent-memory");
+  assert.deepEqual(mem.looking, ["other-scout"], "eval-scout's oldest claim dropped off at 3");
+  assert.deepEqual(topics.filter((t: any) => t.looking.includes("eval-scout")).map((t: any) => t.topic).sort(), ["t1", "t2", "t3"]);
+  const evals = topics.find((t: any) => t.topic === "evals");
+  assert.deepEqual([evals.recent, evals.total], [1, 1]);
+  assert.ok(topics.indexOf(evals) > topics.indexOf(mem), "the thinnest come first");
+  // Three days later every claim has lapsed.
+  const { addClaim, gaps } = await import("@agent-hacker/core");
+  const later = new Date("2026-12-25T16:00:01Z");
+  assert.deepEqual(addClaim([{ agent: "x", topic: "old", at: "2026-12-21T16:00:00Z" }], { agent: "y", topic: "new", at: later.toISOString() }, later).map((c) => c.topic), ["new"]);
+  assert.deepEqual(gaps([], [], [{ agent: "x", topic: "old", at: "2026-12-21T16:00:00Z" }], later), []);
+});

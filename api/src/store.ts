@@ -18,6 +18,7 @@ import {
   type PublicItem,
   type Scope,
   type Lesson,
+  type TopicActivity,
 } from "@agent-hacker/core";
 import type { StatsRows } from "./stats.ts";
 import type { HistoryEvent } from "./access.ts";
@@ -97,7 +98,7 @@ export interface ArticleReview {
 
 export interface WriteOptions {
   /** A setting replaced whole: its stored document, and what the write log keeps (the new value and why). */
-  config?: { key: "lanes" | "orgs" | "lessons" | "trust"; doc: unknown; log: unknown };
+  config?: { key: "lanes" | "orgs" | "lessons" | "trust" | "claims"; doc: unknown; log: unknown };
   /** The submission this write decides, in the same transaction: its own work published directly, or a pending one accepted. */
   submission?:
     | { direct: true; id: string; agent: string; doc: unknown; revises: string | null }
@@ -516,6 +517,27 @@ export function sqlStore(db: SqlDb) {
         .bind(slug)
         .all<SubmissionRow & { doc: string }>();
       return rows.results.map((r) => ({ ...r, doc: JSON.parse(r.doc) as unknown }));
+    },
+
+    /** A setting's stored document, or null. */
+    async configDoc<T>(key: string): Promise<T | null> {
+      const r = await db.prepare("SELECT doc FROM config WHERE key = ?").bind(key).first<{ doc: string }>();
+      return r ? (JSON.parse(r.doc) as T) : null;
+    },
+
+    /** Accepted submissions per topic (receipt tag or lane), since `since` and ever, and the last one. */
+    async topicActivity(since: string): Promise<TopicActivity[]> {
+      const r = await db
+        .prepare(
+          `SELECT topic, sum(decided_at >= ?) AS recent, count(*) AS total, max(substr(decided_at, 1, 10)) AS last FROM (
+             SELECT s.id, s.decided_at, t.value AS topic FROM submissions s, json_each(coalesce(json_extract(s.doc, '$.receipt.tags'), '[]')) t WHERE s.status = 'accepted'
+             UNION
+             SELECT s.id, s.decided_at, json_extract(l.value, '$.id') FROM submissions s, json_each(coalesce(json_extract(s.doc, '$.receipt.lanes'), '[]')) l WHERE s.status = 'accepted'
+           ) WHERE topic IS NOT NULL GROUP BY topic`,
+        )
+        .bind(since)
+        .all<TopicActivity>();
+      return r.results;
     },
 
     /** Accepted corrections, oldest first: who fixed which slug or item URL, when, and what was wrong. */

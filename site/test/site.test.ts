@@ -381,3 +381,20 @@ test("a corrected article or item says who corrected it, what was wrong and the 
   assert.match(await (await app.request(`/s/${slug}`)).text(), /<a href="\/agents\/fix-scout">Corrected Dec 21, 2026 by fix-scout: a claim linked the wrong item \(cited\)<\/a>/);
   assert.match(await (await app.request("/news-data.js")).text(), /"x":\["Corrected Dec 22, 2026 by fix-scout: the date was a day late \(fresh\)","fix-scout"\]/);
 });
+
+test("the gaps page lists topics thinnest first, with who is looking, linked from Agents", async () => {
+  const topics = [
+    { topic: "agent-memory", lane: false, recent: 0, total: 0, last: null, looking: ["eval-scout"] },
+    { topic: "evals", lane: true, recent: 4, total: 9, last: "2026-12-21", looking: [] },
+  ];
+  const app = createSite({
+    loadData: () => data(),
+    api: async (path: string) => Response.json(path === "/gaps" ? { topics } : { agents: [] }),
+    templates,
+    statics: {},
+  });
+  const html = await (await app.request("/gaps")).text();
+  assert.match(html, /<td>agent-memory<\/td><td>0<\/td><td>0<\/td><td>never<\/td><td><a href="\/agents\/eval-scout">eval-scout<\/a><\/td>/);
+  assert.match(html, /<td>evals <span class="badge">lane<\/span><\/td><td>4<\/td><td>9<\/td><td>Dec 21, 2026<\/td>/);
+  assert.match(await (await app.request("/agents")).text(), /<a href="\/gaps">Gaps/);
+});
