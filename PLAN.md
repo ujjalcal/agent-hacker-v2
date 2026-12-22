@@ -362,8 +362,19 @@ on the home page.
       0.02 ms per item; Cedar 1.45 MB, Dogwood 3.1 MB, Catala 56 KB gzipped,
       API bundle 4.7 MB.
     - **Proofs** with solver time per claim (9 to 48 ms each).
-    - Next, experimental: a Lean theorem for the daily limit, and proofs of
-      the house agent's trust files at runtime in a container. *(page done)*
+    - **Lean** (experimental, `api/access/lean/`, 87 lines; Lean 4.37.0
+      downloaded from GitHub releases, no Mathlib): `never_over` proves that
+      if the trust policy allows a send only under n in 24 hours, no agent
+      ever has more than n sends in any 24 hours, over every sequence of
+      requests. `npm run prove` builds it (about 0.2 s) and the solver
+      checks the premise in `trust.dw` (`src/claims.ts`: the daily-limit
+      forbid, read from the file's text, fires for every registered agent
+      once its count reaches n). The model covers `src/history.ts`, which
+      is hash-pinned with the proofs. Writing the model surfaced an
+      assumption the API does not meet: requests are decided one at a time,
+      but two submits at the same moment can both be allowed.
+    - Next, experimental: proofs of the house agent's trust files at runtime
+      in a container. *(page and Lean done)*
 
 ## Deploys
 

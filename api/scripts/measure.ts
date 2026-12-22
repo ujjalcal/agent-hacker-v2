@@ -13,6 +13,7 @@ import { fresh } from "../../core/src/rules/fresh.js";
 
 const require = createRequire(import.meta.url);
 const gz = (path: string) => gzipSync(readFileSync(path)).length;
+const lines = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").split("\n").filter((l) => l.trim()).length;
 const time = (n: number, f: () => unknown) => {
   f();
   const t = performance.now();
@@ -39,6 +40,13 @@ const measured = {
     dogwood_decision_30_events: time(50, () => access.allows(scout, "send", { context: ctx, history: history(30), at })),
     dogwood_decision_300_events: time(20, () => access.allows(scout, "send", { context: ctx, history: history(300), at })),
     catala_fresh_per_item: time(5000, () => fresh("2026-12-02", "2026-12-23", "2026-12-23", false, 2026, 12)),
+  },
+  lines: {
+    lean_model: lines("../access/lean/AgentHacker/Limit.lean"),
+    history_code_modelled: lines("../src/history.ts"),
+    trust_dw: lines("../access/trust.dw"),
+    policies_cedar: lines("../access/policies.cedar"),
+    catala_fresh: lines("../../core/rules/fresh.catala_en"),
   },
   gzip_kb: {
     api_bundle: bundle ? Number(bundle[2]) : null,

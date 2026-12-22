@@ -86,7 +86,8 @@ test("the policies are proved (npm run prove) as they are now, and the Worker's 
   const { hashes } = await import("../scripts/prove.ts");
   const proofs = JSON.parse(readFileSync(new URL("../access/proofs.json", import.meta.url), "utf8"));
   assert.deepEqual(proofs.files, hashes(), "an access file changed: run npm run prove (see scripts/prove.ts)");
-  assert.ok(proofs.results.length >= 13 && proofs.results.every((r: { verified: boolean }) => r.verified));
+  assert.ok(proofs.results.length >= 14 && proofs.results.every((r: { verified: boolean }) => r.verified));
+  assert.equal(proofs.lean.verified, true, "the Lean theorem (access/lean) is proved");
   const { webGlue } = await import("../scripts/dogwood-web.ts");
   const node = readFileSync(createRequire(import.meta.url).resolve("@aws/dogwood-wasm"), "utf8");
   assert.equal(readFileSync(new URL("../src/dogwood-web.js", import.meta.url), "utf8"), webGlue(node), "run npm run dogwood-web");
@@ -97,4 +98,13 @@ test("a registered key never manages or reads backups, even with the admin scope
   assert.equal(access.allows(odd, "manage"), false);
   assert.equal(access.allows(odd, "backup"), false);
   assert.equal(access.allows(odd, "review"), false);
+});
+
+test("the daily limit in a trust file is found for the Lean premise (n, and which policy)", async () => {
+  const { dailyLimitOf } = await import("../src/claims.ts");
+  const { MAY_SEND } = await import("../src/access.ts");
+  assert.deepEqual(dailyLimitOf(MAY_SEND + trustText), { index: 2, n: 100 });
+  assert.deepEqual(dailyLimitOf(MAY_SEND + trustText.replace("n >= 100", "n > 49")), { index: 2, n: 50 });
+  assert.equal(dailyLimitOf(MAY_SEND + trustText.replace("within 24h (Action::\"submitted\"", "within 48h (Action::\"submitted\"")), null, "a 48-hour window is not the theorem's");
+  assert.equal(dailyLimitOf(MAY_SEND + trustText.replace("forbid (principal, action == Action::\"send\", resource)\nwhen { principal.registered }\nwhen temporal", "permit (principal, action == Action::\"send\", resource)\nwhen { principal.registered }\nwhen temporal")), null, "a permit is not a limit");
 });

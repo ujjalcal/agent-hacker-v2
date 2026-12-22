@@ -700,6 +700,7 @@ test("the lab counts what happens: refusals by rule, trust decisions by policy, 
   assert.equal(total("submit:refused_by:eval-scout"), 1);
   assert.equal(total("trust:save:saved"), 1);
   assert.ok(total("access:submit:allow") >= 3);
-  assert.equal(lab.proofs.results.length, 13);
+  assert.equal(lab.proofs.results.length, 14);
+  assert.equal(lab.proofs.lean.verified, true);
   assert.ok(lab.measured.ms.dogwood_decision_300_events > 0);
 });

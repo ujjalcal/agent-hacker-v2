@@ -1,52 +1,55 @@
 {
   "tool": "cedar-policy-cli 4.16.0 symcc",
   "files": {
-    "policies.cedar": "4df6fa5aa2644a153499db6408ccf4b3763f1a3dcf1ef9ab6ed58afb1b7108c8",
-    "policies.cedarschema": "4c52e12b69563aaa415de88f91d78c951db420a68aad68252a331c88645f461b",
-    "trust.dw": "18e415fa7ee232c7d31f78db76effd1c25d510ca089ea169c67ea81985d88597",
-    "trust.cedarschema": "ec7d57fdaa95b4612ba209860d8d4a759fd2f43b244f53a471db1cb324234e3b",
-    "events.dwschema": "622461eb6d6ba0115cf779b3af53ea62fc59a3a11671d751a4af83863bbfb9e5"
+    "access/policies.cedar": "4df6fa5aa2644a153499db6408ccf4b3763f1a3dcf1ef9ab6ed58afb1b7108c8",
+    "access/policies.cedarschema": "4c52e12b69563aaa415de88f91d78c951db420a68aad68252a331c88645f461b",
+    "access/trust.dw": "18e415fa7ee232c7d31f78db76effd1c25d510ca089ea169c67ea81985d88597",
+    "access/trust.cedarschema": "ec7d57fdaa95b4612ba209860d8d4a759fd2f43b244f53a471db1cb324234e3b",
+    "access/events.dwschema": "622461eb6d6ba0115cf779b3af53ea62fc59a3a11671d751a4af83863bbfb9e5",
+    "access/lean/AgentHacker/Limit.lean": "26cf07882cd5594e6da719cbd8220d552b76bcd578969c9883c66266d080db68",
+    "src/history.ts": "e7ac5ec9468ff9b78c54e8024d1196283e4f93e41fb9d5eda590379bfcf4d9ee",
+    "src/claims.ts": "7189bda8ac8dac5a69f866770d190be1e5a4b0c889d5b30d46db8c65900f53b3"
   },
   "results": [
     {
       "claim": "an outside agent never may review, whatever its scope",
       "verified": true,
-      "ms": 48
+      "ms": 18
     },
     {
       "claim": "an outside agent never may set_trust, whatever its scope",
       "verified": true,
-      "ms": 15
+      "ms": 17
     },
     {
       "claim": "an outside agent never may set_orgs, whatever its scope",
       "verified": true,
-      "ms": 15
+      "ms": 13
     },
     {
       "claim": "an outside agent never may set_lessons, whatever its scope",
       "verified": true,
-      "ms": 20
+      "ms": 12
     },
     {
       "claim": "an outside agent never may manage, whatever its scope",
       "verified": true,
-      "ms": 15
+      "ms": 13
     },
     {
       "claim": "an outside agent never may backup, whatever its scope",
       "verified": true,
-      "ms": 14
+      "ms": 13
     },
     {
       "claim": "only the owner or a house agent may review",
       "verified": true,
-      "ms": 12
+      "ms": 10
     },
     {
       "claim": "only the owner or a house agent may set_trust",
       "verified": true,
-      "ms": 11
+      "ms": 10
     },
     {
       "claim": "only the owner or a house agent may set_orgs",
@@ -56,7 +59,7 @@
     {
       "claim": "only the owner or a house agent may set_lessons",
       "verified": true,
-      "ms": 10
+      "ms": 11
     },
     {
       "claim": "only the owner may manage keys",
@@ -64,14 +67,25 @@
       "ms": 11
     },
     {
+      "claim": "the trust file never limits the owner or a house agent",
+      "verified": true,
+      "ms": 11
+    },
+    {
+      "claim": "the trust file's \"daily-limit\" forbids every send at 100 in 24 hours (the Lean theorem's premise, so no agent ever exceeds 100)",
+      "verified": true,
+      "ms": 11
+    },
+    {
       "claim": "the default trust file lets no outside agent publish without review, whatever its history",
       "verified": true,
       "ms": 9
-    },
-    {
-      "claim": "the default trust file never limits the owner or a house agent",
-      "verified": true,
-      "ms": 9
     }
-  ]
+  ],
+  "lean": {
+    "theorem": "AgentHacker.never_over: with the trust file's daily limit (n = 100), no agent ever has more than n sends in any 24 hours, over every sequence of requests decided one at a time",
+    "verified": true,
+    "ms": 145,
+    "version": "Lean (version 4.37.0"
+  }
 }

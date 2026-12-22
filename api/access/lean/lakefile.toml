@@ -1,0 +1,5 @@
+name = "AgentHacker"
+defaultTargets = ["AgentHacker"]
+
+[[lean_lib]]
+name = "AgentHacker"

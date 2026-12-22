@@ -72,7 +72,7 @@ type Dogwood = {
 };
 
 /** Sending is allowed unless the trust file forbids it (as when it was plain Cedar beside policies.cedar). */
-const MAY_SEND = '@id("may-send")\npermit (principal, action == Action::"send", resource);\n';
+export const MAY_SEND = '@id("may-send")\npermit (principal, action == Action::"send", resource);\n';
 
 /** Trust files written before Dogwood said context.pending; Dogwood groups it as context.state.pending. */
 export const currentTrust = (trust: string) => trust.replace(/\bcontext\.(pending|today)\b/g, "context.state.$1");

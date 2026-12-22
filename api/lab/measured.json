@@ -2,14 +2,21 @@
   "measured_at": "2026-12-22",
   "where": "Node v22.23.5 on the build machine; a Worker is usually slower",
   "ms": {
-    "cedar_decision": 0.743,
-    "dogwood_decision_0_events": 8.012,
-    "dogwood_decision_30_events": 7.863,
-    "dogwood_decision_300_events": 22.098,
-    "catala_fresh_per_item": 0.021
+    "cedar_decision": 0.638,
+    "dogwood_decision_0_events": 4.89,
+    "dogwood_decision_30_events": 7.039,
+    "dogwood_decision_300_events": 21.015,
+    "catala_fresh_per_item": 0.019
+  },
+  "lines": {
+    "lean_model": 87,
+    "history_code_modelled": 22,
+    "trust_dw": 54,
+    "policies_cedar": 49,
+    "catala_fresh": 44
   },
   "gzip_kb": {
-    "api_bundle": 4735.01,
+    "api_bundle": 4736.36,
     "cedar_wasm": 1452,
     "dogwood_wasm": 3118,
     "catala_fresh_js": 56

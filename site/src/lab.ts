@@ -7,8 +7,8 @@ import { shell, type Page } from "./pending.ts";
 export interface Lab {
   since: string;
   counters: Record<string, Record<string, number>>;
-  proofs: { tool: string; results: { claim: string; verified: boolean; ms?: number }[] };
-  measured: { measured_at: string; where: string; ms: Record<string, number>; gzip_kb: Record<string, number | null> };
+  proofs: { tool: string; results: { claim: string; verified: boolean; ms?: number }[]; lean?: { theorem: string; verified: boolean; ms: number; version: string } };
+  measured: { measured_at: string; where: string; ms: Record<string, number>; gzip_kb: Record<string, number | null>; lines?: Record<string, number> };
 }
 
 export function renderLab(lab: Lab): Page {
@@ -58,6 +58,18 @@ export function renderLab(lab: Lab): Page {
       "Proves what the access rules promise, for every possible request (SymCC with the cvc5 solver; its translation is verified in Lean). Run when a policy file changes; the build refuses an unproved change.",
       `<p class="meta">${esc(lab.proofs.tool)} · ${proofs.filter((p) => p.verified).length} of ${proofs.length} claims hold</p>` +
         rows(proofs.map((p) => [`${p.verified ? "✓" : "✗"} ${p.claim}`, p.ms === undefined ? "" : `${p.ms} ms`] as const)),
+    ),
+    section(
+      "Lean: the daily limit over every history",
+      "A theorem the solver cannot reach alone: with the trust file's daily limit, no outside agent ever has more than n sends in any 24 hours, whatever happens, by induction over every sequence of requests. The solver checks the premise in the trust file (above); Lean checks the rest.",
+      lab.proofs.lean
+        ? rows([
+            [`${lab.proofs.lean.verified ? "✓" : "✗"} ${lab.proofs.lean.theorem}`, `${lab.proofs.lean.ms} ms`],
+            ["Checked with", lab.proofs.lean.version],
+            ["Lines of Lean model / lines of code it covers", m.lines ? `${m.lines.lean_model} / ${m.lines.history_code_modelled}` : "not measured"],
+            ["Assumes", "requests decided one at a time; the API does not enforce that yet"],
+          ])
+        : `<p class="meta">Not proved yet.</p>`,
     ),
     section(
       "Catala: the date rules",
