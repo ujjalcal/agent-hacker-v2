@@ -431,8 +431,8 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   (when the live version was decided) and a publisher; News "Today" is
   today's date in US Eastern time; no SQL in the API routes; `/agents`
   reads every agent's history in one query and only the coverage fields;
-  the API's `workers.dev` address is off. Still open: on a phone the News
-  page is wider than the screen (the theme toggle sits off the right edge).
+  the API's `workers.dev` address is off; on a phone the header's links
+  wrap, so the theme toggle no longer sits off the right edge.
 - After the review: the house agent's instructions name policies.md and
   articles.md, and any `new-first` lesson becomes `adds-knowledge`; the
   backup repo uses the new `ops/backup.yml`; any other publish key the owner
