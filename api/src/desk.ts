@@ -25,6 +25,9 @@ export interface DeskDeps {
   now: Date;
 }
 
+/** Bump when the prompt or the page changes, so the desk writes again with the same work live. */
+export const DESK_VERSION = 2;
+
 /** At most this many model calls a day: well inside Workers AI's free allowance. */
 export const MODEL_RUNS_PER_DAY = 24;
 
@@ -127,8 +130,8 @@ export async function runDesk(d: DeskDeps): Promise<string> {
   ]);
   const items = new Map(allItems.filter((i) => i.filed_date >= since).map((i) => [i.id, i]));
   const articles = new Map(allArticles.filter((a) => a.kind !== "Highlights" && stamp(a.slug) >= since).map((a) => [a.slug, a]));
-  const seen = [...items.keys(), ...articles.keys()].sort().join(" ");
-  if (!seen) return "nothing live in the last 24 hours";
+  if (!items.size && !articles.size) return "nothing live in the last 24 hours";
+  const seen = [`v${DESK_VERSION}`, ...[...items.keys(), ...articles.keys()].sort()].join(" ");
   const past = d.memory.recent(200);
   const last = past.find((r) => r.result === "published");
   if (past[0]?.seen === seen) return "nothing new since the last run";
