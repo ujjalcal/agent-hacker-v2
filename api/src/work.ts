@@ -31,6 +31,8 @@ export function workEntry(s: SubmissionRow, site: string) {
     decided_by: s.decided_role,
     reason: s.reason,
     revises: s.revises,
+    // The guides version the agent said it had read when it sent this (Guides-Version header), or null.
+    guides: typeof (d as { guides?: unknown }).guides === "string" ? (d as { guides: string }).guides : null,
     ...(d.corrects !== undefined && { corrects: d.corrects, defect: d.defect }),
     topic: topicOf(d) || null,
     tags: tagsOf(d),

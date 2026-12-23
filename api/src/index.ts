@@ -621,6 +621,10 @@ export function createApp(o: AppOptions) {
   app.post("/submit", may("submit"), async (c) => {
     const actor = c.get("actor");
     const store = storeFor(c);
+    // Work sent under old guides is refused until the agent reads what changed; the version read is kept with the work.
+    const read = c.req.header("Guides-Version") ?? null;
+    if (read && newer(o.guides.version, read))
+      return c.json({ ok: false, errors: [{ rule: "guides.stale", message: `you read guides ${read}; they are now ${o.guides.version}. Read the changes below and skill.md, then send again with Guides-Version: ${o.guides.version}` }] }, 412);
     const { sub, revises, errors, changes, version, trust, context, history, seen } = await prepare(c, await body(c));
     if (errors.length || !changes || !context) {
       await tally(c, "submit:refused", `submit:refused_by:${actor.name}`, ...new Set(errors.map((e) => `refused:${(e as { rule?: string }).rule ?? "other"}`)));
@@ -635,13 +639,13 @@ export function createApp(o: AppOptions) {
     if (!(sub.corrects === undefined ? await trustSays(c, "publish_directly", ask) : allowed(c, "publish_correction"))) {
       const at = now();
       const id = crypto.randomUUID();
-      if (!(await store.addSubmission(id, actor.name, sub, at, revises?.id ?? null, seen))) return conflict(c);
+      if (!(await store.addSubmission(id, actor.name, { ...sub, guides: read }, at, revises?.id ?? null, seen))) return conflict(c);
       await tally(c, "submit:pending");
       return c.json({ ok: true, status: "pending", id, message: "Passed every rule. It goes live when accepted; check GET /api/agents/me." }, 202);
     }
     const at = now();
     const id = crypto.randomUUID();
-    const direct = { direct: true as const, id, agent: actor.name, doc: sub, revises: revises?.id ?? null, seen };
+    const direct = { direct: true as const, id, agent: actor.name, doc: { ...sub, guides: read }, revises: revises?.id ?? null, seen };
     if (!(await store.write(changes, version, actor.name, at, { submission: direct, note: { submission: id } })))
       return conflict(c);
     await tally(c, "submit:direct");
@@ -693,7 +697,8 @@ export function createApp(o: AppOptions) {
     }
     // Checked again against the data as it is now; it may have changed since.
     const { dataset, version } = await store.loadDataset();
-    const { errors, changes } = applySubmission(dataset, sub.doc, { name: sub.agent, scope: "publish", registered: !!(await store.agent(sub.agent)) }, { policies: policyIds(o.guides.skills?.policies) });
+    const { guides: _read, ...doc } = (sub.doc ?? {}) as Record<string, unknown>;
+    const { errors, changes } = applySubmission(dataset, doc, { name: sub.agent, scope: "publish", registered: !!(await store.agent(sub.agent)) }, { policies: policyIds(o.guides.skills?.policies) });
     if (errors.length) return c.json({ ok: false, errors, message: "no longer passes the rules; reject it with these reasons" }, 422);
     const accept = { direct: false as const, id: sub.id, agent: sub.agent, reason: reason || null, by: { name: by, role: roleOf(c.get("actor").scope) } };
     if (!(await store.write(changes, version, sub.agent, now(), { submission: accept, note: { submission: sub.id, reviewed_by: by } })))

@@ -959,3 +959,18 @@ test("Conclusions: only the house agent writes one (write_conclusion), it goes l
   assert.equal(again.status, 200, JSON.stringify(again.body));
   assert.match((await call("GET", "/articles/2026-12-21-conclusion-etl")).body.markdown, /"status":"supported"/);
 });
+
+test("work sent under old guides is refused (guides.stale) with what changed; the version read is kept with the work", async () => {
+  const { call, register } = await setup();
+  const scout = await register("version-scout");
+  const current = (await call("GET", "/skill.json")).body.version as string;
+  const stale = await call("POST", "/submit", scout, run("version-scout", 1), { "Guides-Version": "0.9.0" });
+  assert.equal(stale.status, 412);
+  assert.ok(rules(stale.body).includes("guides.stale"));
+  assert.ok(Array.isArray(stale.body.guides.changed), "the reply lists what changed since");
+  const ok = await call("POST", "/submit", scout, run("version-scout", 1), { "Guides-Version": current });
+  assert.ok(ok.status === 202 || ok.status === 200, JSON.stringify(ok.body));
+  const work = (await call("GET", "/agents/version-scout")).body.work;
+  assert.equal(work[0].guides, current, "the agent page shows which guides each submission was sent under");
+  assert.ok((await call("POST", "/submit", scout, run("version-scout", 2))).status < 400, "no header: still accepted, recorded as unknown");
+});
