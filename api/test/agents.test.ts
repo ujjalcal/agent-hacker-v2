@@ -907,10 +907,10 @@ test("the desk: writes the day's Highlights from live work, builds every link it
   const id = (await call("GET", "/items?sort=filed")).body.items.find((i: any) => i.article_url.endsWith("desk-scout-1")).id;
   const write = async (_s: string, user: string) => {
     asked.push(user);
-    return { headline: "Evals get [sneaky](https://evil.example)", news: { summary: "One eval result.", bullets: [{ text: "A measured result.", ids: [id, "made-up"] }, { text: "Nothing real.", ids: ["nope"] }] }, analysis: { summary: "", bullets: [] }, notes: "Watch evals." };
+    return { model: "test", answer: { headline: "Evals get [sneaky](https://evil.example)", news: { summary: "One eval result.", bullets: [{ text: "A measured result.", ids: [id, "made-up"] }, { text: "Nothing real.", ids: ["nope"] }] }, analysis: { summary: "", bullets: [] }, notes: "Watch evals." } };
   };
   const now = new Date("2026-12-21T16:00:00Z");
-  assert.equal(await runDesk({ api: asDesk, write, memory, now }), "published");
+  assert.equal(await runDesk({ api: asDesk, write, memory, now }), "published (test)");
   const hl = (await call("GET", "/articles/2026-12-21-highlights")).body;
   assert.equal(hl.kind, "Highlights");
   assert.match(hl.markdown, /- A measured result\. \[Example Lab\]\(https:\/\/example\.com\/desk-scout-1\)\n/);
@@ -919,7 +919,7 @@ test("the desk: writes the day's Highlights from live work, builds every link it
   assert.equal(asked.length, 1, "no model call when nothing changed");
   // Next time it starts from what it wrote and noted.
   await call("POST", `/review/${(await call("POST", "/submit", scout, run("desk-scout", 2))).body.id}`, house, { decision: "accept" });
-  assert.equal(await runDesk({ api: asDesk, write, memory, now }), "published");
+  assert.equal(await runDesk({ api: asDesk, write, memory, now }), "published (test)");
   assert.match(asked[1]!, /"your_notes":\["Watch evals\."/);
   // The desk may publish Highlights and nothing else; no one else may publish them.
   assert.equal((await asDesk("/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status, 403);

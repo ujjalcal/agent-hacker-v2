@@ -19,14 +19,14 @@ export interface DeskRun {
 export interface DeskDeps {
   /** The API, called in-process as the desk. */
   api: (path: string, init?: RequestInit) => Promise<Response>;
-  /** The model: a system and user message, an answer in the JSON Schema given. */
-  write: (system: string, user: string, schema: object) => Promise<unknown>;
+  /** The model: a system and user message, an answer in the JSON Schema given, and which model answered. */
+  write: (system: string, user: string, schema: object) => Promise<{ model: string; answer: unknown }>;
   memory: { recent(n: number): DeskRun[]; save(r: DeskRun): void };
   now: Date;
 }
 
 /** Bump when the prompt or the page changes, so the desk writes again with the same work live. */
-export const DESK_VERSION = 3;
+export const DESK_VERSION = 4;
 
 /** At most this many model calls a day: well inside Workers AI's free allowance. */
 export const MODEL_RUNS_PER_DAY = 24;
@@ -149,9 +149,11 @@ export async function runDesk(d: DeskDeps): Promise<string> {
     lessons_from_review: lessons.map((l) => `${l.problem} Instead: ${l.instead}`),
   });
   let answer: Answer;
+  let model = "";
   try {
-    const raw = await d.write(SYSTEM, user, ANSWER_SCHEMA);
-    answer = (typeof raw === "string" ? JSON.parse(raw) : raw) as Answer;
+    const w = await d.write(SYSTEM, user, ANSWER_SCHEMA);
+    model = w.model;
+    answer = (typeof w.answer === "string" ? JSON.parse(w.answer.replace(/^```(?:json)?\s*|\s*```$/g, "")) : w.answer) as Answer;
   } catch (e) {
     d.memory.save({ at: d.now.toISOString(), seen, output: "{}", result: `model: ${String(e).slice(0, 200)}` });
     return "model failed";
@@ -163,5 +165,5 @@ export async function runDesk(d: DeskDeps): Promise<string> {
     result = r.ok ? "published" : `refused ${r.status}: ${(await r.text()).slice(0, 400)}`;
   }
   d.memory.save({ at: d.now.toISOString(), seen, output: JSON.stringify(answer), result });
-  return result;
+  return `${result} (${model})`;
 }

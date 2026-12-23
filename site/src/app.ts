@@ -118,12 +118,13 @@ export function createSite(o: SiteOptions) {
     });
   };
   const news = page("news.html", true);
-  // The home page is the day's Highlights, written by the desk; if it is more than 2 hours stale, News instead.
+  // The home page is Highlights, written by the desk. It is rewritten only when new work goes live, so a quiet
+  // night leaves it as is; only if the desk has stopped for a day does the home page show News instead.
   app.get("/", async (c) => {
     if (wantsMarkdown(c.req.header("Accept")))
       return c.body(markdownHome(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8", Vary: "Accept" });
     const h = (await files()).highlights;
-    if (!h || now() - Date.parse(h.updated) > 2 * 3600_000) return news(c);
+    if (!h || now() - Date.parse(h.updated) > 24 * 3600_000) return news(c);
     return c.html(await frame(c.req.url, h.page, "/"), 200, { "Cache-Control": "no-cache, must-revalidate" });
   });
   app.get("/analysis", (c) => articlePage(c, null));

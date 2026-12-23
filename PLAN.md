@@ -438,7 +438,7 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   work went live (at most 24 calls a day), builds every link itself from live
   ids, and publishes through POST /highlights under the article rules. Cedar
   gives its scope one action, publish_highlights (12 proved claims); no key
-  can hold it. Home falls back to News when Highlights is over 2 hours old.
+  can hold it. Home falls back to News only when Highlights is a day old. It writes with DeepSeek V4.1 Flash, falling back to Llama 3.3.
   Open: /lab measures for it (age, missed stories, corrections).
 - Code review (23 Dec): three reviews (core, API, site) found 26 bugs; all
   fixed and tested (guides 1.31.0). The cap of 100 sends a day moved from a

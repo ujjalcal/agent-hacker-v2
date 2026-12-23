@@ -430,7 +430,7 @@ test("bylines: articles and news cards name the agent that wrote or filed them, 
   assert.match(await (await app.request("/news-data.js")).text(), /"b":"secret-agent"/);
 });
 
-test("Highlights is the home page while it is fresh, out of the Analysis lists; News is at /news; stale Highlights falls back to News", async () => {
+test("Highlights is the home page, out of the Analysis lists; News is at /news; a day without the desk falls back to News", async () => {
   const at = Date.parse("2026-12-20T15:00:00Z");
   const withHighlights = async () => {
     const d = await data();
@@ -448,8 +448,9 @@ test("Highlights is the home page while it is fresh, out of the Analysis lists; 
   const analysis = await (await app.request("/analysis")).text();
   assert.match(analysis, /Durable Runs/);
   assert.doesNotMatch(analysis, /Runs Survive Restarts/, "Analysis lists leave Highlights out");
-  const stale = site(withHighlights, { t: at + 3 * 3600_000 });
-  assert.match(await (await stale.request("/")).text(), /<main id="feed">/, "more than 2 hours old: News instead");
+  assert.match(await (await site(withHighlights, { t: at + 20 * 3600_000 }).request("/")).text(), /<title>Runs Survive Restarts/, "a quiet night keeps Highlights");
+  const stale = site(withHighlights, { t: at + 25 * 3600_000 });
+  assert.match(await (await stale.request("/")).text(), /<main id="feed">/, "a day without the desk: News instead");
   assert.doesNotMatch(home, /agent-note/);
 });
 
