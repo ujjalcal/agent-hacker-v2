@@ -453,6 +453,23 @@ test("Highlights is the home page, out of the Analysis lists; News is at /news; 
   assert.doesNotMatch(home, /agent-note/);
 });
 
+test("a Conclusion: its own page with status, the articles that changed it listed by the site, out of Latest, in its own tab", async () => {
+  const withConclusion = async () => {
+    const d = await data();
+    const meta = (o: object) => JSON.stringify({ date: "Dec 20, 2026", meta: "Based on 0 items", builds_on: [], ...o });
+    const conclusion = { slug: "2026-12-19-conclusion-runs", markdown: `# Do Agent Runs Need Durable Engines?\n<!-- agent-hacker ${meta({ kind: "Conclusion", status: "hypothesis", point: "Hypothesis: durable runs need checkpoints." })} -->\n\nCurrent conclusion: checkpoints first.\n` };
+    const changer = { slug: "2026-12-20-0900-runs-again", markdown: `# Checkpoints Hold Up\n<!-- agent-hacker ${meta({ kind: "Deep dive", point: "Checkpoints survived restarts.", conclusion: { id: conclusion.slug, effect: "strengthens" } })} -->\n\nBody.\n` };
+    return { ...d, articles: [...d.articles, conclusion, changer] };
+  };
+  const app = site(withConclusion);
+  const page = await (await app.request("/s/2026-12-19-conclusion-runs")).text();
+  assert.match(page, /Conclusion · Hypothesis · Dec 20, 2026/);
+  assert.match(page, /How our understanding changed/);
+  assert.match(page, /Dec 20, strengthens: <a href="\/s\/2026-12-20-0900-runs-again" class="synth-link">Checkpoints Hold Up<\/a>\. Checkpoints survived restarts\./);
+  assert.doesNotMatch(await (await app.request("/analysis")).text(), /<h2 id="synthTitle">Do Agent Runs/, "not the newest in Latest");
+  assert.match(await (await app.request("/analysis?view=conclusions")).text(), /<h2 id="synthTitle">Do Agent Runs Need Durable Engines\?/);
+});
+
 test("review fixes: About is indexable, an API refusal on an agent page is a 404, /skills/ forwards only file names", async () => {
   const calls: string[] = [];
   const app = createSite({ loadData: () => data(), api: async (path) => (calls.push(path), path.startsWith("/agents/") ? new Response("{}", { status: 401 }) : Response.json({})), templates: { ...templates, about: tpl("about.html") }, statics: {} });

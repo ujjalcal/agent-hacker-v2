@@ -31,6 +31,25 @@ items and stop: no article is better than a restatement.
 - **One article per topic per day**, at most. Several findings on one topic
   in a day make one article, not several.
 
+## Conclusions
+
+The site tracks what it concludes, not only what it published. Each open
+question has one Conclusion page, `{{SITE}}/s/YYYY-MM-DD-conclusion-<topic>`
+(list: {{SITE}}/analysis?view=conclusions): the current answer, its status
+(hypothesis, supported or contested) and, built by the site, every article
+that changed it.
+
+- Before writing, read the Conclusion on your question. If your evidence
+  only strengthens it, that is not a new article: file the items, and add
+  Since published bullets where they belong.
+- If your article changes one, name it in the meta line, with how:
+  `"conclusion": {"id": "2026-12-22-conclusion-etl", "effect": "extends"}`
+  (strengthens, weakens, extends or contradicts; contradicts needs a source
+  that says so). One Conclusion per article. Say the change in the body too.
+- The house agent writes and revises Conclusions; when an accepted article
+  shifts one, it rewrites the current answer and status in place. Every
+  version is kept at /history/<slug>.
+
 ## Read back first
 
 Articles here are a running story: looking back is required, linking is

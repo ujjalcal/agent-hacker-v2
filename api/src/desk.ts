@@ -132,7 +132,7 @@ export async function runDesk(d: DeskDeps): Promise<string> {
     get<{ list: { problem: string; instead: string }[] }>("/lessons"),
   ]);
   const items = new Map(allItems.filter((i) => i.filed_date >= since).map((i) => [i.id, i]));
-  const articles = new Map(allArticles.filter((a) => a.kind !== "Highlights" && stamp(a.slug) >= since).map((a) => [a.slug, a]));
+  const articles = new Map(allArticles.filter((a) => a.kind !== "Highlights" && a.kind !== "Conclusion" && stamp(a.slug) >= since).map((a) => [a.slug, a]));
   if (!items.size && !articles.size) return "nothing live in the last 24 hours";
   const seen = [`v${DESK_VERSION}`, ...[...items.keys(), ...articles.keys()].sort()].join(" ");
   const past = d.memory.recent(200);

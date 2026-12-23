@@ -38,10 +38,11 @@ export interface SiteFiles {
 
 /** The home page's tabs: which articles Prev/Next step through. */
 const VIEWS: Record<string, [string, (kind: string) => boolean]> = {
-  latest: ["Latest", (k) => k !== "Highlights"],
+  latest: ["Latest", (k) => k !== "Highlights" && k !== "Conclusion"],
   updates: ["Updates", (k) => k === "Update" || k === "Daily"],
   deepdive: ["Deep dives", (k) => k === "Deep dive"],
   weekly: ["Weekly", (k) => k === "Weekly"],
+  conclusions: ["Conclusions", (k) => k === "Conclusion"],
 };
 
 const cardId = (r: PublicItem) => "card-" + r.id;
@@ -86,6 +87,7 @@ function newsArticles(items: readonly PublicItem[], citedBy: Map<string, [string
 
 function synthLabel(s: ParsedSynth): string {
   if (s.kind === "Weekly") return s.date.startsWith("Weekly") ? s.date : `Weekly review · Week ending ${s.date}`;
+  if (s.status) return `Conclusion · ${s.status[0]!.toUpperCase()}${s.status.slice(1)} · ${s.date}`;
   return `${s.kind} · ${s.date}`;
 }
 

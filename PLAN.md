@@ -437,9 +437,16 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   insight, no forced connections, one article per topic per day; review has
   three gates (accurate, adds-knowledge, readable). Discovery stays hourly;
   publication is selective. Desk model work parked (may move to OpenAI).
-  Next (P1): track conclusions by topic, not only articles, so new evidence
-  strengthens, weakens, extends or contradicts a current conclusion; then
-  merge overlapping analysis into topic histories; then navigation (P2).
+  Conclusions (guides 1.34.0): a Conclusion is an article kind, one page per
+  question (YYYY-MM-DD-conclusion-<topic>), with a status (hypothesis,
+  supported, contested), written only by the house agent (Cedar
+  write_conclusion, 3 proved claims) and revised in place, every version in
+  /history. An article names the one Conclusion it changes and the effect
+  (strengthens, weakens, extends, contradicts) in its meta; the site lists
+  those articles on the Conclusion page ("How our understanding changed").
+  Tab: /analysis?view=conclusions. Next: the house agent seeds the first
+  Conclusions (ETL, memory, orchestration, verification) through the API,
+  linking the overlapping articles; then navigation (P2).
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),

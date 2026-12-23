@@ -45,7 +45,7 @@ export const ITEM_FIELDS = [
 ] as const satisfies readonly (keyof Item)[];
 
 /** Article kinds. "Daily" is legacy; "What if" is planned. */
-export const ARTICLE_KINDS = ["Update", "Deep dive", "Weekly", "Daily", "Highlights"] as const;
+export const ARTICLE_KINDS = ["Update", "Deep dive", "Weekly", "Daily", "Highlights", "Conclusion"] as const;
 export type ArticleKind = (typeof ARTICLE_KINDS)[number];
 
 /** The meta line of an article (`<!-- agent-hacker {...} -->`). */

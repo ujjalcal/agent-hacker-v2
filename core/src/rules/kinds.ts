@@ -43,6 +43,13 @@ export const KIND_RULES = {
     slugError: (name) => `${name}: Highlights is YYYY-MM-DD-highlights`,
     rank: 4,
   },
+  // What the site currently concludes on one question, written by the house agent and updated in place:
+  // YYYY-MM-DD-conclusion-<topic>, the date it was first stated. Articles name it in their meta (`conclusion`).
+  Conclusion: {
+    slugOk: (hhmm, topic) => !hhmm && /^conclusion-[a-z0-9-]+$/.test(topic ?? ""),
+    slugError: (name) => `${name}: Conclusion is YYYY-MM-DD-conclusion-<topic>`,
+    rank: 5,
+  },
 } as const satisfies Record<ArticleKind, KindRule>;
 
 /** The rule for a kind, or undefined when the kind is unknown. */

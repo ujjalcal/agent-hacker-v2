@@ -28,6 +28,8 @@ export interface ParsedSynth extends Synth {
   links: string[];
   fileDate: string;
   minutes: number;
+  /** A Conclusion's status: hypothesis, supported or contested. */
+  status?: string;
 }
 
 /** How an article's live version got there (GET /export `review`), when recorded. */
@@ -175,22 +177,32 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
     links,
     fileDate: p.date,
     minutes: hhmm ? Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(2)) : -1,
+    ...(meta["kind"] === "Conclusion" && typeof meta["status"] === "string" ? { status: meta["status"] } : {}),
   };
 }
 
 /** All articles rendered, newest first. */
 export function loadSyntheses(articles: readonly SiteArticle[]): ParsedSynth[] {
   const heads = new Map<string, [string, string, string[]]>();
-  for (const a of articles) {
+  // A Conclusion's history: every article that names it, oldest first, with how it changed it.
+  const changed = new Map<string, string[]>();
+  for (const a of [...articles].sort((x, y) => (x.slug < y.slug ? -1 : 1))) {
     const p = slugParts(a.slug);
-    let builds: unknown;
+    let meta: Record<string, unknown> | null = null;
     try {
-      builds = articleMeta(a.markdown)?.builds_on;
+      meta = articleMeta(a.markdown);
     } catch {
       /* bad meta: parseSynthesis skips it */
     }
+    const builds = meta?.builds_on;
     if (p) heads.set(a.slug, [p.date, articleTitle(a.markdown) ?? a.slug, Array.isArray(builds) ? (builds as string[]) : []]);
+    const c = meta?.conclusion as { id?: unknown; effect?: unknown } | undefined;
+    if (p && typeof c?.id === "string" && typeof c.effect === "string") {
+      const line = `- ${MONTHS3[Number(p.date.slice(5, 7)) - 1]} ${Number(p.date.slice(8, 10))}, ${c.effect}: [${articleTitle(a.markdown) ?? a.slug}](#s/${a.slug}). ${typeof meta?.point === "string" ? meta.point : ""}`.trimEnd();
+      (changed.get(c.id) ?? changed.set(c.id, []).get(c.id)!).push(line);
+    }
   }
+  articles = articles.map((a) => (changed.has(a.slug) ? { ...a, markdown: `${a.markdown.replace(/\s+$/, "")}\n\n## How our understanding changed\n\n${changed.get(a.slug)!.join("\n")}\n` } : a));
   const kids = new Map<string, Child[]>();
   for (const slug of [...heads.keys()].sort()) {
     const [d, t, builds] = heads.get(slug)!;

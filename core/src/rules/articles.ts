@@ -42,14 +42,23 @@ export function articleMeta(markdown: string): Record<string, unknown> | null {
   return m ? (JSON.parse(m[1]!) as Record<string, unknown>) : null;
 }
 
-/** Is this the day's Highlights? (A summary of live work: no receipt, no background links.) */
-export function isHighlights(a: { markdown: string }): boolean {
+const kindOf = (a: { markdown: string }): unknown => {
   try {
-    return articleMeta(a.markdown)?.kind === "Highlights";
+    return articleMeta(a.markdown)?.kind;
   } catch {
-    return false;
+    return undefined;
   }
-}
+};
+
+/** Is this the day's Highlights? */
+export const isHighlights = (a: { markdown: string }): boolean => kindOf(a) === "Highlights";
+
+/** A summary of the site's own live work (Highlights, a Conclusion): no receipt, and only filed links. */
+export const isSummary = (a: { markdown: string }): boolean => kindOf(a) === "Highlights" || kindOf(a) === "Conclusion";
+
+/** How a Conclusion stands, and how an article changes one. */
+export const CONCLUSION_STATUS = ["hypothesis", "supported", "contested"] as const;
+export const CONCLUSION_EFFECT = ["strengthens", "weakens", "extends", "contradicts"] as const;
 
 const tupleGt = (a: [string, string], b: [string, string]) => (a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1]);
 
@@ -125,9 +134,20 @@ export function checkArticles(
       if (!slugs.has(m[1]!)) e.add("article.slug_link", `${name}: #s/${m[1]} link is not an article`, slug);
     for (const link of [...new Set([...text.matchAll(EXT_LINK)].map((m) => (m[1] ?? m[2] ?? m[3])!))].sort()) {
       const k = cleanLink(link);
-      // Highlights summarizes live work only: every outside link is a filed item.
-      if (!catalogKeys.has(k) && (meta.kind === "Highlights" || !allowedKeys.has(k)))
+      // Highlights and Conclusions summarize live work only: every outside link is a filed item.
+      if (!catalogKeys.has(k) && (meta.kind === "Highlights" || meta.kind === "Conclusion" || !allowedKeys.has(k)))
         e.add("article.unfiled_link", `${name}: external link is neither a filed item nor an allowed background link: ${link}`, slug);
+    }
+    if (meta.kind === "Conclusion" && !(CONCLUSION_STATUS as readonly unknown[]).includes(meta.status))
+      e.add("article.conclusion_status", `${name}: a Conclusion's meta status is ${CONCLUSION_STATUS.join(", ")}`, slug);
+    // An article may name the one Conclusion it changes, and how: {"id": "<conclusion slug>", "effect": "extends"}.
+    if (meta.conclusion !== undefined) {
+      const c = meta.conclusion as { id?: unknown; effect?: unknown } | null;
+      const target = typeof c?.id === "string" ? parsed.get(c.id) : undefined;
+      if (meta.kind === "Conclusion" || meta.kind === "Highlights") e.add("article.conclusion_ref", `${name}: only an article names a conclusion it changes`, slug);
+      else if (!target || target.meta.kind !== "Conclusion") e.add("article.conclusion_ref", `${name}: conclusion.id must be a Conclusion's slug`, slug);
+      if (!(CONCLUSION_EFFECT as readonly unknown[]).includes(c?.effect))
+        e.add("article.conclusion_effect", `${name}: conclusion.effect is ${CONCLUSION_EFFECT.join(", ")}`, slug);
     }
     const builds = meta.builds_on;
     const isNew = tupleGt(stamp, ["2026-12-15", "1132"]);

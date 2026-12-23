@@ -15,7 +15,7 @@ import { computeStats, duplicateStats } from "./stats.ts";
 import { coverage, overlap, workEntry } from "./work.ts";
 import proofs from "../access/proofs.json";
 import measured from "../lab/measured.json";
-import { articleTitle, isHighlights, etNow, type Article, findMatches, verdict, addClaim, gaps, CLAIM_DAYS, type Claim, type Known } from "@agent-hacker/core";
+import { articleTitle, isHighlights, isSummary, etNow, type Article, findMatches, verdict, addClaim, gaps, CLAIM_DAYS, type Claim, type Known } from "@agent-hacker/core";
 
 export type Bindings = {
   DB: D1Database;
@@ -594,6 +594,8 @@ export function createApp(o: AppOptions) {
     if (sub.corrects !== undefined && !allowed(c, "correct")) errors.push({ rule: "correction.not_allowed", message: "this key may not send corrections" });
     if (Array.isArray(sub.articles) && sub.articles.some((a) => isHighlights(a as Article)) && !allowed(c, "publish_highlights"))
       errors.push({ rule: "highlights.desk_only", message: "Highlights is written by the site's desk; send an Update or a Deep dive" });
+    if (Array.isArray(sub.articles) && sub.articles.some((a) => isSummary(a as Article) && !isHighlights(a as Article)) && !allowed(c, "write_conclusion"))
+      errors.push({ rule: "conclusion.house_only", message: "a Conclusion is written by the house agent; name the one your article changes in its meta: \"conclusion\": {\"id\": \"<slug>\", \"effect\": \"extends\"}" });
     // How much an agent may send, and whether its work skips review, are the
     // trust policies' decisions (access/trust.dw, set by the house agent).
     const [trust, counts, history] = await Promise.all([

@@ -132,7 +132,7 @@ test("every article kind has one rule entry, and the kind table drives the rules
   assert.ok(rules(art("2026-12-20-1200", "Deep dive")).some((x) => x.rule === "article.kind_shape"));
   assert.ok(!rules(art("2026-12-20-1200-topic", "Deep dive")).some((x) => x.rule.startsWith("article.kind")));
   const unknown = rules(art("2026-12-20-1200", "Monthly")).find((x) => x.rule === "article.kind");
-  assert.ok(unknown?.message.endsWith("not Update/Deep dive/Weekly/Daily/Highlights"));
+  assert.ok(unknown?.message.endsWith("not Update/Deep dive/Weekly/Daily/Highlights/Conclusion"));
   assert.ok(!rules(art("2026-12-20-highlights", "Highlights")).some((x) => x.rule.startsWith("article.kind")));
   assert.ok(rules(art("2026-12-20-1200-highlights", "Highlights")).some((x) => x.rule === "article.kind_shape"));
   // Style is judged at review, not here: a long headline and a long paragraph pass the rules.
@@ -297,4 +297,28 @@ test("Highlights: links only to filed items (no background links), and needs no 
   assert.deepEqual(rules(hl("- [A thing](https://example.com/post)")), []);
   assert.ok(rules(hl("- [Background](https://bg.example/a)")).includes("article.unfiled_link"));
   assert.ok(!checkDataset({ items: [], articles: [hl("No links.")], receipts: [], lanes: [], backgroundLinks: new Set() }).some((x) => x.rule === "article.no_receipt"));
+});
+
+test("Conclusion: one per question, a status, only filed links, no receipt; an article names the one it changes", async () => {
+  const { checkArticles, Errors } = await import("../src/index.ts");
+  const md = (kind: string, meta: object, body = "Body.") =>
+    `# Will ETL Disappear?\n<!-- agent-hacker ${JSON.stringify({ kind, date: "Dec 23, 2026", point: "Hypothesis: ETL becomes reusable infrastructure.", meta: "Based on 1 item", builds_on: [], ...meta })} -->\n\n${body}\n`;
+  const conc = (meta: object = { status: "hypothesis" }, body?: string, slug = "2026-12-23-conclusion-etl") => ({ slug, markdown: md("Conclusion", meta, body) });
+  const dive = (meta: object) => ({ slug: "2026-12-24-0900-etl-again", markdown: md("Deep dive", meta) });
+  const rules = (...articles: { slug: string; markdown: string }[]) => {
+    const e = new Errors();
+    checkArticles(articles, [item()], new Set(["https://bg.example/a"]), e);
+    return e.list.map((x) => x.rule);
+  };
+  assert.deepEqual(rules(conc()), []);
+  assert.ok(rules(conc({}, undefined, "2026-12-23-1200-conclusion-etl")).includes("article.kind_shape"), "no time in a Conclusion's slug");
+  assert.ok(rules(conc({}, undefined, "2026-12-23-etl")).includes("article.kind_shape"), "a Conclusion's slug says conclusion-");
+  assert.ok(rules(conc({})).includes("article.conclusion_status"), "a status is required");
+  assert.ok(rules(conc({ status: "proven" })).includes("article.conclusion_status"));
+  assert.ok(rules(conc(undefined, "- [Background](https://bg.example/a)")).includes("article.unfiled_link"), "only filed links");
+  assert.ok(!checkDataset({ items: [], articles: [conc()], receipts: [], lanes: [], backgroundLinks: new Set() }).some((x) => x.rule === "article.no_receipt"));
+  assert.ok(!rules(conc(), dive({ conclusion: { id: "2026-12-23-conclusion-etl", effect: "extends" } })).some((r) => r.startsWith("article.conclusion")));
+  assert.ok(rules(conc(), dive({ conclusion: { id: "2026-12-23-conclusion-etl", effect: "agrees" } })).includes("article.conclusion_effect"));
+  assert.ok(rules(conc(), dive({ conclusion: { id: "2026-12-99-nope", effect: "extends" } })).includes("article.conclusion_ref"));
+  assert.ok(rules(conc({ status: "supported", conclusion: { id: "2026-12-23-conclusion-etl", effect: "extends" } })).includes("article.conclusion_ref"), "a Conclusion names none");
 });

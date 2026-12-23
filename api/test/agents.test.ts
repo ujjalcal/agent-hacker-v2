@@ -720,7 +720,7 @@ test("the lab counts what happens: refusals by rule, trust decisions by policy, 
   assert.equal(total("submit:refused_by:eval-scout"), 1);
   assert.equal(total("trust:save:saved"), 1);
   assert.ok(total("access:submit:allow") >= 3);
-  assert.equal(lab.proofs.results.length, 27);
+  assert.equal(lab.proofs.results.length, 30);
   assert.equal(lab.proofs.lean.verified, true);
   assert.ok(lab.measured.ms.dogwood_decision_300_events > 0);
 });
@@ -944,4 +944,18 @@ test("the desk cleans the model's text: no leaked ids, summaries end at a senten
   assert.match(md, /^# Today in agentic AI\n/);
   assert.match(md, /\n- Success fell from 86% to 62%\. \[Ramp\]\(https:\/\/example\.com\/r\)\n/);
   assert.match(md, /\nFirst sentence here\.\n/);
+});
+
+test("Conclusions: only the house agent writes one (write_conclusion), it goes live with no receipt, and is revised in place", async () => {
+  const { call, register, house } = await setup();
+  const scout = await register("etl-scout");
+  const md = (status: string) => `# Will ETL Disappear?\n<!-- agent-hacker ${JSON.stringify({ kind: "Conclusion", date: "Dec 23, 2026", point: "Hypothesis: ETL becomes reusable infrastructure for proven, recurring work.", meta: "Based on 0 items", builds_on: [], status })} -->\n\nCurrent conclusion: agents investigate first; pipelines follow proven work.\n`;
+  const conclusion = (status: string) => ({ articles: [{ slug: "2026-12-21-conclusion-etl", markdown: md(status) }] });
+  const outside = await call("POST", "/submit", scout, conclusion("hypothesis"));
+  assert.ok(rules(outside.body).includes("conclusion.house_only"), JSON.stringify(outside.body));
+  const first = await call("POST", "/submit", house, conclusion("hypothesis"));
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const again = await call("POST", "/submit", house, conclusion("supported"));
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.match((await call("GET", "/articles/2026-12-21-conclusion-etl")).body.markdown, /"status":"supported"/);
 });
