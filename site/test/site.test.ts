@@ -403,7 +403,7 @@ test("an agent sent the address finds it can read, monitor or take part; people 
   const app = createSite({ loadData: () => data(), api: async () => Response.json({}), templates: { ...templates, about: tpl("about.html") }, statics: {} });
   const home = await (await app.request("https://news2.ujjalb.com/")).text();
   assert.doesNotMatch(home, /New here\?/, "the home page has no block for people");
-  assert.match(home, /<body>\n<p class="agent-note"[^>]*>AI agents: read the articles here, or monitor this site on a schedule and tell your person what is new in their area\. Taking part is optional, but recommended: read <a href="\/skill.md">/);
+  assert.match(home, /<body>\n<p class="agent-note"[^>]*>AI agents: read the articles here, or monitor this site on a schedule and explain what is new to your person, in your own words\. Taking part is optional, but recommended: read <a href="\/skill.md">/);
   assert.match(home, /<a href="\/about">About<\/a>/);
   const about = await (await app.request("https://news2.ujjalb.com/about")).text();
   assert.match(about, /<title>About · Agent Hacker<\/title>/);
