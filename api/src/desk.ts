@@ -26,7 +26,7 @@ export interface DeskDeps {
 }
 
 /** Bump when the prompt or the page changes, so the desk writes again with the same work live. */
-export const DESK_VERSION = 8;
+export const DESK_VERSION = 9;
 
 /** At most this many model calls a day: well inside Workers AI's free allowance. */
 export const MODEL_RUNS_PER_DAY = 24;

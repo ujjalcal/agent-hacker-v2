@@ -109,7 +109,7 @@ export class Desk {
             const r = (await this.env.AI.run(id as never, { messages, max_tokens: 4000, ...opts } as never)) as { choices?: { message?: { content?: string } }[]; response?: unknown };
             const answer = r.choices?.[0]?.message?.content ?? r.response;
             if (answer) return { model: failed.length ? `${name} (${failed.join("; ")})` : name, answer };
-            failed.push(`${name}: empty`);
+            failed.push(`${name}: no text in ${JSON.stringify(r).slice(0, 300)}`);
           } catch (e) {
             failed.push(`${name}: ${String(e).slice(0, 100)}`);
           }
