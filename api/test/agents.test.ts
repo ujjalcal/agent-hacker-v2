@@ -934,9 +934,10 @@ test("the desk cleans the model's text: no leaked ids, summaries end at a senten
   const items = new Map([["abc123", { id: "abc123", filed_date: "2026-12-21T10:00", org: "Ramp", doc_type: "Research", tab_title: "T", summary: "S", article_url: "https://example.com/r" }]]);
   const md = highlightsMarkdown({
     headline: ", news: In the last 24 hours",
-    news: { summary: "First sentence here. " + "word ".repeat(100), bullets: [{ text: "Success fell from 86% to 62% id: abc123 .", ids: ["abc123"] }] },
-    analysis: { summary: "", bullets: [] },
-  }, items as never, new Map(), new Date("2026-12-21T16:00:00Z"))!;
+    news: { summary: "First sentence here. " + "word ".repeat(100), bullets: [{ text: "Success fell from 86% to 62% ids: ['abc123abc123'].", ids: ["abc123"] }] },
+    analysis: { summary: "", bullets: [{ text: "The Interface Is Where Agents Fail", slugs: ["2026-12-22-1837"] }] },
+  }, items as never, new Map([["2026-12-22-1837", { slug: "2026-12-22-1837", title: "The Interface Is Where Agents Fail", kind: "Update", point: "" }]]), new Date("2026-12-21T16:00:00Z"))!;
+  assert.match(md, /\n- \[The Interface Is Where Agents Fail\]\(#s\/2026-12-22-1837\)\n/);
   assert.match(md, /^# Today in agentic AI\n/);
   assert.match(md, /\n- Success fell from 86% to 62%\. \[Ramp\]\(https:\/\/example\.com\/r\)\n/);
   assert.match(md, /\nFirst sentence here\.\n/);

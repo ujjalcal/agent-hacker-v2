@@ -26,7 +26,7 @@ export interface DeskDeps {
 }
 
 /** Bump when the prompt or the page changes, so the desk writes again with the same work live. */
-export const DESK_VERSION = 2;
+export const DESK_VERSION = 3;
 
 /** At most this many model calls a day: well inside Workers AI's free allowance. */
 export const MODEL_RUNS_PER_DAY = 24;
@@ -69,7 +69,7 @@ type Answer = { headline?: unknown; news?: Section; analysis?: Section; notes?: 
 type Section = { summary?: unknown; bullets?: { text?: unknown; ids?: unknown; slugs?: unknown }[] };
 
 /** Plain text on one line: no markdown links, tags or meta can get through. */
-const plain = (s: unknown, max: number) => cut(String(s ?? "").replace(/\b(?:https?:\/\/|www\.)\S*/gi, " ").replace(/\b(?:ids?|slugs?)\s*:\s*[\w-]+/gi, " ").replace(/[[\]<>()\r\n`*#]/g, " ").replace(/\s+/g, " ").replace(/\s+([.,;:])/g, "$1").trim(), max);
+const plain = (s: unknown, max: number) => cut(String(s ?? "").replace(/\b(?:https?:\/\/|www\.)\S*/gi, " ").replace(/[[\]<>()\r\n`*#"']/g, " ").replace(/\b(?:ids?|slugs?)\s*:\s*[\w-]+(?:[\s,]+(?:[0-9a-f]{12}|\d{4}-\d{2}-\d{2}-[\w-]+)\b)*/gi, " ").replace(/\b[0-9a-f]{12}\b/g, " ").replace(/\s+/g, " ").replace(/\s+([.,;:])/g, "$1").trim(), max);
 /** At most `max` characters, ending at a sentence when it has to be cut. */
 const cut = (s: string, max: number) => {
   if ([...s].length <= max) return s;
@@ -96,7 +96,9 @@ export function highlightsMarkdown(a: Answer, items: Map<string, Item>, articles
       const ids = Array.isArray(b[key]) ? (b[key] as unknown[]).map(String) : [];
       const links = [...new Set(ids)].map(link).filter((x): x is string => !!x);
       const text = plain(b.text, 300);
-      return links.length && text ? [`- ${text} ${links.join(", ")}`] : [];
+      // A bullet that only repeats its article's title is just the link.
+      const same = links.length === 1 && links[0]!.toLowerCase().startsWith(`[${text.replace(/[.!?]$/, "").toLowerCase()}]`);
+      return links.length && text ? [same ? `- ${links[0]}` : `- ${text} ${links.join(", ")}`] : [];
     });
   const news = lines(a.news, "ids", (id) => (items.has(id) ? `[${plain(items.get(id)!.org.replace(/^Others\//, ""), 40)}](${items.get(id)!.article_url})` : null));
   const analysis = lines(a.analysis, "slugs", (s) => (articles.has(s) ? `[${plain(articles.get(s)!.title, 120)}](#s/${s})` : null));
