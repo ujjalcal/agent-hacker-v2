@@ -929,3 +929,16 @@ test("the desk: writes the day's Highlights from live work, builds every link it
   assert.ok(rules(bySomeone.body).includes("highlights.desk_only"));
   assert.equal((await call("POST", "/highlights", house, { markdown: hl.markdown })).status, 403);
 });
+
+test("the desk cleans the model's text: no leaked ids, summaries end at a sentence, a spilled headline is replaced", async () => {
+  const { highlightsMarkdown } = await import("../src/desk.ts");
+  const items = new Map([["abc123", { id: "abc123", filed_date: "2026-12-21T10:00", org: "Ramp", doc_type: "Research", tab_title: "T", summary: "S", article_url: "https://example.com/r" }]]);
+  const md = highlightsMarkdown({
+    headline: ", news: In the last 24 hours",
+    news: { summary: "First sentence here. " + "word ".repeat(100), bullets: [{ text: "Success fell from 86% to 62% id: abc123 .", ids: ["abc123"] }] },
+    analysis: { summary: "", bullets: [] },
+  }, items as never, new Map(), new Date("2026-12-21T16:00:00Z"))!;
+  assert.match(md, /^# Today in agentic AI\n/);
+  assert.match(md, /\n- Success fell from 86% to 62%\. \[Ramp\]\(https:\/\/example\.com\/r\)\n/);
+  assert.match(md, /\nFirst sentence here\.\n/);
+});

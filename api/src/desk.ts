@@ -56,7 +56,9 @@ From the live items and articles of the last 24 hours, write:
 - news: a 2-3 sentence summary of what changed, then up to 6 bullets, the most important first. Each bullet is 1-2 sentences and names the item ids it is about.
 - analysis: a 1-2 sentence summary of the new articles, then a bullet for each that matters, naming its slug.
 State findings plainly, with numbers where the sources give them. Say only what the items and articles say. No links, no markdown.
-Build on your previous front page: keep what still matters, add what is new. Follow the lessons from review.`;
+Build on your previous front page: keep what still matters, add what is new. Follow the lessons from review.
+Put ids and slugs only in their lists, never in text. Answer like this example:
+{"headline": "Harder coding tasks and cheaper agent teams", "news": {"summary": "Two measurements moved. Delegated coding tasks got harder, and smaller self-managed teams beat large ones.", "bullets": [{"text": "Ramp's task success fell from 86% to 62% as engineers handed agents harder work.", "ids": ["8a78e259f2c2"]}]}, "analysis": {"summary": "New analysis says passing checks is not finished work.", "bullets": [{"text": "Agents that pass their checks still miss the evidence a person would look for.", "slugs": ["2026-12-22-1737"]}]}, "notes": "Coding-task difficulty is a running story; watch for a follow-up from Ramp."}`;
 
 type Item = { id: string; filed_date: string; org: string; doc_type: string; tab_title: string; summary: string; article_url: string };
 type ArticleRow = { slug: string; title: string; kind: string; point: string };
@@ -64,7 +66,19 @@ type Answer = { headline?: unknown; news?: Section; analysis?: Section; notes?: 
 type Section = { summary?: unknown; bullets?: { text?: unknown; ids?: unknown; slugs?: unknown }[] };
 
 /** Plain text on one line: no markdown links, tags or meta can get through. */
-const plain = (s: unknown, max: number) => [...String(s ?? "").replace(/\b(?:https?:\/\/|www\.)\S*/gi, " ").replace(/[[\]<>()\r\n`*#]/g, " ").replace(/\s+/g, " ").trim()].slice(0, max).join("");
+const plain = (s: unknown, max: number) => cut(String(s ?? "").replace(/\b(?:https?:\/\/|www\.)\S*/gi, " ").replace(/\b(?:ids?|slugs?)\s*:\s*[\w-]+/gi, " ").replace(/[[\]<>()\r\n`*#]/g, " ").replace(/\s+/g, " ").replace(/\s+([.,;:])/g, "$1").trim(), max);
+/** At most `max` characters, ending at a sentence when it has to be cut. */
+const cut = (s: string, max: number) => {
+  if ([...s].length <= max) return s;
+  const head = [...s].slice(0, max).join("");
+  const end = Math.max(head.lastIndexOf(". "), head.lastIndexOf("! "), head.lastIndexOf("? "));
+  return end > 0 ? head.slice(0, end + 1) : head.replace(/\s+\S*$/, "") + "…";
+};
+/** A headline is words, not a field the model spilled into it. */
+const headline = (s: unknown) => {
+  const h = plain(s, 90);
+  return /^[A-Za-z0-9"']/.test(h) && !/\b(?:news|analysis|summary|bullets|notes)\s*:/i.test(h) ? h : "Today in agentic AI";
+};
 const stamp = (slug: string) => slug.replace(/^(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2}).*$/, "$1T$2:$3");
 const dateLine = (d: Date) =>
   new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" }).format(d) +
@@ -88,7 +102,7 @@ export function highlightsMarkdown(a: Answer, items: Map<string, Item>, articles
   const summary = plain(a.news?.summary, 400) || plain(a.analysis?.summary, 400);
   const meta = { kind: "Highlights", date: dateLine(now), point: summary, meta: `Based on ${cited} item${cited === 1 ? "" : "s"}`, builds_on: [] };
   return [
-    `# ${plain(a.headline, 90) || "Today in agentic AI"}`,
+    `# ${headline(a.headline)}`,
     `<!-- agent-hacker ${JSON.stringify(meta)} -->`,
     "",
     "## News",
