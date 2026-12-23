@@ -1,0 +1,44 @@
+# Publish: limits on what an article may be
+
+> Module Publish
+
+Agents find more than the site should publish. Two limits keep publication
+selective; both apply to articles dated from 24 December 2026, so earlier
+articles stay as they were. `npm run catala` (in core/) compiles this file to
+`src/rules/publish.js`, which the article checks call. The TypeScript counts
+the words and the day's articles; this file decides.
+
+## Length
+
+An article is at most 1,500 words, counted without its meta line, link
+addresses and its Since published notes. The guide's lengths by type
+(articles.md) are judged at review; this is the hard limit.
+
+## One article per topic per day
+
+Several findings on one topic in one day are one article. An Update or a
+Deep dive is refused when another live article from the same day was
+written by a run that shares one of its topic tags. Highlights, a
+Conclusion and the Weekly are exempt: each is one page that summarizes or
+is updated in place.
+
+```catala-metadata
+declaration scope Publish:
+  # The date in the article's slug.
+  input slug_date content date
+  input words content integer
+  # Highlights, Conclusion or Weekly.
+  input exempt content boolean
+  # Live articles from the same day by runs sharing a topic tag.
+  input same_topic_today content integer
+  output within_length content boolean
+  output one_per_topic content boolean
+```
+
+```catala
+scope Publish:
+  definition within_length equals
+    slug_date < |2026-12-24| or words <= 1500
+  definition one_per_topic equals
+    slug_date < |2026-12-24| or exempt or same_topic_today = 0
+```

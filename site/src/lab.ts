@@ -98,12 +98,14 @@ export function renderLab(lab: Lab, desk?: DeskMeasures): Page {
         : `<p class="meta">Not proved yet.</p>`,
     ),
     section(
-      "Catala: the date rules",
-      "Twelve months, nothing from the future, an arXiv paper's first-version date (core/rules/fresh.catala_en), written as prose and code together.",
+      "Catala: dates and publication limits",
+      "Twelve months, nothing from the future, an arXiv paper's first-version date (core/rules/fresh.catala_en); at most 1,500 words and one article per topic per day (core/rules/publish.catala_en). Written as prose and code together.",
       rows([
         ["Refused for twelve months", total("refused:item.twelve_months")],
         ["Refused for a future date", total("refused:item.published_future")],
         ["Refused for the arXiv month", total("refused:item.arxiv_month")],
+        ["Refused for over 1,500 words", total("refused:article.too_long")],
+        ["Refused as a second article on a topic in one day", total("refused:article.topic_today")],
         ["Time per item", ms("catala_fresh_per_item")],
         ["Size", kb("catala_fresh_js")],
       ]),

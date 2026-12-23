@@ -9,6 +9,7 @@ import { checkDataset, type Dataset, type NamedReceipt } from "./rules/index.ts"
 import { checkSchema } from "./schema.ts";
 import { SIGNATURE } from "./public.ts";
 import { linkKey } from "./match.ts";
+import { checkLimits } from "./rules/limits.ts";
 
 /** Who is submitting: the name and scope on their key. */
 export interface Actor {
@@ -146,6 +147,9 @@ export function applySubmission(current: Dataset, body: unknown, actor: Actor, o
     changes.receipt = nr;
     receipts.push(nr);
   }
+
+  // Length and one per topic per day (rules/publish.catala_en), against the live articles and their runs.
+  checkLimits(sub, current.articles, current.receipts, e);
 
   const backgroundLinks = new Set(current.backgroundLinks);
   for (const [u, why] of Object.entries(sub.background_links ?? {})) {

@@ -45,12 +45,40 @@ test("fresh (Catala, rules/fresh.catala_en): twelve months, no future, arXiv mon
   assert.deepEqual(paper("2026-12-10", "https://arxiv.org/abs/2604.22750", "2026-12-20T10:00"), [], "items filed before 23 Dec 2026 stay");
 });
 
-test("fresh.js is compiled from the current rules/fresh.catala_en (npm run catala)", async () => {
+test("each src/rules/<name>.js is compiled from the current rules/<name>.catala_en (npm run catala)", async () => {
   const { readFileSync } = await import("node:fs");
   const { createHash } = await import("node:crypto");
-  const src = readFileSync(new URL("../rules/fresh.catala_en", import.meta.url));
-  const js = readFileSync(new URL("../src/rules/fresh.js", import.meta.url), "utf8");
-  assert.ok(js.startsWith(`// Generated from rules/fresh.catala_en (${createHash("sha256").update(src).digest("hex")})`));
+  for (const name of ["fresh", "publish"]) {
+    const src = readFileSync(new URL(`../rules/${name}.catala_en`, import.meta.url));
+    const js = readFileSync(new URL(`../src/rules/${name}.js`, import.meta.url), "utf8");
+    assert.ok(js.startsWith(`// Generated from rules/${name}.catala_en (${createHash("sha256").update(src).digest("hex")})`), name);
+  }
+});
+
+test("publish (Catala, rules/publish.catala_en): at most 1,500 words; one article per topic per day, summaries exempt", async () => {
+  const { checkLimits, articleWords } = await import("../src/rules/limits.ts");
+  const { Errors: E } = await import("../src/index.ts");
+  const art = (slug: string, kind = "Update", words = 10, extra = "") =>
+    ({ slug, markdown: `# T\n<!-- agent-hacker {"kind": "${kind}", "date": "x"} -->\n\n${"word ".repeat(words)}\n${extra}` });
+  const rules = (sub: object, live: object[] = [], receipts: object[] = []) => {
+    const e = new E();
+    checkLimits(sub as never, live as never, receipts as never, e);
+    return e.list.map((x) => x.rule);
+  };
+  const receipt = (tags: string[], articles: string[] = []) => ({ tags, articles, run: "2026-12-24T09:00" });
+  assert.equal(articleWords(art("s", "Update", 3, "## Since published\n\n- Dec 25: Continued in [x](https://example.com/a-long-address)\n").markdown), 4, "no meta, no Since published, no addresses");
+  assert.deepEqual(rules({ articles: [art("2026-12-24-0900-a", "Update", 1499)] }), [], "1,500 with the title");
+  assert.deepEqual(rules({ articles: [art("2026-12-24-0900-a", "Deep dive", 1501)] }), ["article.too_long"]);
+  assert.deepEqual(rules({ articles: [art("2026-12-23-0900-a", "Deep dive", 3000)] }), [], "earlier articles stay as they were");
+  const earlier = art("2026-12-24-0800-etl");
+  const live = [earlier], stored = [{ name: "r", data: receipt(["etl", "memory"], [earlier.slug]) }];
+  const next = (kind = "Update", tags = ["angle-etl"], slug = "2026-12-24-0900-etl-again") => rules({ receipt: receipt(tags), articles: [art(slug, kind)] }, live, stored);
+  assert.deepEqual(next(), ["article.topic_today"], "a tag shared with a live article from today ('angle-etl' is 'etl')");
+  assert.deepEqual(next("Update", ["evals"]), [], "another topic");
+  assert.deepEqual(next("Update", ["etl"], "2026-12-25-0900-etl-again"), [], "another day");
+  assert.deepEqual(next("Conclusion", ["etl"], "2026-12-24-conclusion-etl"), [], "a Conclusion is exempt");
+  assert.deepEqual(next("Update", ["etl"], earlier.slug), [], "revising the same article");
+  assert.deepEqual(rules({ receipt: receipt(["etl"]), articles: [art("2026-12-24-0900-a"), art("2026-12-24-0930-b")] }), ["article.topic_today"], "two in one submission");
 });
 
 test("the JSON Schema checks a submission's shape", () => {

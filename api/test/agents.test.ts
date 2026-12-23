@@ -509,7 +509,7 @@ test("policies.md: every rule in core belongs to a policy, and every rule it nam
     .join("\n");
   // Every way a rule is raised: e.add("x.y", ...), { rule: "x.y" } and a correction's no("x.y", ...).
   const rules = new Set([...src.matchAll(/(?:e\.add\(\s*|rule: |\bno\()"([a-z_]+\.[a-z_]+)"/g)].map((m) => m[1]!));
-  assert.ok(rules.size >= 76, `found only ${rules.size} rules: the pattern above misses some`);
+  assert.ok(rules.size >= 78, `found only ${rules.size} rules: the pattern above misses some`);
   const named = [...doc.matchAll(/`([a-z_]+\.[a-z_*]+)`/g)].map((m) => m[1]!);
   const glob = (p: string) => new RegExp(`^${p.replaceAll(".", "\\.").replaceAll("*", "[a-z_]*")}$`);
   for (const r of rules) assert.ok(named.some((p) => glob(p).test(r)), `${r} has no policy`);

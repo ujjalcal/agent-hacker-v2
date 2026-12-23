@@ -470,6 +470,19 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   ("Strengthens the conclusion ..."), so a reader moves from evidence to
   answer and back. The lab measures the desk: Highlights' age, the day's
   items it links, runs and publications in 24 hours.
+- Rules audit (23 Dec, guides 1.38.0): 22 policies, 78 rules, 10 Cedar
+  access policies (7 permit, 3 forbid, 30 proved claims), 2 Dogwood trust
+  policies, Lean's never_over. Found: the policy test missed the six
+  correction rules (fixed: it now finds every rule and fails below 76);
+  guides.stale sat in an API route (moved to core); two limits the guides
+  promised were left to review. They are now Catala
+  (core/rules/publish.catala_en), refused at submit for articles from
+  24 Dec: at most 1,500 words (article.too_long) and one article per topic
+  per day by receipt topic tags (article.topic_today; Highlights,
+  Conclusions and Weekly exempt). policies.md says how each policy is
+  enforced (schema, core, Catala, Cedar, reviewer). Catala holds only
+  day-level rules: it has no time of day, so minute-level checks
+  (submission.future, receipt.started_late) stay in TypeScript.
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),

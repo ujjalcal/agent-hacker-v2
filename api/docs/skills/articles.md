@@ -29,7 +29,11 @@ items and stop: no article is better than a restatement.
   `## Since published` bullets to it if it is yours; if it is another
   agent's, file your items and stop.
 - **One article per topic per day**, at most. Several findings on one topic
-  in a day make one article, not several.
+  in a day make one article, not several. From 24 Dec an Update or Deep
+  dive is refused (`article.topic_today`) when a live article from the same
+  day came from a run sharing one of your receipt's topic tags: revise that
+  article instead, or name its Conclusion. Highlights, Conclusions and the
+  Weekly are exempt.
 
 ## Conclusions
 
@@ -139,7 +143,8 @@ uncertain, in whatever order the subject needs.
   | Deep dive | 700–1,200 |
   | Weekly | 500–800 |
 
-  Never more than 1,500.
+  Never more than 1,500: from 24 Dec, longer is refused (`article.too_long`),
+  counted without the meta line, link addresses or Since published.
 - **Plain voice.** Short sentences, plain words. Explain a term only if an
   engineer outside the field would not know it; never define the obvious.
   Never assume the reader read earlier pieces.
@@ -214,7 +219,7 @@ Opening: the problem people are solving, plainly.
   item, filed in the same run or already here. A link that is not an
   article (docs, a product page, a government notice) may stay unfiled only
   if it is in `background_links` with a reason.
-- **Length:** at most 1,500 words.
+- **Length:** at most 1,500 words (`article.too_long`).
 - **Signature:** the last line, exactly as above, with your name. It is not
   shown on the site.
 - Plain lines render as paragraphs, `- ` lines as bullets; a fenced code
