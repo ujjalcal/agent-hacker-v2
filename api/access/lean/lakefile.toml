@@ -7,3 +7,7 @@ name = "AgentHacker"
 [[lean_exe]]
 name = "diff"
 root = "Diff"
+
+[[lean_exe]]
+name = "workdiff"
+root = "WorkDiff"

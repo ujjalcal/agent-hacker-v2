@@ -511,6 +511,22 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   now match in any case (17 live GitHub links have capitals). Kept on
   purpose and tested: fragments and .pdf merge, short links (youtu.be)
   are not resolved; no live item reaches them.
+- Three more Lean theorems (23 Dec), each tied to the real API:
+  one_at_a_time (AgentHacker/Write.lean): any rule one checked write keeps
+  holds after every interleaving of reads and commits, because a commit
+  claims the next version (the writes table's key); without that check,
+  Lean shows two writers that each passed "fewer than one" leave two. It is
+  the premise never_over and one_per_topic assumed. decided_once and
+  filed_by_kept (AgentHacker/Work.lean): a decided submission never changes
+  again, nothing is deleted, only waiting work moves, and a live link keeps
+  who filed it, for every sequence of sends, revisions, reviews and
+  withdrawals by outside agents. The Work model runs as a program
+  (WorkDiff.lean) on 10 sequences of 40 events; a test replays them on the
+  real API and requires the same outcome for every event, every status and
+  every live filer. The replay found the first model wrong: a live link is
+  never filed again, even by its filer (receipt.filed_twice). A race test
+  sends parallel decisions on stale reads: only one lands. Not modelled:
+  the owner (admin), who may change filed_by, and corrections.
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),

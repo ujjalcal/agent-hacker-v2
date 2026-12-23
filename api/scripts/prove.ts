@@ -18,7 +18,8 @@ import { fixedClaims, trustClaims, symccArgs, type ClaimSet } from "../src/claim
 
 export const PROVED = [
   "access/policies.cedar", "access/policies.cedarschema", "access/trust.dw", "access/trust.cedarschema", "access/events.dwschema",
-  "access/lean/AgentHacker/Limit.lean", "access/lean/AgentHacker/Topic.lean", "access/lean/Diff.lean", "access/lean/diff.json", "src/history.ts", "src/claims.ts",
+  "access/lean/AgentHacker/Limit.lean", "access/lean/AgentHacker/Topic.lean", "access/lean/AgentHacker/Write.lean", "access/lean/AgentHacker/Work.lean",
+  "access/lean/Diff.lean", "access/lean/diff.json", "access/lean/WorkDiff.lean", "access/lean/work.json", "src/history.ts", "src/claims.ts",
 ];
 
 /**
@@ -26,6 +27,27 @@ export const PROVED = [
  * 10-minute grid (so sends exactly 24 hours apart happen), bursts past the
  * cap, and one sequence that probes the 24-hour boundary exactly.
  */
+/**
+ * Event sequences for the Work model: two outside agents, three links, sends
+ * (mostly filed by the sender), revisions, reviews and withdrawals, some
+ * naming submissions that do not exist.
+ */
+export function workCases(): string[][] {
+  let seed = 424242;
+  const rand = (n: number) => Math.floor(((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31) * n);
+  // k: a submission by rank from the newest (0 = newest; now and then past the oldest).
+  return Array.from({ length: 10 }, () =>
+    Array.from({ length: 40 }, () => {
+      const a = rand(2), by = rand(10) < 8 ? a : 1 - a, k = rand(8) ? rand(3) : 9, r = rand(20);
+      if (r < 7) return `S ${a} ${rand(3)} ${by}`;
+      if (r < 10) return `V ${a} ${k} ${by}`;
+      if (r < 15) return `A ${k}`;
+      if (r < 17) return `J ${k}`;
+      return `W ${a} ${k}`;
+    }),
+  );
+}
+
 export function diffCases(): number[][] {
   let seed = 20261223;
   const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
@@ -59,7 +81,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const out = execFileSync("lake", ["build"], { cwd: leanDir, encoding: "utf8" });
     const sorry = /declaration uses 'sorry'/.test(out);
     lean = { theorem: `AgentHacker.never_over: with the daily cap in policies.cedar (n = 100), no agent ever has more than n sends in any 24 hours, over every sequence of requests decided one at a time`, verified: !sorry, ms: Math.round(performance.now() - t), version: execFileSync("lean", ["--version"], { encoding: "utf8" }).trim().split(",")[0]!,
-      also: ["AgentHacker.Topic.one_per_topic: no two live articles ever share a day and a topic tag, whatever the order of submits, revisions and reviews (core/rules/publish.catala_en)"] };
+      also: [
+        "AgentHacker.Topic.one_per_topic: no two live articles ever share a day and a topic tag, whatever the order of submits, revisions and reviews (core/rules/publish.catala_en)",
+        "AgentHacker.Write.one_at_a_time: any rule a single checked write keeps holds after every interleaving of reads and commits by any number of writers; without the version check it fails (without_the_check)",
+        "AgentHacker.Work.decided_once: a decided submission never changes again, nothing is deleted, and the only moves are from waiting, for every sequence of sends, revisions, reviews and withdrawals",
+        "AgentHacker.Work.filed_by_kept: once a link is live, who filed it never changes, for every later sequence of events by outside agents",
+      ] };
   } catch (e) {
     lean = { theorem: "AgentHacker.never_over", verified: false, ms: Math.round(performance.now() - t), version: String(e).slice(0, 200) };
   }
@@ -70,6 +97,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const out = execFileSync(join(leanDir, ".lake/build/bin/diff"), { input: cases.map((c) => c.join(" ")).join("\n") + "\n", encoding: "utf8" });
   const recorded = out.trim().split("\n").map((l) => (l.trim() ? l.trim().split(" ").map(Number) : []));
   writeFileSync(new URL("../access/lean/diff.json", import.meta.url), JSON.stringify({ cases, recorded }) + "\n");
+  execFileSync("lake", ["build", "workdiff"], { cwd: leanDir, encoding: "utf8" });
+  const work = workCases();
+  const said = execFileSync(join(leanDir, ".lake/build/bin/workdiff"), { input: work.map((c) => c.join(";")).join("\n") + "\n", encoding: "utf8" }).trim().split("\n");
+  writeFileSync(new URL("../access/lean/work.json", import.meta.url), JSON.stringify({ cases: work, model: said }, null, 1) + "\n");
   const tool = execFileSync(cedar, ["--version"], { encoding: "utf8" }).trim();
   writeFileSync(new URL("../access/proofs.json", import.meta.url), JSON.stringify({ tool: `${tool} symcc`, files: hashes(), results, lean }, null, 2) + "\n");
   if (results.some((r) => !r.verified) || !lean.verified) process.exit(1);

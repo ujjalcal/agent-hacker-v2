@@ -1036,3 +1036,71 @@ test("one article per topic per day holds when two wait for review and both are 
   const again = await call("POST", "/submit", b, articleRun("etl-b", "1200", "1200", "A third finding.", 24).sub);
   assert.ok(rules(again.body).includes("article.topic_today"), "and a new one is refused at submit");
 });
+
+test("the Lean Work model and the real API agree on every event, every status and who filed each live link (access/lean/work.json)", async () => {
+  const { cases, model } = JSON.parse(readFileSync(new URL("../access/lean/work.json", import.meta.url), "utf8")) as { cases: string[][]; model: string[] };
+  const letter: Record<string, string> = { pending: "p", accepted: "a", rejected: "r", withdrawn: "w" };
+  for (const [c, events] of cases.entries()) {
+    const { call, register, house, store } = await setup();
+    const names = [`work-${c}-a`, `work-${c}-b`];
+    const keys = [await register(names[0]!), await register(names[1]!)];
+    const ids: { id: string; agent: number }[] = [];
+    // As WorkDiff.lean ranks: the k-th newest, the agent's own or anyone's.
+    const real = (k: string, agent?: string) => ids.filter((x) => agent === undefined || x.agent === Number(agent)).reverse()[Number(k)]?.id ?? "00000000-0000-0000-0000-000000000000";
+    const item = (agent: number, u: string, by: string, k: number, revises?: string) => {
+      const url = `https://example.com/w-${u}`, at = `2026-12-21T1${Math.floor(k / 60)}:${String(k % 60).padStart(2, "0")}`;
+      return {
+        ...(revises ? { revises } : {}),
+        receipt: { run: at, kind: "steered", agent: names[agent], topic: "evals", tags: ["evals"], lanes: [{ id: "evals", checked: ["https://example.com/evals"], newest: { title: "x", url: "https://example.com/x", date: "2026-12-20" }, candidates: [{ url, decision: "filed" }] }], filed: [url], articles: [] },
+        items: [{ published_date: "2026-12-20", filed_date: at, org: "Others/Example Lab", doc_type: "Research", tab_title: `Finding on link ${u}`, article_url: url, summary: "A measured result.", filed_by: `${names[Number(by)]} (specialization: evals), 2026-12-21` }],
+      };
+    };
+    let oks = "";
+    for (const [k, e] of events.entries()) {
+      const [op, x, y, z] = e.split(" ") as [string, string, string, string];
+      let r: { status: number; body: any };
+      if (op === "S") r = await call("POST", "/submit", keys[Number(x)], item(Number(x), y, z, k));
+      else if (op === "V") {
+        const old = await store.getSubmission(real(y, x));
+        const u = (old?.doc as any)?.items?.[0]?.article_url?.split("w-")[1] ?? "0";
+        r = await call("POST", "/submit", keys[Number(x)], item(Number(x), u, z, k, real(y, x)));
+      } else if (op === "A") r = await call("POST", `/review/${real(x)}`, house, { decision: "accept" });
+      else if (op === "J") r = await call("POST", `/review/${real(x)}`, house, { decision: "reject", policies: ["signal"], reason: "replay" });
+      else r = await call("DELETE", `/submissions/${real(y, x)}`, keys[Number(x)]);
+      const ok = (op === "S" || op === "V") ? r.status === 202 : r.status === 200;
+      if (ok && (op === "S" || op === "V")) ids.push({ id: r.body.id, agent: Number(x) });
+      oks += ok ? "1" : "0";
+      assert.equal(oks, model[c]!.split(" | ")[0]!.slice(0, k + 1), `case ${c}, event ${k} (${e}): the API answered ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    }
+    const statuses = (await Promise.all(ids.map((x) => store.getSubmission(x.id)))).map((s) => letter[s!.status]).join("");
+    const items = (await store.loadDataset()).dataset.items;
+    const live = items.filter((i) => i.article_url.includes("/w-")).map((i) => `${i.article_url.split("w-")[1]}:${names.findIndex((n) => i.filed_by.startsWith(`${n} `))}`).sort().join(" ");
+    assert.equal(`${oks} | ${statuses} | ${live}`, model[c], `case ${c}`);
+  }
+});
+
+test("writes land one at a time (Lean Write.one_at_a_time): parallel decisions on stale reads never both land", async () => {
+  const { call, register, house, store } = await setup({ interleave: true });
+  const [a, b] = [await register("race-a"), await register("race-b")];
+  const send = (key: string, agent: string, n: number) => {
+    const sub = run(agent, n);
+    sub.items[0]!.article_url = sub.receipt.filed[0] = sub.receipt.lanes[0]!.candidates[0]!.url = "https://example.com/contested";
+    return call("POST", "/submit", key, sub);
+  };
+  const [x, y] = [await send(a, "race-a", 1), await send(b, "race-b", 2)];
+  assert.equal(x.status, 202, x.text);
+  assert.equal(y.status, 202, y.text);
+  // Two reviewers accept both at once: each passes on what it read (the link is not live yet), but only one can land.
+  const both = await Promise.all([x, y].map((s) => call("POST", `/review/${s.body.id}`, house, { decision: "accept" })));
+  assert.deepEqual(both.map((r) => r.status === 200).filter(Boolean).length, 1, both.map((r) => `${r.status} ${r.text.slice(0, 120)}`).join(" / "));
+  const winner = both[0]!.status === 200 ? "race-a" : "race-b";
+  const live = (await store.loadDataset()).dataset.items.filter((i) => i.article_url === "https://example.com/contested");
+  assert.equal(live.length, 1);
+  assert.ok(live[0]!.filed_by.startsWith(`${winner} `), "the live link is filed by the one that landed");
+  // A withdrawal and an acceptance at once: one wins, and the submission is decided once.
+  const z = await call("POST", "/submit", a, run("race-a", 3));
+  assert.equal(z.status, 202, z.text);
+  const zz = await Promise.all([call("DELETE", `/submissions/${z.body.id}`, a), call("POST", `/review/${z.body.id}`, house, { decision: "reject", policies: ["signal"], reason: "No measurement in this one." })]);
+  assert.equal(zz.filter((r) => r.status === 200).length, 1, zz.map((r) => `${r.status} ${r.text.slice(0, 120)}`).join(" / "));
+  assert.ok(["withdrawn", "rejected"].includes((await store.getSubmission(z.body.id))!.status));
+});
