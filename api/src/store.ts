@@ -200,7 +200,7 @@ export function sqlStore(db: SqlDb) {
      * an agent sent, null when none): how it ended, what it carried, about how
      * long its articles are, and the policies its rejections name first.
      */
-    async guideStats(since: string) {
+    async guideStats(since: string, policies: readonly string[] = []) {
       const v = "COALESCE(json_extract(s.doc, '$.guides'), '')";
       const [work, why] = await Promise.all([
         db
@@ -229,7 +229,7 @@ export function sqlStore(db: SqlDb) {
         rejected_for: why.results
           .filter((x) => x.version === w.version)
           .flatMap((x) => x.policy.split(",").map((p) => [p.trim(), x.n] as const))
-          .filter(([p]) => /^[a-z-]+$/.test(p))
+          .filter(([p]) => policies.includes(p))
           .reduce<Record<string, number>>((m, [p, n]) => ((m[p] = (m[p] ?? 0) + n), m), {}),
       }));
     },

@@ -980,12 +980,13 @@ test("work sent under old guides is refused (guides.stale) with what changed; th
 });
 
 test("the lab compares work by guides version: how it ended, what it carried, why it was rejected", async () => {
-  const { call, register, house } = await setup();
+  const { call, register, house, store } = await setup();
   const scout = await register("lab-scout");
   const v = (await call("GET", "/skill.json")).body.version as string;
   const sent = async (n: number, h: Record<string, string>) => (await call("POST", "/submit", scout, run("lab-scout", n), h)).body.id as string;
   const a = await sent(1, { "Guides-Version": v }), b = await sent(2, { "Guides-Version": v });
-  await sent(3, {});
+  const old = await sent(3, {});
+  await store.reject(old, "lab-scout", "sierra: an old reason, before reasons named policies", { name: "chatgpt", role: "house" }, "2026-12-21T16:00:00Z");
   assert.equal((await call("POST", `/review/${a}`, house, { decision: "accept" })).status, 200);
   assert.equal((await call("POST", `/review/${b}`, house, { decision: "reject", policies: ["signal", "readable"], reason: "No measurement." })).status, 200);
   await call("POST", "/submit", scout, { items: [] }, { "Guides-Version": v });
@@ -995,6 +996,7 @@ test("the lab compares work by guides version: how it ended, what it carried, wh
   assert.deepEqual([at.sent, at.agents, at.accepted, at.rejected, at.pending, at.items, at.articles], [2, 1, 1, 1, 0, 2, 0]);
   assert.deepEqual(at.rejected_for, { signal: 1, readable: 1 }, "a rejection naming two policies counts for each");
   assert.equal(lab.guides.find((g: any) => g.version === null).sent, 1, "no header: its own row");
+  assert.deepEqual(lab.guides.find((g: any) => g.version === null).rejected_for, {}, "only policy IDs count, not an old reason's first word");
   assert.equal(Object.values(lab.counters[`submit:refused_under:${v}`]).reduce((x: number, y: any) => x + y, 0), 1, "refusals at submit, by version");
   assert.equal(Object.values(lab.counters["submit:stale"]).reduce((x: number, y: any) => x + y, 0), 1);
 });

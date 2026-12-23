@@ -223,7 +223,7 @@ export function createApp(o: AppOptions) {
   // speed and size (npm run measure, since a Worker's clock stands still while it computes).
   app.get("/lab", async (c) => {
     const since = new Date(clock().getTime() - 30 * 86400000).toISOString().slice(0, 10);
-    const [counters, guides] = await Promise.all([storeFor(c).counters(since), storeFor(c).guideStats(since)]);
+    const [counters, guides] = await Promise.all([storeFor(c).counters(since), storeFor(c).guideStats(since, policyIds(o.guides.skills?.policies))]);
     return c.json({ since, counters, proofs, measured, guides });
   });
 
