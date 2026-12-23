@@ -3,3 +3,7 @@ defaultTargets = ["AgentHacker"]
 
 [[lean_lib]]
 name = "AgentHacker"
+
+[[lean_exe]]
+name = "diff"
+root = "Diff"

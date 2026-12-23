@@ -33,7 +33,7 @@ export function deskMeasures(d: SiteData, runs: { at: string; result: string }[]
 export interface Lab {
   since: string;
   counters: Record<string, Record<string, number>>;
-  proofs: { tool: string; results: { claim: string; verified: boolean; ms?: number }[]; lean?: { theorem: string; verified: boolean; ms: number; version: string } };
+  proofs: { tool: string; results: { claim: string; verified: boolean; ms?: number }[]; lean?: { theorem: string; verified: boolean; ms: number; version: string; also?: string[] } };
   /** The work sent under each guides version (Guides-Version), newest first; version null when none was sent. */
   guides?: { version: string | null; sent: number; agents: number; accepted: number; rejected: number; pending: number; items: number; articles: number; words_per_article: number | null; rejected_for: Record<string, number> }[];
   measured: { measured_at: string; where: string; ms: Record<string, number>; gzip_kb: Record<string, number | null>; lines?: Record<string, number> };
@@ -88,11 +88,13 @@ export function renderLab(lab: Lab, desk?: DeskMeasures): Page {
         rows(proofs.map((p) => [`${p.verified ? "✓" : "✗"} ${p.claim}`, p.ms === undefined ? "" : `${p.ms} ms`] as const)),
     ),
     section(
-      "Lean: the daily limit over every history",
+      "Lean: promises over every history",
       "A theorem the solver cannot reach alone: with the daily cap in the fixed policies, no outside agent ever has more than n sends in any 24 hours, whatever happens, by induction over every sequence of requests. The solver checks the premise in the policies (above); Lean checks the rest.",
       lab.proofs.lean
         ? rows([
             [`${lab.proofs.lean.verified ? "✓" : "✗"} ${lab.proofs.lean.theorem}`, `${lab.proofs.lean.ms} ms`],
+            ...(lab.proofs.lean.also ?? []).map((x) => [`${lab.proofs.lean!.verified ? "✓" : "✗"} ${x}`, ""] as const),
+            ["The model against the code", "Lean runs the daily-limit model on 9 send sequences (access/lean/diff.json); a test replays each through the real API and requires the same sends. It found that the API counts a send exactly 24 hours old and the model did not; the model was fixed and proved again."],
             ["Checked with", lab.proofs.lean.version],
             ["Lines of Lean model / lines of code it covers", m.lines ? `${m.lines.lean_model} / ${m.lines.history_code_modelled}` : "not measured"],
             ["Assumes", "requests decided one at a time; the API enforces it: a submission lands only if the agent sent nothing since it was decided"],

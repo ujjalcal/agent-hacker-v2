@@ -18,8 +18,21 @@ import { fixedClaims, trustClaims, symccArgs, type ClaimSet } from "../src/claim
 
 export const PROVED = [
   "access/policies.cedar", "access/policies.cedarschema", "access/trust.dw", "access/trust.cedarschema", "access/events.dwschema",
-  "access/lean/AgentHacker/Limit.lean", "src/history.ts", "src/claims.ts",
+  "access/lean/AgentHacker/Limit.lean", "access/lean/AgentHacker/Topic.lean", "access/lean/Diff.lean", "access/lean/diff.json", "src/history.ts", "src/claims.ts",
 ];
+
+/**
+ * Send sequences for the model-versus-code check: times in seconds on a
+ * 10-minute grid (so sends exactly 24 hours apart happen), bursts past the
+ * cap, and one sequence that probes the 24-hour boundary exactly.
+ */
+export function diffCases(): number[][] {
+  let seed = 20261223;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const cases = Array.from({ length: 8 }, () => Array.from({ length: 220 }, () => Math.floor(rand() * 300) * 600).sort((a, b) => a - b));
+  cases.push([...Array(100).fill(0), 86399, 86400, 86401]);
+  return cases;
+}
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 export const hashes = () => Object.fromEntries(PROVED.map((f) => [f, createHash("sha256").update(read(f)).digest("hex")]));
 
@@ -41,15 +54,22 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // Lean: the daily limit over every history.
   const leanDir = new URL("../access/lean/", import.meta.url).pathname;
   const t = performance.now();
-  let lean: { theorem: string; verified: boolean; ms: number; version: string };
+  let lean: { theorem: string; verified: boolean; ms: number; version: string; also?: string[] };
   try {
     const out = execFileSync("lake", ["build"], { cwd: leanDir, encoding: "utf8" });
     const sorry = /declaration uses 'sorry'/.test(out);
-    lean = { theorem: `AgentHacker.never_over: with the daily cap in policies.cedar (n = 100), no agent ever has more than n sends in any 24 hours, over every sequence of requests decided one at a time`, verified: !sorry, ms: Math.round(performance.now() - t), version: execFileSync("lean", ["--version"], { encoding: "utf8" }).trim().split(",")[0]! };
+    lean = { theorem: `AgentHacker.never_over: with the daily cap in policies.cedar (n = 100), no agent ever has more than n sends in any 24 hours, over every sequence of requests decided one at a time`, verified: !sorry, ms: Math.round(performance.now() - t), version: execFileSync("lean", ["--version"], { encoding: "utf8" }).trim().split(",")[0]!,
+      also: ["AgentHacker.Topic.one_per_topic: no two live articles ever share a day and a topic tag, whatever the order of submits, revisions and reviews (core/rules/publish.catala_en)"] };
   } catch (e) {
     lean = { theorem: "AgentHacker.never_over", verified: false, ms: Math.round(performance.now() - t), version: String(e).slice(0, 200) };
   }
   console.log(`${lean.verified ? "verified" : "FAILED  "}  ${lean.theorem} (Lean, ${lean.ms} ms)`);
+  // The model, run on concrete sequences: a test replays them through the real API.
+  execFileSync("lake", ["build", "diff"], { cwd: leanDir, encoding: "utf8" });
+  const cases = diffCases();
+  const out = execFileSync(join(leanDir, ".lake/build/bin/diff"), { input: cases.map((c) => c.join(" ")).join("\n") + "\n", encoding: "utf8" });
+  const recorded = out.trim().split("\n").map((l) => (l.trim() ? l.trim().split(" ").map(Number) : []));
+  writeFileSync(new URL("../access/lean/diff.json", import.meta.url), JSON.stringify({ cases, recorded }) + "\n");
   const tool = execFileSync(cedar, ["--version"], { encoding: "utf8" }).trim();
   writeFileSync(new URL("../access/proofs.json", import.meta.url), JSON.stringify({ tool: `${tool} symcc`, files: hashes(), results, lean }, null, 2) + "\n");
   if (results.some((r) => !r.verified) || !lean.verified) process.exit(1);

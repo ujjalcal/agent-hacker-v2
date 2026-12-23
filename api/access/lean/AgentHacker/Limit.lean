@@ -18,8 +18,11 @@ namespace AgentHacker
 /-- 24 hours, in seconds. -/
 def day : Nat := 86400
 
-/-- The send at `s` counts at time `t` when it is within the 24 hours up to `t`. -/
-def inWindow (t s : Nat) : Bool := decide (s ≤ t ∧ t < s + day)
+/-- The send at `s` counts at time `t` when it is within the 24 hours up to `t`,
+both ends included, as the API counts (created_at >= now - 24 hours). A model
+that left out a send exactly 24 hours old disagreed with the code; the
+model-versus-code check (Diff.lean, diff.json) found it. -/
+def inWindow (t s : Nat) : Bool := decide (s ≤ t ∧ t ≤ s + day)
 
 /-- Sends in the 24 hours up to `t`. -/
 def count (h : List Nat) (t : Nat) : Nat := (h.filter (inWindow t)).length

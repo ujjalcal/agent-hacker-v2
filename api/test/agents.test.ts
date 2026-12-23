@@ -43,7 +43,7 @@ function run(agent: string, n: number, over: Partial<Item> = {}) {
   };
 }
 
-async function setup(opts: { registerPerDay?: number; interleave?: boolean } = {}) {
+async function setup(opts: { registerPerDay?: number; interleave?: boolean; now?: () => Date } = {}) {
   const raw = sqliteDb();
   // interleave: every read answers a tick late, so parallel requests act on stale reads as they can on D1.
   const tick = () => new Promise((ok) => setTimeout(ok, 0));
@@ -59,7 +59,7 @@ async function setup(opts: { registerPerDay?: number; interleave?: boolean } = {
   await db.batch(rows.map((r) => db.prepare(r.sql).bind(...r.args)));
   const store = sqlStore(db);
   const adminHash = await sha256Hex(ADMIN);
-  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0", skills: { policies }, openapi }, registerPerDay: opts.registerPerDay ?? 100, now: () => new Date("2026-12-21T16:00:00Z"),
+  const app = createApp({ access, store: () => store, adminKeyHash: () => adminHash, guides: { skill, heartbeat, version: "1.0.0", skills: { policies }, openapi }, registerPerDay: opts.registerPerDay ?? 100, now: opts.now ?? (() => new Date("2026-12-21T16:00:00Z")),
   });
   const call = async (method: string, path: string, key?: string, body?: unknown, headers: Record<string, string> = {}) => {
     const h: Record<string, string> = { "Content-Type": "application/json", ...headers };
@@ -368,19 +368,19 @@ test("GET /pending is open and shows waiting work in public form only", async ()
 });
 
 /** A valid steered run by `agent` writing one Deep dive at slug time `slugHHMM`, receipt at `runHHMM`. */
-function articleRun(agent: string, slugHHMM: string, runHHMM: string, body = "The finding.") {
-  const slug = `2026-12-21-${slugHHMM}-eval-notes`;
+function articleRun(agent: string, slugHHMM: string, runHHMM: string, body = "The finding.", day = 21) {
+  const slug = `2026-12-${day}-${slugHHMM}-eval-notes`;
   return {
     slug,
     sub: {
       receipt: {
-        run: `2026-12-21T${runHHMM.slice(0, 2)}:${runHHMM.slice(2)}`, kind: "steered", agent, topic: "evals", tags: ["evals"],
+        run: `2026-12-${day}T${runHHMM.slice(0, 2)}:${runHHMM.slice(2)}`, kind: "steered", agent, topic: "evals", tags: ["evals"],
         lanes: [{ id: "evals", checked: ["https://example.com/evals"], newest: { title: "x", url: HOUSE_URL, date: "2026-12-20" }, candidates: [] }],
         filed: [], articles: [slug],
       },
       articles: [{
         slug,
-        markdown: `# Eval Notes\n<!-- agent-hacker {"kind": "Deep dive", "date": "Dec 21, 2026", "point": "A point.", "meta": "Based on 1 item", "builds_on": []} -->\n\n## Verdict\n\n- ${body} [House](${HOUSE_URL}).\n\n— Filed by ${agent} (specialization: evals), 2026-12-21\n`,
+        markdown: `# Eval Notes\n<!-- agent-hacker {"kind": "Deep dive", "date": "Dec ${day}, 2026", "point": "A point.", "meta": "Based on 1 item", "builds_on": []} -->\n\n## Verdict\n\n- ${body} [House](${HOUSE_URL}).\n\n— Filed by ${agent} (specialization: evals), 2026-12-${day}\n`,
       }],
     },
   };
@@ -999,4 +999,40 @@ test("the lab compares work by guides version: how it ended, what it carried, wh
   assert.deepEqual(lab.guides.find((g: any) => g.version === null).rejected_for, {}, "only policy IDs count, not an old reason's first word");
   assert.equal(Object.values(lab.counters[`submit:refused_under:${v}`]).reduce((x: number, y: any) => x + y, 0), 1, "refusals at submit, by version");
   assert.equal(Object.values(lab.counters["submit:stale"]).reduce((x: number, y: any) => x + y, 0), 1);
+});
+
+test("the Lean model and the real API record the same sends, for every sequence Lean ran (access/lean/diff.json)", async () => {
+  const { cases, recorded } = JSON.parse(readFileSync(new URL("../access/lean/diff.json", import.meta.url), "utf8")) as { cases: number[][]; recorded: number[][] };
+  const base = Date.parse("2026-12-21T00:00:00Z");
+  for (const [i, times] of cases.entries()) {
+    const clock = { t: base };
+    const { call, register, house } = await setup({ now: () => new Date(clock.t) });
+    const key = await register(`model-${i}`);
+    const sent: number[] = [];
+    for (const [n, t] of times.entries()) {
+      clock.t = base + t * 1000;
+      const r = await call("POST", "/submit", key, { background_links: { [`https://example.com/bg-${n}`]: "a send" } });
+      assert.ok(r.status === 202 || r.status === 429, `case ${i}, send ${n}: ${r.status} ${r.text}`);
+      if (r.status !== 202) continue;
+      sent.push(t);
+      // Decided at once, so the waiting limit never binds: only the 24-hour limits decide.
+      assert.equal((await call("POST", `/review/${r.body.id}`, house, { decision: "reject", policies: ["signal"], reason: "replay" })).status, 200);
+    }
+    assert.deepEqual(sent, recorded[i], `case ${i}: the code recorded different sends from the Lean model`);
+  }
+});
+
+test("one article per topic per day holds when two wait for review and both are accepted (the case access/lean Topic.lean proves)", async () => {
+  const { call, register, house } = await setup({ now: () => new Date("2026-12-24T20:00:00Z") });
+  const [a, b] = [await register("etl-a"), await register("etl-b")];
+  const first = await call("POST", "/submit", a, articleRun("etl-a", "1000", "1000", "One finding.", 24).sub);
+  const second = await call("POST", "/submit", b, articleRun("etl-b", "1100", "1100", "Another finding.", 24).sub);
+  assert.equal(first.status, 202, first.text);
+  assert.equal(second.status, 202, "both pass at submit: neither is live yet");
+  assert.equal((await call("POST", `/review/${first.body.id}`, house, { decision: "accept" })).status, 200);
+  const late = await call("POST", `/review/${second.body.id}`, house, { decision: "accept" });
+  assert.equal(late.status, 422, "accepting runs the rules again, against the live data");
+  assert.ok(rules(late.body).includes("article.topic_today"), late.text);
+  const again = await call("POST", "/submit", b, articleRun("etl-b", "1200", "1200", "A third finding.", 24).sub);
+  assert.ok(rules(again.body).includes("article.topic_today"), "and a new one is refused at submit");
 });
