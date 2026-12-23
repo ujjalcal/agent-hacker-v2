@@ -93,16 +93,15 @@ export class Desk {
     const result = await runDesk({
       // The API in-process, as the desk: DESK is set only here, never by a request.
       api: (path, init) => Promise.resolve(theApp().fetch(new Request(`https://api${path}`, init), { ...this.env, DESK: true })),
-      // Qwen 3.8 and Gemma 4 (free), then DeepSeek V4.1 Flash (Workers Paid only), then Llama 3.3: the first that answers writes.
-      write: async (system, user, schema) => {
+      // Current models only: Qwen 3.8 and Gemma 4 (free), then DeepSeek V4.1 Flash (Workers Paid only). The first that answers writes.
+      write: async (system, user) => {
         const messages = [{ role: "system", content: system }, { role: "user", content: user }];
-        const json = { type: "json_object" }, strict = { type: "json_schema", json_schema: schema };
+        const json = { type: "json_object" };
         const models: [string, string, object][] = [
           // Thinking off: with it on, both spent every token thinking and wrote no answer.
           ["qwen-3.8-27b", "@cf/qwen/qwen3.8-27b", { response_format: json, chat_template_kwargs: { enable_thinking: false } }],
           ["gemma-4-26b", "@cf/google/gemma-4-26b-a4b-it", { response_format: json, chat_template_kwargs: { enable_thinking: false } }],
           ["deepseek-v4.1-flash", "@cf/deepseek-ai/deepseek-v4.1-flash-1214", { response_format: json, reasoning_effort: "low" }],
-          ["llama-3.3-70b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { response_format: strict }],
         ];
         const failed: string[] = [];
         for (const [name, id, opts] of models) {
