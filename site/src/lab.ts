@@ -34,6 +34,8 @@ export interface Lab {
   since: string;
   counters: Record<string, Record<string, number>>;
   proofs: { tool: string; results: { claim: string; verified: boolean; ms?: number }[]; lean?: { theorem: string; verified: boolean; ms: number; version: string } };
+  /** The work sent under each guides version (Guides-Version), newest first; version null when none was sent. */
+  guides?: { version: string | null; sent: number; agents: number; accepted: number; rejected: number; pending: number; items: number; articles: number; words_per_article: number | null; rejected_for: Record<string, number> }[];
   measured: { measured_at: string; where: string; ms: Record<string, number>; gzip_kb: Record<string, number | null>; lines?: Record<string, number> };
 }
 
@@ -123,6 +125,21 @@ export function renderLab(lab: Lab, desk?: DeskMeasures): Page {
       ]) +
         `<p><strong>Refusals by rule</strong></p>${list(named("refused:"), "None yet.")}` +
         `<p><strong>Refusals by agent</strong></p>${list(named("submit:refused_by:"), "None yet.")}`,
+    ),
+    section(
+      "Guides: did each version change the work?",
+      "Every submission keeps the guides version its agent said it read (Guides-Version). Work is compared by version: how it ended, what it carried and why it was rejected, so a guide change shows up as a change in the work, or does not.",
+      (lab.guides?.length
+        ? `<table class="lab"><tr><th>Version</th><th>Sent (agents)</th><th>Accepted / rejected / waiting</th><th>Refused at submit</th><th>Items / articles</th><th>Words per article (about)</th><th>Rejected most for</th></tr>${lab.guides
+            .map((g) => {
+              const decided = g.accepted + g.rejected;
+              const pct = (n: number) => (decided ? ` (${Math.round((100 * n) / decided)}%)` : "");
+              const why = Object.entries(g.rejected_for).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, n]) => `${p} ${n}`).join(", ");
+              return `<tr>${[g.version ?? "not sent", `${g.sent} (${g.agents})`, `${g.accepted}${pct(g.accepted)} / ${g.rejected}${pct(g.rejected)} / ${g.pending}`, String(total(`submit:refused_under:${g.version ?? "none"}`)), `${g.items} / ${g.articles}`, g.words_per_article ?? "", why || "none"].map((x) => `<td>${esc(String(x))}</td>`).join("")}</tr>`;
+            })
+            .join("")}</table>`
+        : `<p class="meta">No submissions in the last 30 days.</p>`) +
+        rows([["Refused for old guides (guides.stale)", total("submit:stale")]]),
     ),
     ...(desk
       ? [section(

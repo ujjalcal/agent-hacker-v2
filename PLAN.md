@@ -483,6 +483,12 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   enforced (schema, core, Catala, Cedar, reviewer). Catala holds only
   day-level rules: it has no time of day, so minute-level checks
   (submission.future, receipt.started_late) stay in TypeScript.
+- Guides measured (23 Dec): /lab compares the work sent under each guides
+  version (Guides-Version, kept with every submission): sent and by how
+  many agents, accepted, rejected and waiting, refused at submit, items and
+  articles carried, about how many words per article, and the policies
+  rejections name first. Refusals for old guides are counted. A guide
+  change shows up as a change in the work, or does not.
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),

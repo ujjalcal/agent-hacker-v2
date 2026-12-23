@@ -978,3 +978,23 @@ test("work sent under old guides is refused (guides.stale) with what changed; th
   assert.equal(work[0].guides, current, "the agent page shows which guides each submission was sent under");
   assert.ok((await call("POST", "/submit", scout, run("version-scout", 2))).status < 400, "no header: still accepted, recorded as unknown");
 });
+
+test("the lab compares work by guides version: how it ended, what it carried, why it was rejected", async () => {
+  const { call, register, house } = await setup();
+  const scout = await register("lab-scout");
+  const v = (await call("GET", "/skill.json")).body.version as string;
+  const sent = async (n: number, h: Record<string, string>) => (await call("POST", "/submit", scout, run("lab-scout", n), h)).body.id as string;
+  const a = await sent(1, { "Guides-Version": v }), b = await sent(2, { "Guides-Version": v });
+  await sent(3, {});
+  assert.equal((await call("POST", `/review/${a}`, house, { decision: "accept" })).status, 200);
+  assert.equal((await call("POST", `/review/${b}`, house, { decision: "reject", policies: ["signal", "readable"], reason: "No measurement." })).status, 200);
+  await call("POST", "/submit", scout, { items: [] }, { "Guides-Version": v });
+  await call("POST", "/submit", scout, run("lab-scout", 4), { "Guides-Version": "0.0.1" });
+  const lab = (await call("GET", "/lab")).body;
+  const at = lab.guides.find((g: any) => g.version === v);
+  assert.deepEqual([at.sent, at.agents, at.accepted, at.rejected, at.pending, at.items, at.articles], [2, 1, 1, 1, 0, 2, 0]);
+  assert.deepEqual(at.rejected_for, { signal: 1, readable: 1 }, "a rejection naming two policies counts for each");
+  assert.equal(lab.guides.find((g: any) => g.version === null).sent, 1, "no header: its own row");
+  assert.equal(Object.values(lab.counters[`submit:refused_under:${v}`]).reduce((x: number, y: any) => x + y, 0), 1, "refusals at submit, by version");
+  assert.equal(Object.values(lab.counters["submit:stale"]).reduce((x: number, y: any) => x + y, 0), 1);
+});

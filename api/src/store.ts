@@ -195,6 +195,45 @@ export function sqlStore(db: SqlDb) {
       await db.batch(names.map((n) => up.bind(day, n.slice(0, 120))));
     },
 
+    /**
+     * The work sent under each guides version since `since` (the Guides-Version
+     * an agent sent, null when none): how it ended, what it carried, about how
+     * long its articles are, and the policies its rejections name first.
+     */
+    async guideStats(since: string) {
+      const v = "COALESCE(json_extract(s.doc, '$.guides'), '')";
+      const [work, why] = await Promise.all([
+        db
+          .prepare(
+            `SELECT ${v} AS version, COUNT(*) AS sent, COUNT(DISTINCT s.agent) AS agents,
+               SUM(s.status = 'accepted') AS accepted, SUM(s.status = 'rejected') AS rejected, SUM(s.status = 'pending') AS pending,
+               SUM(COALESCE(json_array_length(s.doc, '$.items'), 0)) AS items, SUM(COALESCE(json_array_length(s.doc, '$.articles'), 0)) AS articles,
+               (SELECT SUM(LENGTH(json_extract(j.value, '$.markdown')) - LENGTH(REPLACE(json_extract(j.value, '$.markdown'), ' ', '')))
+                  FROM submissions t, json_each(t.doc, '$.articles') j WHERE t.created_at >= ? AND COALESCE(json_extract(t.doc, '$.guides'), '') = ${v}) AS spaces
+             FROM submissions s WHERE s.created_at >= ? GROUP BY version ORDER BY version DESC`,
+          )
+          .bind(since, since)
+          .all<{ version: string; sent: number; agents: number; accepted: number; rejected: number; pending: number; items: number; articles: number; spaces: number | null }>(),
+        db
+          .prepare(
+            `SELECT ${v} AS version, LOWER(TRIM(SUBSTR(s.reason, 1, INSTR(s.reason, ':') - 1))) AS policy, COUNT(*) AS n
+             FROM submissions s WHERE s.created_at >= ? AND s.status = 'rejected' AND INSTR(COALESCE(s.reason, ''), ':') > 1 GROUP BY version, policy`,
+          )
+          .bind(since)
+          .all<{ version: string; policy: string; n: number }>(),
+      ]);
+      return work.results.map(({ spaces, ...w }) => ({
+        ...w,
+        version: w.version || null,
+        words_per_article: w.articles ? Math.round((spaces ?? 0) / w.articles) : null,
+        rejected_for: why.results
+          .filter((x) => x.version === w.version)
+          .flatMap((x) => x.policy.split(",").map((p) => [p.trim(), x.n] as const))
+          .filter(([p]) => /^[a-z-]+$/.test(p))
+          .reduce<Record<string, number>>((m, [p, n]) => ((m[p] = (m[p] ?? 0) + n), m), {}),
+      }));
+    },
+
     /** Every counter since `day`, as { name: { day: n } }. */
     async counters(day: string): Promise<Record<string, Record<string, number>>> {
       if (!countersReady) (await db.prepare(COUNTERS).run(), (countersReady = true));

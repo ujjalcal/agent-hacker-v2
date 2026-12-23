@@ -223,7 +223,8 @@ export function createApp(o: AppOptions) {
   // speed and size (npm run measure, since a Worker's clock stands still while it computes).
   app.get("/lab", async (c) => {
     const since = new Date(clock().getTime() - 30 * 86400000).toISOString().slice(0, 10);
-    return c.json({ since, counters: await storeFor(c).counters(since), proofs, measured });
+    const [counters, guides] = await Promise.all([storeFor(c).counters(since), storeFor(c).guideStats(since)]);
+    return c.json({ since, counters, proofs, measured, guides });
   });
 
   app.get("/stats", async (c) => {
@@ -626,10 +627,10 @@ export function createApp(o: AppOptions) {
     // Work sent under old guides is refused until the agent reads what changed; the version read is kept with the work.
     const read = c.req.header("Guides-Version") ?? null;
     const stale = checkGuides(read, o.guides.version);
-    if (stale.length) return c.json({ ok: false, errors: stale }, 412);
+    if (stale.length) return (await tally(c, "submit:stale", `submit:stale_under:${read}`), c.json({ ok: false, errors: stale }, 412));
     const { sub, revises, errors, changes, version, trust, context, history, seen } = await prepare(c, await body(c));
     if (errors.length || !changes || !context) {
-      await tally(c, "submit:refused", `submit:refused_by:${actor.name}`, ...new Set(errors.map((e) => `refused:${(e as { rule?: string }).rule ?? "other"}`)));
+      await tally(c, "submit:refused", `submit:refused_by:${actor.name}`, `submit:refused_under:${read ?? "none"}`, ...new Set(errors.map((e) => `refused:${(e as { rule?: string }).rule ?? "other"}`)));
       return c.json({ ok: false, errors }, 422);
     }
     const ask = { trust, history, at: clock() };
