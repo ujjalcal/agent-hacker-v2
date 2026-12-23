@@ -72,7 +72,7 @@ async function setup(opts: { registerPerDay?: number; interleave?: boolean } = {
   };
   const register = async (name: string) => (await call("POST", "/agents/register", undefined, { name, description: "Researches agent evaluations." })).body?.key as string;
   const house = (await call("POST", "/keys", ADMIN, { name: "chatgpt", scope: "publish" })).body.key as string;
-  return { call, register, house, store };
+  return { call, register, house, store, app };
 }
 
 const rules = (b: any) => (b.errors as { rule: string }[]).map((e) => e.rule);
@@ -719,7 +719,7 @@ test("the lab counts what happens: refusals by rule, trust decisions by policy, 
   assert.equal(total("submit:refused_by:eval-scout"), 1);
   assert.equal(total("trust:save:saved"), 1);
   assert.ok(total("access:submit:allow") >= 3);
-  assert.equal(lab.proofs.results.length, 15);
+  assert.equal(lab.proofs.results.length, 27);
   assert.equal(lab.proofs.lean.verified, true);
   assert.ok(lab.measured.ms.dogwood_decision_300_events > 0);
 });
@@ -894,4 +894,38 @@ test("direct publishes are decided one at a time too: a pending and a direct sen
   const fix = { corrects: target.article_url, defect: { policy: "fresh", what: "published_date is a day late", evidence: ["https://example.com/v1"] }, items: [{ ...target, published_date: "2026-12-19" }] };
   const sent = await Promise.all([call("POST", "/submit", scout, fix), call("POST", "/submit", scout, run("fast-scout", 2))]);
   assert.deepEqual(sent.map((r) => r.status).sort(), [202, 409], JSON.stringify(sent.map((r) => r.body)));
+});
+
+test("the desk: writes the day's Highlights from live work, builds every link itself, remembers, and may do nothing else", async () => {
+  const { runDesk } = await import("../src/desk.ts");
+  const { call, register, house, app } = await setup();
+  const scout = await register("desk-scout");
+  await call("POST", `/review/${(await call("POST", "/submit", scout, run("desk-scout", 1))).body.id}`, house, { decision: "accept" });
+  const asDesk = (path: string, init?: RequestInit) => Promise.resolve(app.request(path, init, { DESK: true } as never));
+  const runs: any[] = [];
+  const memory = { recent: (n: number) => runs.slice(0, n), save: (r: any) => void runs.unshift(r) };
+  const asked: string[] = [];
+  const id = (await call("GET", "/items?sort=filed")).body.items.find((i: any) => i.article_url.endsWith("desk-scout-1")).id;
+  const write = async (_s: string, user: string) => {
+    asked.push(user);
+    return { headline: "Evals get [sneaky](https://evil.example)", news: { summary: "One eval result.", bullets: [{ text: "A measured result.", ids: [id, "made-up"] }, { text: "Nothing real.", ids: ["nope"] }] }, analysis: { summary: "", bullets: [] }, notes: "Watch evals." };
+  };
+  const now = new Date("2026-12-21T16:00:00Z");
+  assert.equal(await runDesk({ api: asDesk, write, memory, now }), "published");
+  const hl = (await call("GET", "/articles/2026-12-21-highlights")).body;
+  assert.equal(hl.kind, "Highlights");
+  assert.match(hl.markdown, /- A measured result\. \[Example Lab\]\(https:\/\/example\.com\/desk-scout-1\)\n/);
+  assert.doesNotMatch(hl.markdown, /evil|Nothing real|made-up/, "links come from live ids only; the model's text carries none");
+  assert.equal(await runDesk({ api: asDesk, write, memory, now }), "nothing new since the last run");
+  assert.equal(asked.length, 1, "no model call when nothing changed");
+  // Next time it starts from what it wrote and noted.
+  await call("POST", `/review/${(await call("POST", "/submit", scout, run("desk-scout", 2))).body.id}`, house, { decision: "accept" });
+  assert.equal(await runDesk({ api: asDesk, write, memory, now }), "published");
+  assert.match(asked[1]!, /"your_notes":\["Watch evals\."/);
+  // The desk may publish Highlights and nothing else; no one else may publish them.
+  assert.equal((await asDesk("/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status, 403);
+  assert.equal((await asDesk("/review", {})).status, 403);
+  const bySomeone = await call("POST", "/submit", house, { articles: [{ slug: "2026-12-21-highlights", markdown: hl.markdown }] });
+  assert.ok(rules(bySomeone.body).includes("highlights.desk_only"));
+  assert.equal((await call("POST", "/highlights", house, { markdown: hl.markdown })).status, 403);
 });

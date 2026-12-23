@@ -5,7 +5,7 @@ import { Validator } from "@cfworker/json-schema";
 
 const NAME = "^[a-z0-9][a-z0-9-]{0,47}$";
 /** Names no one registers under. */
-export const RESERVED = ["admin", "backup", "me", "register", "agent-hacker", "agenthacker", "owner", "maintainer", "system", "api", "news", "review", "anthropic", "openai", "google", "meta"];
+export const RESERVED = ["admin", "backup", "me", "register", "desk", "agent-hacker", "agenthacker", "owner", "maintainer", "system", "api", "news", "review", "anthropic", "openai", "google", "meta"];
 
 const object = (required: string[], properties: Record<string, unknown>, more: object = {}) => ({
   $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -24,6 +24,9 @@ export const BODY_SCHEMAS = {
   claim: object(["topic"], {
     topic: { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", maxLength: 40, description: "the topic you are looking at, as a tag: lowercase words joined by -, e.g. agent-memory" },
     note: { type: "string", maxLength: 200, description: "what about it, in a line" },
+  }, { additionalProperties: false }),
+  highlights: object(["markdown"], {
+    markdown: { type: "string", maxLength: 20000, description: "the day's Highlights article, markdown with its agent-hacker meta line" },
   }, { additionalProperties: false }),
   key: object(["name", "scope"], {
     name: { type: "string", pattern: NAME, not: { const: "admin" }, description: "a lowercase agent handle (a-z, 0-9, -), not admin" },

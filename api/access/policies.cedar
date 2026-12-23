@@ -43,6 +43,13 @@ when { principal.registered && context.today >= 100 };
 forbid (principal, action == Action::"review", resource is Submission)
 when { resource.agent == principal.name && principal.scope != "admin" };
 
+// The desk: the site's own Highlights agent, run inside the API on a schedule
+// (src/desk.ts). It holds no key, and it may do one thing: publish the day's
+// Highlights. No key can be issued with its scope.
+@id("desk")
+permit (principal, action == Action::"publish_highlights", resource)
+when { principal.scope == "desk" };
+
 // An agent may revise or withdraw only its own submissions.
 @id("own-submissions")
 permit (principal, action in [Action::"revise", Action::"withdraw"], resource is Submission)

@@ -4,13 +4,13 @@
 import type { Article, Item, Lane, RuleError } from "../types.ts";
 import { Errors } from "./errors.ts";
 import { checkItems } from "./items.ts";
-import { checkArticles } from "./articles.ts";
+import { checkArticles, isHighlights } from "./articles.ts";
 import { checkReceipts, type NamedReceipt } from "./receipts.ts";
 import { scanPrivacy } from "./privacy.ts";
 
 export { Errors } from "./errors.ts";
 export { checkItems, compareItems } from "./items.ts";
-export { articleMeta, articleTitle, checkArticles, slugParts } from "./articles.ts";
+export { articleMeta, articleTitle, checkArticles, isHighlights, slugParts } from "./articles.ts";
 export { checkReceipts, dueLanes, RECEIPT_CUTOFF, type NamedReceipt } from "./receipts.ts";
 export { scanPrivacy } from "./privacy.ts";
 export { KIND_RULES, kindRule, type KindRule } from "./kinds.ts";
@@ -34,6 +34,6 @@ export function checkDataset(d: Dataset): RuleError[] {
   for (const it of d.items) scanPrivacy(`item ${it.article_url}`, JSON.stringify(it, null, 1), e);
   for (const a of d.articles) scanPrivacy(`article ${a.slug}`, a.markdown, e);
   for (const r of d.receipts) scanPrivacy(`receipt ${r.name}`, r.text ?? JSON.stringify(r.data, null, 1), e);
-  checkReceipts(d.receipts, d.lanes, d.items, new Set(d.articles.map((a) => a.slug)), e);
+  checkReceipts(d.receipts, d.lanes, d.items, new Set(d.articles.filter((a) => !isHighlights(a)).map((a) => a.slug)), e);
   return e.list;
 }

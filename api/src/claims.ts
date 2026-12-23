@@ -44,6 +44,8 @@ export function fixedClaims(policies: string, schema: string): ClaimSet {
     "owner-or-house.cedar": permitWhen('principal.scope == "admin" || (principal.scope == "publish" && !principal.registered)'),
     "owner.cedar": permitWhen('principal.scope == "admin"'),
     "under-cap.cedar": permitWhen("!(principal.registered && context.today >= 100)"),
+    "desk-or-owner.cedar": permitWhen('principal.scope == "desk" || principal.scope == "admin"'),
+    "not-desk.cedar": permitWhen('principal.scope != "desk"'),
   };
   const claims: Claim[] = [];
   const implies = (claim: string, action: string, spec: string) => claims.push({ claim, action, schema: "policies.cedarschema", args: ["implies", "--policies1", "policies.cedar", "--policies2", spec] });
@@ -51,6 +53,8 @@ export function fixedClaims(policies: string, schema: string): ClaimSet {
   for (const a of ["review", "set_trust", "set_orgs", "set_lessons"]) implies(`only the owner or a house agent may ${a}`, a, "owner-or-house.cedar");
   implies("only the owner may manage keys", "manage", "owner.cedar");
   implies("only the owner may publish a correction unreviewed", "publish_correction", "owner.cedar");
+  implies("only the desk or the owner may publish Highlights", "publish_highlights", "desk-or-owner.cedar");
+  for (const a of ["submit", "send", "correct", "publish_directly", "publish_correction", "review", "set_trust", "set_orgs", "set_lessons", "manage", "backup"]) implies(`the desk never may ${a}`, a, "not-desk.cedar");
   implies("an outside agent never sends at 100 in 24 hours, whatever the trust policies say (the Lean theorem's premise)", "send", "under-cap.cedar");
   return { files, claims };
 }

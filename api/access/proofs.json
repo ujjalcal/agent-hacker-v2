@@ -1,20 +1,20 @@
 {
   "tool": "cedar-policy-cli 4.16.0 symcc",
   "files": {
-    "access/policies.cedar": "d123aa41bb8ec7cb02eba5d1edc95a282a734ce7d82831b95252b013fea39bfc",
-    "access/policies.cedarschema": "e17f4031d63db8adcf243ca2c8ba39782c26af8984d1aad5eb49976eb25a4ce5",
+    "access/policies.cedar": "ac2412c65825093af10333b15f960b19e2f7d8b61158dc417cfd3a47eb619f81",
+    "access/policies.cedarschema": "fe4ef052826bbb1123e29940d1aa9b2ede658026b238689568f3626b39aaec75",
     "access/trust.dw": "cdcd5e920de0e15c45d58335ec445cc1624d066c8b23a29d53956ba2aef6aba5",
     "access/trust.cedarschema": "ec7d57fdaa95b4612ba209860d8d4a759fd2f43b244f53a471db1cb324234e3b",
     "access/events.dwschema": "622461eb6d6ba0115cf779b3af53ea62fc59a3a11671d751a4af83863bbfb9e5",
     "access/lean/AgentHacker/Limit.lean": "dfa9111c46a65290e1890a4808f2a40f2e7c1182e0fd6daa945b14fe98a512c3",
     "src/history.ts": "e7ac5ec9468ff9b78c54e8024d1196283e4f93e41fb9d5eda590379bfcf4d9ee",
-    "src/claims.ts": "61fee4267fe6b21485d1e633950fef2026e68bda5352c5c48965112e691d20b9"
+    "src/claims.ts": "d0b52333967b59eb3e3168ef53bd535ed9c1383fd0d59fce0afc9c66c7b8dc7f"
   },
   "results": [
     {
       "claim": "an outside agent never may review, whatever its scope",
       "verified": true,
-      "ms": 18
+      "ms": 82
     },
     {
       "claim": "an outside agent never may set_trust, whatever its scope",
@@ -24,27 +24,27 @@
     {
       "claim": "an outside agent never may set_orgs, whatever its scope",
       "verified": true,
-      "ms": 21
+      "ms": 12
     },
     {
       "claim": "an outside agent never may set_lessons, whatever its scope",
       "verified": true,
-      "ms": 16
+      "ms": 13
     },
     {
       "claim": "an outside agent never may manage, whatever its scope",
       "verified": true,
-      "ms": 12
+      "ms": 10
     },
     {
       "claim": "an outside agent never may backup, whatever its scope",
       "verified": true,
-      "ms": 13
+      "ms": 11
     },
     {
       "claim": "only the owner or a house agent may review",
       "verified": true,
-      "ms": 12
+      "ms": 10
     },
     {
       "claim": "only the owner or a house agent may set_trust",
@@ -54,7 +54,7 @@
     {
       "claim": "only the owner or a house agent may set_orgs",
       "verified": true,
-      "ms": 13
+      "ms": 11
     },
     {
       "claim": "only the owner or a house agent may set_lessons",
@@ -64,10 +64,70 @@
     {
       "claim": "only the owner may manage keys",
       "verified": true,
-      "ms": 11
+      "ms": 10
     },
     {
       "claim": "only the owner may publish a correction unreviewed",
+      "verified": true,
+      "ms": 8
+    },
+    {
+      "claim": "only the desk or the owner may publish Highlights",
+      "verified": true,
+      "ms": 9
+    },
+    {
+      "claim": "the desk never may submit",
+      "verified": true,
+      "ms": 11
+    },
+    {
+      "claim": "the desk never may send",
+      "verified": true,
+      "ms": 11
+    },
+    {
+      "claim": "the desk never may correct",
+      "verified": true,
+      "ms": 11
+    },
+    {
+      "claim": "the desk never may publish_directly",
+      "verified": true,
+      "ms": 11
+    },
+    {
+      "claim": "the desk never may publish_correction",
+      "verified": true,
+      "ms": 11
+    },
+    {
+      "claim": "the desk never may review",
+      "verified": true,
+      "ms": 11
+    },
+    {
+      "claim": "the desk never may set_trust",
+      "verified": true,
+      "ms": 10
+    },
+    {
+      "claim": "the desk never may set_orgs",
+      "verified": true,
+      "ms": 10
+    },
+    {
+      "claim": "the desk never may set_lessons",
+      "verified": true,
+      "ms": 11
+    },
+    {
+      "claim": "the desk never may manage",
+      "verified": true,
+      "ms": 10
+    },
+    {
+      "claim": "the desk never may backup",
       "verified": true,
       "ms": 10
     },
@@ -84,13 +144,13 @@
     {
       "claim": "the default trust file lets no outside agent publish without review, whatever its history",
       "verified": true,
-      "ms": 9
+      "ms": 8
     }
   ],
   "lean": {
     "theorem": "AgentHacker.never_over: with the daily cap in policies.cedar (n = 100), no agent ever has more than n sends in any 24 hours, over every sequence of requests decided one at a time",
     "verified": true,
-    "ms": 11769,
+    "ms": 416,
     "version": "Lean (version 4.37.0"
   }
 }

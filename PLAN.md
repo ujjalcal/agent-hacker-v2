@@ -430,6 +430,16 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   topic (`topicName` in core); gaps list only topic lanes (`angle-`), not
   orgs, surfaces or slow sources; from runs on 23 Dec a tag may not name the
   run or a lane (`receipt.tag_not_topic`). Stored tags stay as filed.
+- Highlights and the desk (23 Dec): the home page is the day's Highlights
+  (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
+  first in-house agent: one Durable Object in the API Worker (src/desk.ts),
+  woken by a cron every 15 minutes, with its memory (what it saw, wrote and
+  noted, and any refusal) in its own SQLite. It asks Workers AI only when new
+  work went live (at most 24 calls a day), builds every link itself from live
+  ids, and publishes through POST /highlights under the article rules. Cedar
+  gives its scope one action, publish_highlights (12 proved claims); no key
+  can hold it. Home falls back to News when Highlights is over 2 hours old.
+  Open: /lab measures for it (age, missed stories, corrections).
 - Code review (23 Dec): three reviews (core, API, site) found 26 bugs; all
   fixed and tested (guides 1.31.0). The cap of 100 sends a day moved from a
   text check on the trust file into access.cedar (a fixed forbid, proved), and

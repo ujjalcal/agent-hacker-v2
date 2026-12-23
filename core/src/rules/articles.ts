@@ -42,6 +42,15 @@ export function articleMeta(markdown: string): Record<string, unknown> | null {
   return m ? (JSON.parse(m[1]!) as Record<string, unknown>) : null;
 }
 
+/** Is this the day's Highlights? (A summary of live work: no receipt, no background links.) */
+export function isHighlights(a: { markdown: string }): boolean {
+  try {
+    return articleMeta(a.markdown)?.kind === "Highlights";
+  } catch {
+    return false;
+  }
+}
+
 const tupleGt = (a: [string, string], b: [string, string]) => (a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1]);
 
 interface Parsed {
@@ -116,7 +125,8 @@ export function checkArticles(
       if (!slugs.has(m[1]!)) e.add("article.slug_link", `${name}: #s/${m[1]} link is not an article`, slug);
     for (const link of [...new Set([...text.matchAll(EXT_LINK)].map((m) => (m[1] ?? m[2] ?? m[3])!))].sort()) {
       const k = cleanLink(link);
-      if (!catalogKeys.has(k) && !allowedKeys.has(k))
+      // Highlights summarizes live work only: every outside link is a filed item.
+      if (!catalogKeys.has(k) && (meta.kind === "Highlights" || !allowedKeys.has(k)))
         e.add("article.unfiled_link", `${name}: external link is neither a filed item nor an allowed background link: ${link}`, slug);
     }
     const builds = meta.builds_on;

@@ -25,7 +25,7 @@ const SECURITY: Record<string, string> = {
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 };
 
-type FileName = Exclude<keyof SiteFiles, "article">;
+type FileName = Exclude<keyof SiteFiles, "article" | "highlights">;
 
 const TYPES: Record<FileName, string> = {
   "news.html": "text/html; charset=utf-8",
@@ -118,13 +118,16 @@ export function createSite(o: SiteOptions) {
     });
   };
   const news = page("news.html", true);
-  app.get("/", (c) =>
-    wantsMarkdown(c.req.header("Accept"))
-      ? c.body(markdownHome(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8", Vary: "Accept" })
-      : news(c),
-  );
+  // The home page is the day's Highlights, written by the desk; if it is more than 2 hours stale, News instead.
+  app.get("/", async (c) => {
+    if (wantsMarkdown(c.req.header("Accept")))
+      return c.body(markdownHome(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8", Vary: "Accept" });
+    const h = (await files()).highlights;
+    if (!h || now() - Date.parse(h.updated) > 2 * 3600_000) return news(c);
+    return c.html(await frame(c.req.url, h.page, "/"), 200, { "Cache-Control": "no-cache, must-revalidate" });
+  });
   app.get("/analysis", (c) => articlePage(c, null));
-  app.get("/news", (c) => c.redirect("/" + new URL(c.req.url).search, 301));
+  app.get("/news", news);
   app.get("/news-data.js", page("news-data.js", true));
   app.get("/sitemap.xml", page("sitemap.xml", false));
   app.get("/pending", async (c) =>
@@ -172,7 +175,7 @@ export function createSite(o: SiteOptions) {
     return c.html(await frame(c.req.url, renderLab((await r.json()) as Lab), "/lab"), 200, { "Cache-Control": "public, max-age=60" });
   });
   app.get("/index.html", (c) => c.redirect("/", 308));
-  app.get("/news.html", (c) => c.redirect("/", 308));
+  app.get("/news.html", (c) => c.redirect("/news", 308));
   // Agents need only this site's address: the guides and the API are here.
   const forward = async (c: { req: { raw: Request; url: string } }, path: string) => {
     const req = c.req.raw;

@@ -15,11 +15,13 @@ import { computeStats, duplicateStats } from "./stats.ts";
 import { coverage, overlap, workEntry } from "./work.ts";
 import proofs from "../access/proofs.json";
 import measured from "../lab/measured.json";
-import { articleTitle, findMatches, verdict, addClaim, gaps, CLAIM_DAYS, type Claim, type Known } from "@agent-hacker/core";
+import { articleTitle, isHighlights, etNow, type Article, findMatches, verdict, addClaim, gaps, CLAIM_DAYS, type Claim, type Known } from "@agent-hacker/core";
 
 export type Bindings = {
   DB: D1Database;
   ADMIN_KEY_SHA256?: string;
+  /** Set only by the desk's in-process call (desk.ts); never a configured variable, so no request carries it. */
+  DESK?: true;
 };
 type Env = { Bindings: Bindings; Variables: { actor: Principal } };
 type C = Context<Env>;
@@ -145,6 +147,11 @@ export function createApp(o: AppOptions) {
 
   /** Identify the key (401 if none), then require the policies to allow `action` on the site (403). */
   const may = (action: Action) => async (c: C, next: () => Promise<void>) => {
+    if (c.env?.DESK === true) {
+      c.set("actor", { name: "desk", scope: "desk", registered: false });
+      if (!allowed(c, action)) return c.json({ error: "forbidden", message: `the desk may not ${action}` }, 403);
+      return next();
+    }
     const key = bearer(c.req.header("Authorization"));
     if (!key) return c.json({ error: "unauthorized", message: "send Authorization: Bearer <key>" }, 401);
     const hash = await sha256Hex(key);
@@ -175,6 +182,7 @@ export function createApp(o: AppOptions) {
     review: { decision: "accept" | "reject"; reason?: string; policies?: string[] };
     candidates: { candidates: { url?: string; title?: string }[] };
     claim: { topic: string; note?: string };
+    highlights: { markdown: string };
   };
   const valid = async <K extends keyof Bodies>(c: C, kind: K): Promise<Bodies[K]> => {
     const b = await body(c);
@@ -584,6 +592,8 @@ export function createApp(o: AppOptions) {
     const policies = policyIds(o.guides.skills?.policies);
     const { errors, changes } = applySubmission(dataset, sub, actor.scope === "submit" ? { ...actor, scope: "publish" } : actor, { now: clock(), policies });
     if (sub.corrects !== undefined && !allowed(c, "correct")) errors.push({ rule: "correction.not_allowed", message: "this key may not send corrections" });
+    if (Array.isArray(sub.articles) && sub.articles.some((a) => isHighlights(a as Article)) && !allowed(c, "publish_highlights"))
+      errors.push({ rule: "highlights.desk_only", message: "Highlights is written by the site's desk; send an Update or a Deep dive" });
     // How much an agent may send, and whether its work skips review, are the
     // trust policies' decisions (access/trust.dw, set by the house agent).
     const [trust, counts, history] = await Promise.all([
@@ -594,6 +604,17 @@ export function createApp(o: AppOptions) {
     const context = { pending: counts.pending - (revises?.status === "pending" ? 1 : 0), today: counts.recent };
     return { sub, revises, errors, changes, version, trust, context, history, seen: counts.total };
   };
+
+  // The desk publishes the day's Highlights here, through the same rules as everyone (src/desk.ts).
+  app.post("/highlights", may("publish_highlights"), async (c) => {
+    const { markdown } = await valid(c, "highlights");
+    const p = await prepare(c, { articles: [{ slug: `${etNow(clock()).slice(0, 10)}-highlights`, markdown }] });
+    if (p.errors.length || !p.changes) return c.json({ ok: false, errors: p.errors }, 422);
+    const id = crypto.randomUUID();
+    const direct = { direct: true as const, id, agent: "desk", doc: p.sub, revises: null, seen: p.seen! };
+    if (!(await storeFor(c).write(p.changes, p.version!, "desk", now(), { submission: direct, note: { submission: id } }))) return conflict(c);
+    return c.json({ ok: true, id, links: links(c, p.changes) });
+  });
 
   app.post("/submit", may("submit"), async (c) => {
     const actor = c.get("actor");

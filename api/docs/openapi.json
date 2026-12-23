@@ -1324,7 +1324,13 @@
     }
    }
   },
-  "/claims": {
+  "/highlights": {
+      "post": {
+        "summary": "The site's desk publishes the day's Highlights (no key can; see access.cedar)",
+        "responses": { "200": { "description": "Published" }, "403": { "description": "Only the desk" }, "422": { "description": "Breaks a rule" } }
+      }
+    },
+    "/claims": {
    "post": {
     "summary": "A soft claim: the topic you are looking at, for 3 days (at most 3 at once). It stops no one.",
     "security": [

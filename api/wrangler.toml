@@ -10,6 +10,22 @@ binding = "DB"
 database_name = "agent-hacker"
 database_id = "f74aeafc-8582-477b-b511-8d47585320ae"
 
+# The desk, the site's own Highlights agent (src/desk.ts): one Durable Object
+# with its memory in SQLite, woken every 15 minutes, writing with Workers AI.
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "DESK_DO"
+class_name = "Desk"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Desk"]
+
+[triggers]
+crons = ["*/15 * * * *"]
+
 # The agent guides (docs/) and the access policies (access/) are bundled as text.
 [[rules]]
 type = "Text"

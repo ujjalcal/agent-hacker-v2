@@ -32,11 +32,13 @@ export interface SiteFiles {
   "sitemap.xml": string;
   /** The home page (slug null: the newest) or an article's own page (/s/<slug>) in a view, or null if there is none. */
   article: (slug: string | null, view?: string) => string | null;
+  /** The newest Highlights (the home page), with when it was last updated, or null. */
+  highlights: { updated: string; page: { title: string; lede: string; body: string } } | null;
 }
 
 /** The home page's tabs: which articles Prev/Next step through. */
 const VIEWS: Record<string, [string, (kind: string) => boolean]> = {
-  latest: ["Latest", () => true],
+  latest: ["Latest", (k) => k !== "Highlights"],
   updates: ["Updates", (k) => k === "Update" || k === "Daily"],
   deepdive: ["Deep dives", (k) => k === "Deep dive"],
   weekly: ["Weekly", (k) => k === "Weekly"],
@@ -134,7 +136,7 @@ export function renderSite(data: SiteData, t: Templates, now = Date.now()): Site
     .slice(0, 5)
     .map(([r]) => r);
   const li = recent
-    .map((r) => `<li><a href="/?sort=added#${cardId(r)}">${esc(r.tab_title)}</a><span class="rmeta">${esc(org(r.org).name)} · ${esc(r.doc_type)} · ${fmtDate(r.published_date)}</span></li>`)
+    .map((r) => `<li><a href="/news?sort=added#${cardId(r)}">${esc(r.tab_title)}</a><span class="rmeta">${esc(org(r.org).name)} · ${esc(r.doc_type)} · ${fmtDate(r.published_date)}</span></li>`)
     .join("");
   let n = 0;
   text = text.replace(/(<ul id="recentList">)[\s\S]*?(<\/ul>)/g, (_m, a: string, b: string) => (n++, a + li + b));
@@ -190,9 +192,17 @@ export function renderSite(data: SiteData, t: Templates, now = Date.now()): Site
     "sitemap.xml":
       '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
       `<url><loc>{{SITE}}/</loc><lastmod>${ref}</lastmod></url>\n` +
+      `<url><loc>{{SITE}}/news</loc><lastmod>${ref}</lastmod></url>\n` +
       `<url><loc>{{SITE}}/analysis</loc><lastmod>${ref}</lastmod></url>\n` +
       synths.map((s) => `<url><loc>{{SITE}}/s/${s.slug}</loc><lastmod>${s.fileDate}</lastmod></url>\n`).join("") +
       "</urlset>\n",
     article,
+    highlights: (() => {
+      const h = synths.filter((s) => s.kind === "Highlights").sort((a, b) => cmp(b.slug, a.slug))[0];
+      const updated = h && data.articles.find((a) => a.slug === h.slug)?.review?.decided_at;
+      if (!h || !updated) return null;
+      const body = h.body.replaceAll('href="#s/', 'href="/s/') + '\n<p class="allnews"><a href="/news">All news &rarr;</a> &middot; <a href="/analysis">All analysis &rarr;</a></p>';
+      return { updated, page: { title: h.title, lede: `Highlights · ${h.date}. The last 24 hours, written by the site's desk from live items and articles.`, body } };
+    })(),
   };
 }

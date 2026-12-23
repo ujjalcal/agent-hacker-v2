@@ -132,7 +132,9 @@ test("every article kind has one rule entry, and the kind table drives the rules
   assert.ok(rules(art("2026-12-20-1200", "Deep dive")).some((x) => x.rule === "article.kind_shape"));
   assert.ok(!rules(art("2026-12-20-1200-topic", "Deep dive")).some((x) => x.rule.startsWith("article.kind")));
   const unknown = rules(art("2026-12-20-1200", "Monthly")).find((x) => x.rule === "article.kind");
-  assert.ok(unknown?.message.endsWith("not Update/Deep dive/Weekly/Daily"));
+  assert.ok(unknown?.message.endsWith("not Update/Deep dive/Weekly/Daily/Highlights"));
+  assert.ok(!rules(art("2026-12-20-highlights", "Highlights")).some((x) => x.rule.startsWith("article.kind")));
+  assert.ok(rules(art("2026-12-20-1200-highlights", "Highlights")).some((x) => x.rule === "article.kind_shape"));
   // Style is judged at review, not here: a long headline and a long paragraph pass the rules.
   const long = { slug: "2026-12-20-1200-topic", markdown: art("2026-12-20-1200-topic", "Deep dive").markdown.replace("# Two Words", "# A Much Longer Headline Than Six Words: Really").replace("Body.", "word ".repeat(200)) };
   assert.deepEqual(rules(long), []);
@@ -282,4 +284,17 @@ test("review fixes: links in every markdown form, one source once, slugs without
   assert.equal(checkOrgs([{ name: "Acme", kind: "company", industry: "Security" }, { name: "Acme", kind: "lab" }]).length, 1);
   assert.ok(run([item({ article_url: "https://arxiv.org/html/2604.22750v3", published_date: "2026-12-10", filed_date: "2026-12-23T10:00" })]).includes("item.arxiv_month"));
   assert.notEqual(linkKey("https://notarxiv.org/abs/2301.01234"), linkKey("https://arxiv.org/abs/2301.01234"));
+});
+
+test("Highlights: links only to filed items (no background links), and needs no receipt", async () => {
+  const { checkArticles, Errors } = await import("../src/index.ts");
+  const hl = (body: string) => ({ slug: "2026-12-22-highlights", markdown: `# Today\n<!-- agent-hacker ${JSON.stringify({ kind: "Highlights", date: "x", point: "P.", meta: "Based on 1 item", builds_on: [] })} -->\n\n${body}\n` });
+  const rules = (a: ReturnType<typeof hl>) => {
+    const e = new Errors();
+    checkArticles([a], [item()], new Set(["https://bg.example/a"]), e);
+    return e.list.map((x) => x.rule);
+  };
+  assert.deepEqual(rules(hl("- [A thing](https://example.com/post)")), []);
+  assert.ok(rules(hl("- [Background](https://bg.example/a)")).includes("article.unfiled_link"));
+  assert.ok(!checkDataset({ items: [], articles: [hl("No links.")], receipts: [], lanes: [], backgroundLinks: new Set() }).some((x) => x.rule === "article.no_receipt"));
 });

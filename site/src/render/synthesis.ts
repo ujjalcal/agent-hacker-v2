@@ -145,7 +145,7 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
   const point = typeof meta["point"] === "string" ? meta["point"] : "";
   const label = point.startsWith("Hypothesis:") ? "Hypothesis \u00b7 " : point.startsWith("Proposal:") ? "Proposal \u00b7 " : "";
   let metaHtml = esc(String(meta["meta"]), false);
-  if (links.length) metaHtml = metaHtml.replace(/(Based on \d+ (?:cited )?items?)/, (m) => `<a href="/?s=${a.slug}">${m}</a>`);
+  if (links.length) metaHtml = metaHtml.replace(/(Based on \d+ (?:cited )?items?)/, (m) => `<a href="/news?s=${a.slug}">${m}</a>`);
   const parts = [`<p class="synth-meta">${a.by ? `${byline(a.by)} · ` : ""}${label}${metaHtml}${a.review ? reviewLine(a.slug, a.review) : ""}</p>`];
   for (const [heading, entries] of blocks) {
     let cls = "intro-list";

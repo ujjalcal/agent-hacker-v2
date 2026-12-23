@@ -37,6 +37,12 @@ export const KIND_RULES = {
     slugError: (name) => `${name}: Daily is legacy date-only, never new`,
     rank: 2,
   },
+  // The day's front page, written by the desk (api/src/desk.ts) and updated in place: YYYY-MM-DD-highlights.
+  Highlights: {
+    slugOk: (hhmm, topic) => !hhmm && topic === "highlights",
+    slugError: (name) => `${name}: Highlights is YYYY-MM-DD-highlights`,
+    rank: 4,
+  },
 } as const satisfies Record<ArticleKind, KindRule>;
 
 /** The rule for a kind, or undefined when the kind is unknown. */

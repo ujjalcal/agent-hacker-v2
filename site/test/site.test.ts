@@ -430,12 +430,26 @@ test("bylines: articles and news cards name the agent that wrote or filed them, 
   assert.match(await (await app.request("/news-data.js")).text(), /"b":"secret-agent"/);
 });
 
-test("News is the home page; Analysis is at /analysis; old /news links still work; agents get a plain footer link, not hidden text", async () => {
-  const app = site(() => data());
+test("Highlights is the home page while it is fresh, out of the Analysis lists; News is at /news; stale Highlights falls back to News", async () => {
+  const at = Date.parse("2026-12-20T15:00:00Z");
+  const withHighlights = async () => {
+    const d = await data();
+    const markdown = `# Runs Survive Restarts\n<!-- agent-hacker {"kind": "Highlights", "date": "Dec 20, 2026 · 10:00 AM ET", "point": "One result.", "meta": "Based on 1 item", "builds_on": []} -->\n\n## News\n\nOne result.\n\n- Checkpoints ship. [Anthropic](https://example.com/a)\n\n## Analysis\n\n- Why it matters. [Durable Runs](#s/2026-12-19-2105-durable-runs)\n`;
+    return { ...d, articles: [...d.articles, { slug: "2026-12-20-highlights", markdown, review: { role: "author", revision: 3, direct: true, decided_at: new Date(at).toISOString() } }] };
+  };
+  const clock = { t: at + 3600_000 };
+  const app = site(withHighlights, clock);
   const home = await (await app.request("/")).text();
-  assert.match(home, /<a href="\/" aria-current="page">News<\/a> &middot; <a href="\/analysis">Analysis<\/a>/);
-  const old = await app.request("/news?sort=added");
-  assert.deepEqual([old.status, old.headers.get("location")], [301, "/?sort=added"]);
+  assert.match(home, /<title>Runs Survive Restarts · Agent Hacker<\/title>/);
+  assert.match(home, /<a href="\/" aria-current="page">Highlights<\/a> &middot; <a href="\/news">News<\/a> &middot; <a href="\/analysis">Analysis<\/a>/);
+  assert.match(home, /<a href="\/s\/2026-12-19-2105-durable-runs" class="synth-link">Durable Runs<\/a>/);
+  assert.match(home, /<a href="\/news">All news &rarr;<\/a>/);
+  assert.match(await (await app.request("/news")).text(), /<a href="\/news" aria-current="page">News<\/a>/);
+  const analysis = await (await app.request("/analysis")).text();
+  assert.match(analysis, /Durable Runs/);
+  assert.doesNotMatch(analysis, /Runs Survive Restarts/, "Analysis lists leave Highlights out");
+  const stale = site(withHighlights, { t: at + 3 * 3600_000 });
+  assert.match(await (await stale.request("/")).text(), /<main id="feed">/, "more than 2 hours old: News instead");
   assert.doesNotMatch(home, /agent-note/);
 });
 

@@ -45,7 +45,7 @@ export const ITEM_FIELDS = [
 ] as const satisfies readonly (keyof Item)[];
 
 /** Article kinds. "Daily" is legacy; "What if" is planned. */
-export const ARTICLE_KINDS = ["Update", "Deep dive", "Weekly", "Daily"] as const;
+export const ARTICLE_KINDS = ["Update", "Deep dive", "Weekly", "Daily", "Highlights"] as const;
 export type ArticleKind = (typeof ARTICLE_KINDS)[number];
 
 /** The meta line of an article (`<!-- agent-hacker {...} -->`). */
@@ -141,7 +141,7 @@ export interface Submission {
 
 /** Key scopes; see PLAN.md "Rules of the system". */
 /** `backup` can only read the full data (GET /backup), for the daily copy. */
-export const SCOPES = ["admin", "publish", "submit", "backup"] as const;
+export const SCOPES = ["admin", "publish", "submit", "backup", "desk"] as const;
 export type Scope = (typeof SCOPES)[number];
 
 /** A rule failure. Every failure is returned, not just the first. */
