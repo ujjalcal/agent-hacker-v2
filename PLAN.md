@@ -500,6 +500,17 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   a test runs the case it covers on the real API (two waiting, both
   accepted: the second is refused). Not proved: the TypeScript itself;
   the editorial policies (judged, not provable).
+- Link matching, bug hunt (23 Dec, guides 1.39.0): Meta's code-proof
+  breeze lane cannot model it (its language has integers and arrays, no
+  strings), so its method was applied directly: properties, a
+  counterexample hunt on the real code, then a check against the 1,240
+  live items and the refusal counts. Fixed what real callers reach: the
+  citation check used a second, narrower normalizer (cleanLink) than
+  duplicates (linkKey), so a filed item cited as www or with a slash was
+  refused; now one key everywhere, cleanLink deleted. GitHub owner/repo
+  now match in any case (17 live GitHub links have capitals). Kept on
+  purpose and tested: fragments and .pdf merge, short links (youtu.be)
+  are not resolved; no live item reaches them.
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),

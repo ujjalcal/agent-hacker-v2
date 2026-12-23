@@ -2,7 +2,7 @@
 // filled into templates/), their data files and the sitemap.
 
 import { DOC_TYPES, orgIndex, type Org, type OrgInfo, type PublicItem } from "@agent-hacker/core";
-import { cleanLink } from "@agent-hacker/core";
+import { linkKey } from "@agent-hacker/core";
 import { byline, correctedText, loadSyntheses, type Correction, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
 import { addDays, cmpTuple, esc, fmtDate } from "./html.ts";
 
@@ -51,13 +51,13 @@ const cardId = (r: PublicItem) => "card-" + r.id;
 const byPublished = (a: PublicItem, b: PublicItem) => cmp(b.published_date, a.published_date) || cmp(a.article_url, b.article_url);
 
 function citations(items: readonly PublicItem[], synths: readonly ParsedSynth[]) {
-  const byKey = new Map(items.map((r) => [cleanLink(r.article_url), r.article_url]));
+  const byKey = new Map(items.map((r) => [linkKey(r.article_url), r.article_url]));
   const citedMap: Record<string, { title: string; urls: string[] }> = {};
   const citedBy = new Map<string, [string, string][]>();
   for (const s of synths) {
     const urls: string[] = [];
     for (const link of s.links) {
-      const u = byKey.get(cleanLink(link));
+      const u = byKey.get(linkKey(link));
       if (u && !urls.includes(u)) urls.push(u);
     }
     if (urls.length) {

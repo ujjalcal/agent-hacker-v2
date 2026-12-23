@@ -358,3 +358,25 @@ test("guides.stale: work sent under older guides is refused; versions compare as
   assert.deepEqual(checkGuides("1.11.0", "1.10.0"), [], "ahead is not stale");
   assert.deepEqual(checkGuides(null, "1.10.0"), []);
 });
+
+test("one link, one key (linkKey): the cases a breeze-style counterexample hunt tried, as the code decides them", async () => {
+  const { linkKey, checkDataset: check } = await import("../src/index.ts");
+  const same = (a: string, b: string) => linkKey(a) === linkKey(b);
+  for (const [a, b] of [
+    ["HTTPS://WWW.Example.com/a/?utm_source=x#top", "https://example.com/a"],
+    ["https://arxiv.org/pdf/2612.01234v2.pdf", "https://arxiv.org/abs/2612.01234"],
+    ["https://export.arxiv.org/abs/2612.01234", "https://arxiv.org/abs/2612.01234"],
+    ["https://github.com/Meta/Repo", "https://github.com/meta/repo"],
+    ["https://github.com/Meta/Repo/blob/main/README.md", "https://github.com/meta/repo/blob/main/README.md"],
+  ]) assert.ok(same(a!, b!), `${a} and ${b} are one item`);
+  assert.ok(!same("https://github.com/o/r/blob/main/A.md", "https://github.com/o/r/blob/main/a.md"), "file paths in a repo keep their case");
+  // Known limits, kept on purpose (no live item reaches them): these merge two works, or miss one written another way.
+  assert.ok(same("https://example.com/#/paper/1", "https://example.com/#/paper/2"), "fragments are dropped, hash routes too");
+  assert.ok(same("https://example.com/report", "https://example.com/report.pdf"), "a .pdf is its page");
+  assert.ok(!same("https://youtu.be/x1", "https://www.youtube.com/watch?v=x1"), "short links are not resolved");
+  // A citation matches a filed item exactly as duplicates do.
+  const item = { tab_title: "T", article_url: "https://example.com/post", summary: "s", org: "Others/x", doc_type: "Blog", published_date: "2026-12-20", filed_date: "2026-12-20T10:00", filed_by: "a" } as never;
+  const cite = (link: string) => check({ items: [item], articles: [{ slug: "2026-12-20-1100-x", markdown: `# X\n<!-- agent-hacker {"kind": "Update", "date": "Dec 20, 2026", "point": "p", "meta": "Based on 1 item", "builds_on": []} -->\n\n- A claim. [Src](${link})\n` }], receipts: [], lanes: [], backgroundLinks: new Set() }).some((e) => e.rule === "article.unfiled_link");
+  assert.equal(cite("https://www.example.com/post/"), false, "the filed item, written another way");
+  assert.equal(cite("https://example.com/other"), true);
+});

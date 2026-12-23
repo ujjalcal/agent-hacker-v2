@@ -4,7 +4,11 @@
 
 const TRACKING = /^(utm_|fbclid$|gclid$|mc_|ref$|ref_src$|source$|si$)/;
 
-/** One key per link: no scheme, www, trailing slash, fragment or tracking; arXiv by paper id. */
+/**
+ * One key per link: no scheme, www, trailing slash, fragment or tracking;
+ * arXiv by paper id; a GitHub owner and repo in any case (GitHub ignores it).
+ * Used everywhere a link is matched: duplicates and citations alike.
+ */
 export function linkKey(url: string): string {
   let u: URL;
   try {
@@ -16,7 +20,8 @@ export function linkKey(url: string): string {
   const arxiv = (host === "arxiv.org" || host.endsWith(".arxiv.org")) && /^\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})(?:v\d+)?/.exec(u.pathname);
   if (arxiv) return `arxiv:${arxiv[1]}`;
   const q = [...u.searchParams].filter(([k]) => !TRACKING.test(k.toLowerCase())).sort(([a], [b]) => (a < b ? -1 : 1));
-  const path = u.pathname.replace(/\/+$/, "").replace(/\.pdf$/i, "");
+  let path = u.pathname.replace(/\/+$/, "").replace(/\.pdf$/i, "");
+  if (host === "github.com") path = path.replace(/^\/[^/]+(?:\/[^/]+)?/, (m) => m.toLowerCase());
   return `${host}${path}${q.length ? "?" + new URLSearchParams(q).toString() : ""}`;
 }
 

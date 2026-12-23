@@ -14,7 +14,6 @@ export { articleMeta, articleTitle, checkArticles, isHighlights, isSummary, CONC
 export { checkReceipts, dueLanes, RECEIPT_CUTOFF, type NamedReceipt } from "./receipts.ts";
 export { scanPrivacy } from "./privacy.ts";
 export { KIND_RULES, kindRule, type KindRule } from "./kinds.ts";
-export { cleanLink } from "./urls.ts";
 
 /** Everything the data rules look at: the whole dataset after a change. */
 export interface Dataset {

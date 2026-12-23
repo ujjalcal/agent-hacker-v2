@@ -5,7 +5,7 @@
 import { ARTICLE_KINDS, type Article, type Item } from "../types.ts";
 import { kindRule } from "./kinds.ts";
 import type { Errors } from "./errors.ts";
-import { cleanLink } from "./urls.ts";
+import { linkKey } from "../match.ts";
 
 const cut = (s: string, n: number): string => [...s].slice(0, n).join("");
 
@@ -125,15 +125,15 @@ export function checkArticles(
       e.add("article.since_last", `${name}: Since published must be the last section`, a.slug);
   }
 
-  const catalogKeys = new Set(items.map((r) => cleanLink(r.article_url)));
-  const allowedKeys = new Set([...backgroundLinks].map(cleanLink));
+  const catalogKeys = new Set(items.map((r) => linkKey(r.article_url)));
+  const allowedKeys = new Set([...backgroundLinks].map(linkKey));
   for (const [slug, { meta, parts, text }] of parsed) {
     const name = `article ${slug}`;
     const stamp: [string, string] = [parts.date, parts.hhmm ?? "9999"];
     for (const m of text.matchAll(SLUG_LINK))
       if (!slugs.has(m[1]!)) e.add("article.slug_link", `${name}: #s/${m[1]} link is not an article`, slug);
     for (const link of [...new Set([...text.matchAll(EXT_LINK)].map((m) => (m[1] ?? m[2] ?? m[3])!))].sort()) {
-      const k = cleanLink(link);
+      const k = linkKey(link);
       // Highlights and Conclusions summarize live work only: every outside link is a filed item.
       if (!catalogKeys.has(k) && (meta.kind === "Highlights" || meta.kind === "Conclusion" || !allowedKeys.has(k)))
         e.add("article.unfiled_link", `${name}: external link is neither a filed item nor an allowed background link: ${link}`, slug);

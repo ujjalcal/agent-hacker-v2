@@ -1,7 +1,7 @@
 // The lab: Agent Hacker is also a test bed for rules technologies. For each
 // one, its job here and what it does, measured. From the API's /lab.
 
-import { cleanLink, etNow, isHighlights } from "@agent-hacker/core";
+import { etNow, isHighlights, linkKey } from "@agent-hacker/core";
 import { esc } from "./render/html.ts";
 import { shell, type Page } from "./pending.ts";
 import type { SiteData } from "./render/pages.ts";
@@ -26,8 +26,8 @@ export function deskMeasures(d: SiteData, runs: { at: string; result: string }[]
   if (!h || Number.isNaN(at)) return { age: null, window: 0, linked: 0, ...base };
   const from = etNow(new Date(at - 86400000)), to = etNow(new Date(at));
   const window = d.items.filter((i) => i.filed_date >= from && i.filed_date <= to);
-  const links = new Set([...h.markdown.matchAll(/\]\((https:\/\/[^)\s]+)\)/g)].map((m) => cleanLink(m[1]!)));
-  return { age: Math.round((now - at) / 60000), window: window.length, linked: window.filter((i) => links.has(cleanLink(i.article_url))).length, ...base };
+  const links = new Set([...h.markdown.matchAll(/\]\((https:\/\/[^)\s]+)\)/g)].map((m) => linkKey(m[1]!)));
+  return { age: Math.round((now - at) / 60000), window: window.length, linked: window.filter((i) => links.has(linkKey(i.article_url))).length, ...base };
 }
 
 export interface Lab {
