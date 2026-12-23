@@ -911,6 +911,7 @@ test("the desk: writes the day's Highlights from live work, builds every link it
   };
   const now = new Date("2026-12-21T16:00:00Z");
   assert.equal(await runDesk({ api: asDesk, write, memory, now }), "published (test)");
+  assert.equal(JSON.parse(runs[0].output).model, "test", "each run remembers which model wrote it (GET /api/desk)");
   const hl = (await call("GET", "/articles/2026-12-21-highlights")).body;
   assert.equal(hl.kind, "Highlights");
   assert.match(hl.markdown, /- A measured result\. \[Example Lab\]\(https:\/\/example\.com\/desk-scout-1\)\n/);
