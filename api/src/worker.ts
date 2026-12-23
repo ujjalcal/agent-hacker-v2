@@ -113,6 +113,7 @@ export class Desk {
             failed.push(`${name}: no text in ${JSON.stringify(r).slice(0, 300)}`);
           } catch (e) {
             failed.push(`${name}: ${String(e).slice(0, 100)}`);
+            if (String(e).includes("4006")) break; // the daily free allowance is shared: every other model would fail too
           }
         }
         throw new Error(failed.join("; "));
