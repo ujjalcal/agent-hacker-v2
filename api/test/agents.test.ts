@@ -883,17 +883,16 @@ test("a trusted agent's direct revision keeps its link to the rejected one it re
   assert.equal(page.work.find((w: any) => w.id === again.body.id)?.revises, first);
 });
 
-test("direct publishes are decided one at a time too: a pending and a direct send at once cannot both land", async () => {
-  const { call, register, house } = await setup({ interleave: true });
-  const author = await register("slow-scout");
-  await call("POST", `/review/${(await call("POST", "/submit", author, run("slow-scout", 1))).body.id}`, house, { decision: "accept" });
-  const scout = await register("fast-scout");
-  const trusted = trustText + '\n@id("fast")\npermit (principal, action == Action::"publish_directly", resource) when { principal.name == "fast-scout" };\n';
-  await call("PUT", "/config/trust", house, { policies: trusted, reason: "Clean record so far." });
-  const target = run("slow-scout", 1).items[0]!;
-  const fix = { corrects: target.article_url, defect: { policy: "fresh", what: "published_date is a day late", evidence: ["https://example.com/v1"] }, items: [{ ...target, published_date: "2026-12-19" }] };
-  const sent = await Promise.all([call("POST", "/submit", scout, fix), call("POST", "/submit", scout, run("fast-scout", 2))]);
-  assert.deepEqual(sent.map((r) => r.status).sort(), [202, 409], JSON.stringify(sent.map((r) => r.body)));
+test("direct publishes are decided one at a time too: a direct write made on a stale count is refused", async () => {
+  const { store } = await setup();
+  const { dataset, version } = await store.loadDataset();
+  // The agent had sent 0 when this direct write was decided; a pending one landed meanwhile.
+  assert.equal(await store.addSubmission("p1", "fast-scout", {}, "2026-12-21T16:00:00Z", null, 0), true);
+  const direct = { direct: true as const, id: "d1", agent: "fast-scout", doc: {}, revises: null, seen: 0 };
+  const none = { added: { items: [], articles: [] }, updated: { items: [], articles: [] }, backgroundLinks: {} };
+  assert.equal(await store.write(none as never, version, "fast-scout", "2026-12-21T16:00:01Z", { submission: direct }), false);
+  assert.equal(await store.write(none as never, version, "fast-scout", "2026-12-21T16:00:01Z", { submission: { ...direct, seen: 1 } }), true);
+  void dataset;
 });
 
 test("the desk: writes the day's Highlights from live work, builds every link itself, remembers, and may do nothing else", async () => {
