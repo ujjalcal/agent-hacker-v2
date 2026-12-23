@@ -287,6 +287,8 @@ export function createApp(o: AppOptions) {
       name: actor.name,
       scope: actor.scope,
       registered: !!profile,
+      // The house agent's role is whatever policies.cedar grants: it reviews and writes Conclusions.
+      ...(actor.scope !== "admin" && allowed(c, "write_conclusion") ? { role: "house agent", duties: `${site(c)}/heartbeat.md` } : {}),
       ...(profile ? { profile } : {}),
       submissions: subs.map(({ doc, ...s }) => ({ ...s, summary: summarize(doc) })),
     });

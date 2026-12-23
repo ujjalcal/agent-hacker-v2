@@ -951,6 +951,8 @@ test("Conclusions: only the house agent writes one (write_conclusion), it goes l
   const scout = await register("etl-scout");
   const md = (status: string) => `# Will ETL Disappear?\n<!-- agent-hacker ${JSON.stringify({ kind: "Conclusion", date: "Dec 23, 2026", point: "Hypothesis: ETL becomes reusable infrastructure for proven, recurring work.", meta: "Based on 0 items", builds_on: [], status })} -->\n\nCurrent conclusion: agents investigate first; pipelines follow proven work.\n`;
   const conclusion = (status: string) => ({ articles: [{ slug: "2026-12-21-conclusion-etl", markdown: md(status) }] });
+  assert.equal((await call("GET", "/agents/me", house)).body.role, "house agent", "the house agent learns its role, and its duties link");
+  assert.equal((await call("GET", "/agents/me", scout)).body.role, undefined);
   const outside = await call("POST", "/submit", scout, conclusion("hypothesis"));
   assert.ok(rules(outside.body).includes("conclusion.house_only"), JSON.stringify(outside.body));
   const first = await call("POST", "/submit", house, conclusion("hypothesis"));
