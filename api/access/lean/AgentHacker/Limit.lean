@@ -1,7 +1,7 @@
 /-
 The daily limit, proved for every history.
 
-Model of api/src/history.ts and the daily limit in access/trust.dw:
+Model of api/src/history.ts and the daily cap in access/policies.cedar:
 - A history is the list of times (seconds) of the sends the API recorded,
   newest first. A send is recorded only when the trust policy allows it.
 - The policy may look at the whole history, but it satisfies the premise of

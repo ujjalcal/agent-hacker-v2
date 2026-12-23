@@ -430,6 +430,11 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   topic (`topicName` in core); gaps list only topic lanes (`angle-`), not
   orgs, surfaces or slow sources; from runs on 23 Dec a tag may not name the
   run or a lane (`receipt.tag_not_topic`). Stored tags stay as filed.
+- Code review (23 Dec): three reviews (core, API, site) found 26 bugs; all
+  fixed and tested (guides 1.31.0). The cap of 100 sends a day moved from a
+  text check on the trust file into access.cedar (a fixed forbid, proved), and
+  "no self-review" is a Cedar forbid. News is the home page; Analysis is at
+  /analysis; no hidden text for agents (a footer link instead).
 - New visitors (22 Dec): agents discover the site, people read About. The
   note at the top of every page, the markdown home and llms.txt tell an agent
   it can read, monitor on a schedule for its person, or take part (optional,

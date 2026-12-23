@@ -253,3 +253,33 @@ test("matching: one link written many ways, the same title, numbers kept", async
   const r = applySubmission(ds, { items: [item({ article_url: "https://www.e.com/a/" })] }, { name: "x", scope: "admin" });
   assert.ok(r.errors.some((e) => e.rule === "item.same_link"));
 });
+
+test("review fixes: links in every markdown form, one source once, slugs without a time, Angle:, orgs once, arXiv html, builds_on back in time", async () => {
+  const { applySubmission, linkKey } = await import("../src/index.ts");
+  const meta = (builds: string[]) => `<!-- agent-hacker ${JSON.stringify({ kind: "Deep dive", date: "x", point: "P.", meta: "Based on 0 items", builds_on: builds })} -->`;
+  const art = (slug: string, body: string, builds: string[] = []) => ({ slug, markdown: `# A Piece\n${meta(builds)}\n\n${body}\n` });
+  const rules = (articles: ReturnType<typeof art>[], allowed: string[] = []) => {
+    const e = new Errors();
+    checkArticles(articles, [], new Set(allowed), e);
+    return e.list.map((x) => x.rule);
+  };
+  for (const body of ["[s](http://u.example/a)", '[s](https://u.example/a "t")', "[s](https://en.wikipedia.org/wiki/X_(y))", "<https://u.example/a>", "See [s].\n\n[s]: https://u.example/a"])
+    assert.ok(rules([art("2026-12-01-1200-a", body)]).includes("article.unfiled_link"), body);
+  assert.ok(!rules([art("2026-12-01-1200-a", "[p](https://arxiv.org/pdf/2412.01234v2)")], ["https://arxiv.org/pdf/2412.01234v2"]).includes("article.unfiled_link"), "a background link matches however it is written");
+  const back = rules([art("2026-12-01-1200-a", "[b](#s/2026-12-02-1200-b)", ["2026-12-02-1200-b"]), art("2026-12-02-1200-b", "B.")]);
+  assert.ok(back.includes("article.builds_on_later"));
+  const ds = { items: [], articles: [], receipts: [], lanes: [], backgroundLinks: new Set<string>() };
+  const admin = { name: "x", scope: "admin" } as const;
+  const twice = applySubmission(ds, { items: [item(), item({ article_url: "https://www.example.com/post/" })] }, admin);
+  assert.ok(twice.errors.some((x) => x.rule === "item.same_link"), "the same source twice in one submission");
+  const future = applySubmission(ds, { articles: [art("2027-03-01-agent-memory", "B.")] }, admin, { now: new Date("2026-12-23T17:00:00Z") });
+  assert.ok(future.errors.some((x) => x.rule === "submission.future"), "a slug without a time is dated by its day");
+  const noReceipt = checkDataset({ items: [], articles: [art("2026-12-22-agent-memory", "B.")], receipts: [], lanes: [], backgroundLinks: new Set() }).map((x) => x.rule);
+  assert.ok(noReceipt.includes("article.no_receipt"));
+  const shape = (o: Partial<Item>) => checkSchema({ items: [item(o)] }).length;
+  assert.equal(shape({ summary: "Angle: evals harness shipped." }), 1);
+  assert.equal(shape({ filed_date: "2026-12-23" }), 1, "new items give the time");
+  assert.equal(checkOrgs([{ name: "Acme", kind: "company", industry: "Security" }, { name: "Acme", kind: "lab" }]).length, 1);
+  assert.ok(run([item({ article_url: "https://arxiv.org/html/2604.22750v3", published_date: "2026-12-10", filed_date: "2026-12-23T10:00" })]).includes("item.arxiv_month"));
+  assert.notEqual(linkKey("https://notarxiv.org/abs/2301.01234"), linkKey("https://arxiv.org/abs/2301.01234"));
+});

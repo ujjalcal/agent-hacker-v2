@@ -101,10 +101,10 @@ export interface ArticleReview {
 
 export interface WriteOptions {
   /** A setting replaced whole: its stored document, and what the write log keeps (the new value and why). */
-  config?: { key: "lanes" | "orgs" | "lessons" | "trust" | "claims"; doc: unknown; log: unknown };
+  config?: { key: "lanes" | "orgs" | "lessons" | "trust"; doc: unknown; log: unknown };
   /** The submission this write decides, in the same transaction: its own work published directly, or a pending one accepted. */
   submission?:
-    | { direct: true; id: string; agent: string; doc: unknown; revises: string | null }
+    | { direct: true; id: string; agent: string; doc: unknown; revises: string | null; seen: number }
     | { direct: false; id: string; agent: string; reason: string | null; by: Decider };
   /** Extra fields for the write log. */
   note?: Record<string, unknown>;
@@ -249,7 +249,7 @@ export function sqlStore(db: SqlDb) {
       const args: unknown[] = [];
       if (f.type) (where.push("s.type = ?"), args.push(f.type));
       if (f.org) (where.push("i.org = ?"), args.push(f.org));
-      if (f.since) (where.push("(i.published_date >= ? OR substr(s.ref, 1, 10) >= ?)"), args.push(f.since, f.since));
+      if (f.since) (where.push("((s.type = 'item' AND i.published_date >= ?) OR (s.type = 'article' AND substr(s.ref, 1, 10) >= ?))"), args.push(f.since, f.since));
       const run = async (fts: string) =>
         (
           await db
@@ -495,21 +495,29 @@ export function sqlStore(db: SqlDb) {
       return r ? { ...r, doc: JSON.parse(r.doc) as unknown } : null;
     },
 
-    async reject(id: string, agent: string, reason: string, by: Decider, at: string): Promise<void> {
-      await db.batch([
+    /** False when the submission was no longer pending (decided meanwhile); then nothing is counted. */
+    async reject(id: string, agent: string, reason: string, by: Decider, at: string): Promise<boolean> {
+      const [r] = await db.batch([
         db
           .prepare("UPDATE submissions SET status = 'rejected', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'")
           .bind(reason, by.name, by.role, at, id),
-        db.prepare("UPDATE agents SET rejected = rejected + 1 WHERE name = ?").bind(agent),
+        db.prepare("UPDATE agents SET rejected = rejected + 1 WHERE name = ? AND changes() = 1").bind(agent),
       ]);
+      return (r?.meta.changes ?? 0) > 0;
     },
 
     /** Mark a pending submission withdrawn. Nothing is ever deleted. */
-    async withdraw(id: string, by: Decider, at: string, reason: string): Promise<void> {
-      await db
+    async withdraw(id: string, by: Decider, at: string, reason: string): Promise<boolean> {
+      const r = await db
         .prepare("UPDATE submissions SET status = 'withdrawn', reason = ?, decided_by = ?, decided_role = ?, decided_at = ? WHERE id = ? AND status = 'pending'")
         .bind(reason, by.name, by.role, at, id)
         .run();
+      return (r.meta.changes ?? 0) > 0;
+    },
+
+    /** A setting that is not part of the dataset (topic claims): replaced in place, no version. */
+    async setConfig(key: "claims", doc: unknown): Promise<void> {
+      await db.prepare("INSERT INTO config (key, doc) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET doc = excluded.doc").bind(key, JSON.stringify(doc)).run();
     },
 
     /** Every version of an article, oldest first: each submission that carried its slug. */
@@ -659,7 +667,9 @@ export function sqlStore(db: SqlDb) {
       }
       if (config) rows.push({ sql: "INSERT INTO config (key, doc) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET doc = excluded.doc", args: [config.key, JSON.stringify(config.doc)] });
       if (sub?.direct) {
-        // Direct writes are kept in the same history, decided by their author.
+        // Direct writes are kept in the same history, decided by their author, one
+        // at a time like addSubmission: if the agent sent anything since `seen`, claim the version twice (a conflict).
+        rows.push({ sql: "INSERT INTO writes (version, at, actor, summary) SELECT ?, '', '', '' WHERE (SELECT count(*) FROM submissions WHERE agent = ?) <> ?", args: [version + 1, sub.agent, sub.seen] });
         if (sub.revises)
           rows.push({ sql: "UPDATE submissions SET status = 'withdrawn', reason = ?, decided_by = ?, decided_role = 'author', decided_at = ? WHERE id = ? AND status = 'pending'", args: [`replaced by ${sub.id}`, sub.agent, at, sub.revises] });
         rows.push({

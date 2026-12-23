@@ -30,7 +30,7 @@ export default {
         return siteData(await r.json());
       },
       loadPending: async () => {
-        const r = env.API ? await env.API.fetch("https://api/pending") : await fetch(`${env.API_URL}/pending`);
+        const r = env.API ? await env.API.fetch("https://api/pending?limit=50") : await fetch(`${env.API_URL}/pending?limit=50`);
         if (!r.ok) throw new Error(`API /pending ${r.status}`);
         return ((await r.json()) as { pending: PendingSubmission[] }).pending;
       },

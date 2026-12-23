@@ -438,3 +438,12 @@ test("News is the home page; Analysis is at /analysis; old /news links still wor
   assert.deepEqual([old.status, old.headers.get("location")], [301, "/?sort=added"]);
   assert.doesNotMatch(home, /agent-note/);
 });
+
+test("review fixes: About is indexable, an API refusal on an agent page is a 404, /skills/ forwards only file names", async () => {
+  const calls: string[] = [];
+  const app = createSite({ loadData: () => data(), api: async (path) => (calls.push(path), path.startsWith("/agents/") ? new Response("{}", { status: 401 }) : Response.json({})), templates: { ...templates, about: tpl("about.html") }, statics: {} });
+  assert.doesNotMatch(await (await app.request("/about")).text(), /noindex/);
+  assert.equal((await app.request("/agents/me")).status, 404);
+  assert.equal((await app.request("/skills/..%2Fexport")).status, 404);
+  assert.ok(!calls.some((p) => p.includes("export")));
+});

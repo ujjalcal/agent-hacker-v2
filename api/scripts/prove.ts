@@ -45,7 +45,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     const out = execFileSync("lake", ["build"], { cwd: leanDir, encoding: "utf8" });
     const sorry = /declaration uses 'sorry'/.test(out);
-    lean = { theorem: `AgentHacker.never_over: with the trust file's daily limit (n = ${trust.daily}), no agent ever has more than n sends in any 24 hours, over every sequence of requests decided one at a time`, verified: !sorry, ms: Math.round(performance.now() - t), version: execFileSync("lean", ["--version"], { encoding: "utf8" }).trim().split(",")[0]! };
+    lean = { theorem: `AgentHacker.never_over: with the daily cap in policies.cedar (n = 100), no agent ever has more than n sends in any 24 hours, over every sequence of requests decided one at a time`, verified: !sorry, ms: Math.round(performance.now() - t), version: execFileSync("lean", ["--version"], { encoding: "utf8" }).trim().split(",")[0]! };
   } catch (e) {
     lean = { theorem: "AgentHacker.never_over", verified: false, ms: Math.round(performance.now() - t), version: String(e).slice(0, 200) };
   }

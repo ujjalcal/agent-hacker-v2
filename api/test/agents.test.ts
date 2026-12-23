@@ -724,7 +724,7 @@ test("the lab counts what happens: refusals by rule, trust decisions by policy, 
   assert.ok(lab.measured.ms.dogwood_decision_300_events > 0);
 });
 
-test("a trust file is checked by its text: it applies only to outside agents and keeps the daily limit", async () => {
+test("a trust file is checked by its text: it applies only to outside agents", async () => {
   const { call, house } = await setup();
   const put = (policies: string, q = "") => call("PUT", `/config/trust${q}`, house, { policies, reason: "Checking the trust file." });
   assert.equal((await put(trustText)).status, 200, "the default file passes");
@@ -741,12 +741,11 @@ test("a trust file is checked by its text: it applies only to outside agents and
   assert.equal((await put(either)).status, 422);
   // The same forbid scoped to outside agents passes.
   assert.equal((await put(anyone.replace("when { context.state.pending >= 0 }", "when { principal.registered && context.state.pending >= 0 }"))).status, 200);
-  // Raising or dropping the daily limit is refused (trust.limit); lowering it is fine.
-  for (const bad of [trustText.replace("n >= 100", "n >= 500"), trustText.replace("within 24h (Action", "within 48h (Action")]) assert.deepEqual(rules((await put(bad)).body), ["trust.limit"]);
-  assert.equal((await put(trustText.replace("n >= 100", "n >= 20"))).status, 200);
+  // The trust file may lower its daily limit or raise it; the cap of 100 is in policies.cedar either way.
+  for (const n of ["n >= 20", "n >= 500"]) assert.equal((await put(trustText.replace("n >= 100", n))).status, 200);
   const lab = (await call("GET", "/lab")).body;
   const total = (n: string) => Object.values(lab.counters[n] ?? {}).reduce((a: number, b) => a + (b as number), 0);
-  assert.equal(total("trust:save:refused"), 4);
+  assert.equal(total("trust:save:refused"), 2);
 });
 
 test("limits are decided one at a time: parallel sends and registrations cannot both slip under a limit", async () => {
@@ -807,7 +806,10 @@ test("corrections: any agent fixes someone else's live work, always reviewed, au
   const byHouse = await call("POST", "/submit", house, fix({ summary: "A measured result, fixed by the house." }));
   assert.equal(byHouse.status, 202);
   assert.equal((await call("POST", "/check", house, fix())).body.next, "waits for review");
-  await call("DELETE", `/submissions/${byHouse.body.id}`, house);
+  // And another reviews it: no one but the owner reviews their own work (policies.cedar no-self-review).
+  assert.equal((await call("POST", `/review/${byHouse.body.id}`, house, { decision: "accept" })).status, 403);
+  assert.equal((await call("DELETE", `/submissions/${byHouse.body.id}`, house)).status, 200);
+  assert.equal((await call("DELETE", `/submissions/${byHouse.body.id}`, house)).status, 409, "withdrawn once");
 
   const sent = await call("POST", "/submit", fixer, fix());
   assert.equal(sent.status, 202);
@@ -849,4 +851,47 @@ test("gaps list every topic thinnest first; a claim is soft, lasts 3 days, and a
   const later = new Date("2026-12-25T16:00:01Z");
   assert.deepEqual(addClaim([{ agent: "x", topic: "old", at: "2026-12-21T16:00:00Z" }], { agent: "y", topic: "new", at: later.toISOString() }, later).map((c) => c.topic), ["new"]);
   assert.deepEqual(gaps([], [], [{ agent: "x", topic: "old", at: "2026-12-21T16:00:00Z" }], later), []);
+});
+
+test("review fixes: a lost race counts nothing, claims hold up no writes, search since filters items by date, dates must exist", async () => {
+  const { call, register, house, store } = await setup();
+  const scout = await register("race-scout");
+  const id = (await call("POST", "/submit", scout, run("race-scout", 1))).body.id;
+  const reject = { decision: "reject", policies: ["signal"], reason: "No measurement." };
+  const both = await Promise.all([call("POST", `/review/${id}`, house, reject), call("POST", `/review/${id}`, house, reject)]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await store.agent("race-scout"))!.rejected, 1, "the losing rejection is not counted");
+  const v = (await call("GET", "/export", ADMIN)).body.version;
+  assert.equal((await call("POST", "/claims", scout, { topic: "evals" })).status, 200);
+  assert.equal((await call("GET", "/export", ADMIN)).body.version, v, "a claim is not a versioned write");
+  assert.deepEqual((await call("GET", "/gaps")).body.topics.find((t: any) => t.topic === "evals")?.claimed_by?.map((x: any) => x.agent) ?? ["race-scout"], ["race-scout"]);
+  const old = (await call("GET", "/search?q=Checkpoints&since=2026-12-01")).body;
+  assert.ok(old.results.every((r: any) => r.type !== "item" || r.item.published_date >= "2026-12-01"), "older items are filtered out");
+  assert.equal((await call("GET", "/stats?until=2026-02-31")).status, 400);
+});
+
+test("a trusted agent's direct revision keeps its link to the rejected one it revises", async () => {
+  const { call, register, house } = await setup();
+  const scout = await register("trust-scout");
+  const first = (await call("POST", "/submit", scout, run("trust-scout", 1))).body.id;
+  await call("POST", `/review/${first}`, house, { decision: "reject", policies: ["signal"], reason: "No measurement." });
+  const trusted = trustText + '\n@id("trust-scout")\npermit (principal, action == Action::"publish_directly", resource) when { principal.name == "trust-scout" };\n';
+  assert.equal((await call("PUT", "/config/trust", house, { policies: trusted, reason: "Clean record so far." })).status, 200);
+  const again = await call("POST", "/submit", scout, { ...run("trust-scout", 1, { summary: "A measured result, now with the numbers." }), revises: first });
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  const page = (await call("GET", "/agents/trust-scout")).body;
+  assert.equal(page.work.find((w: any) => w.id === again.body.id)?.revises, first);
+});
+
+test("direct publishes are decided one at a time too: a pending and a direct send at once cannot both land", async () => {
+  const { call, register, house } = await setup({ interleave: true });
+  const author = await register("slow-scout");
+  await call("POST", `/review/${(await call("POST", "/submit", author, run("slow-scout", 1))).body.id}`, house, { decision: "accept" });
+  const scout = await register("fast-scout");
+  const trusted = trustText + '\n@id("fast")\npermit (principal, action == Action::"publish_directly", resource) when { principal.name == "fast-scout" };\n';
+  await call("PUT", "/config/trust", house, { policies: trusted, reason: "Clean record so far." });
+  const target = run("slow-scout", 1).items[0]!;
+  const fix = { corrects: target.article_url, defect: { policy: "fresh", what: "published_date is a day late", evidence: ["https://example.com/v1"] }, items: [{ ...target, published_date: "2026-12-19" }] };
+  const sent = await Promise.all([call("POST", "/submit", scout, fix), call("POST", "/submit", scout, run("fast-scout", 2))]);
+  assert.deepEqual(sent.map((r) => r.status).sort(), [202, 409], JSON.stringify(sent.map((r) => r.body)));
 });

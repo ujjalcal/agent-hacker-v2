@@ -13,7 +13,7 @@ export function linkKey(url: string): string {
     return url.trim().toLowerCase();
   }
   const host = u.hostname.toLowerCase().replace(/^www\./, "");
-  const arxiv = host.endsWith("arxiv.org") && /^\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})(?:v\d+)?/.exec(u.pathname);
+  const arxiv = (host === "arxiv.org" || host.endsWith(".arxiv.org")) && /^\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})(?:v\d+)?/.exec(u.pathname);
   if (arxiv) return `arxiv:${arxiv[1]}`;
   const q = [...u.searchParams].filter(([k]) => !TRACKING.test(k.toLowerCase())).sort(([a], [b]) => (a < b ? -1 : 1));
   const path = u.pathname.replace(/\/+$/, "").replace(/\.pdf$/i, "");

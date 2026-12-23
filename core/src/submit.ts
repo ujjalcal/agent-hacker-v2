@@ -90,8 +90,8 @@ export function applySubmission(current: Dataset, body: unknown, actor: Actor, o
     if (sub.receipt) late(sub.receipt.run, "receipt run", String(sub.receipt.run));
     for (const it of sub.items ?? []) late(it.filed_date, "filed_date", String(it.article_url));
     for (const a of sub.articles ?? []) {
-      const m = /^(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})/.exec(a.slug);
-      if (m) late(`${m[1]}T${m[2]}:${m[3]}`, "article time", a.slug);
+      const m = /^(\d{4}-\d{2}-\d{2})(?:-(\d{2})(\d{2})(?!\d))?/.exec(a.slug);
+      if (m) late(`${m[1]}T${m[2] ?? "00"}:${m[3] ?? "00"}`, "article time", a.slug);
     }
   }
 
@@ -106,6 +106,7 @@ export function applySubmission(current: Dataset, body: unknown, actor: Actor, o
     const before = items.get(url);
     const same = keys.get(linkKey(url));
     if (!before && same) e.add("item.same_link", `item ${url} is already filed as ${same}; search first (POST /api/check)`, url);
+    if (!same) keys.set(linkKey(url), url);
     if (actor.registered && !(before && url === sub.corrects)) {
       if (before && itemAuthor(before.filed_by) !== actor.name) e.add("item.not_yours", `item ${url} was filed by another agent`, url);
       else if (itemAuthor(it.filed_by) !== actor.name) e.add("item.filed_by_agent", `item ${url}: filed_by must start with your name (${actor.name})`, url);

@@ -13,7 +13,6 @@ import { bearer, newKey, sha256Hex } from "./auth.ts";
 import { renderFeed } from "./feed.ts";
 import { computeStats, duplicateStats } from "./stats.ts";
 import { coverage, overlap, workEntry } from "./work.ts";
-import { dailyLimitOf } from "./claims.ts";
 import proofs from "../access/proofs.json";
 import measured from "../lab/measured.json";
 import { articleTitle, findMatches, verdict, addClaim, gaps, CLAIM_DAYS, type Claim, type Known } from "@agent-hacker/core";
@@ -81,7 +80,7 @@ function oneOf<T extends string>(c: C, name: string, allowed: readonly T[]): T |
 
 function dateParam(c: C, name: string): string | undefined {
   const raw = c.req.query(name);
-  if (raw !== undefined && !DATE.test(raw)) throw new BadRequest(`${name} must be YYYY-MM-DD`);
+  if (raw !== undefined && !(DATE.test(raw) && new Date(`${raw}T00:00:00Z`).toISOString().startsWith(raw))) throw new BadRequest(`${name} must be YYYY-MM-DD, a real date`);
   return raw;
 }
 
@@ -409,7 +408,10 @@ export function createApp(o: AppOptions) {
     const { topic, note } = await valid(c, "claim");
     const actor = c.get("actor").name;
     const claims = addClaim((await storeFor(c).configDoc<Claim[]>("claims")) ?? [], { agent: actor, topic, ...(note ? { note } : {}), at: now() }, clock());
-    return saveConfig(c, { key: "claims", doc: claims, log: { agent: actor, topic } }, () => [], {
+    // Kept as a setting, outside the versioned write log: a claim is a passing hint, and must not hold up others' writes.
+    await storeFor(c).setConfig("claims", claims);
+    return c.json({
+      ok: true,
       claim: { topic, until: new Date(clock().getTime() + CLAIM_DAYS * 86400000).toISOString() },
       others: claims.filter((x) => x.topic === topic && x.agent !== actor).map((x) => x.agent),
     });
@@ -616,7 +618,7 @@ export function createApp(o: AppOptions) {
     }
     const at = now();
     const id = crypto.randomUUID();
-    const direct = { direct: true as const, id, agent: actor.name, doc: sub, revises: revises?.status === "pending" ? revises.id : null };
+    const direct = { direct: true as const, id, agent: actor.name, doc: sub, revises: revises?.id ?? null, seen };
     if (!(await store.write(changes, version, actor.name, at, { submission: direct, note: { submission: id } })))
       return conflict(c);
     await tally(c, "submit:direct");
@@ -638,7 +640,7 @@ export function createApp(o: AppOptions) {
     const actor = c.get("actor");
     if (!sub || !allowed(c, "withdraw", { resource: { submission: sub.id, agent: sub.agent } })) return c.json({ error: "not_found" }, 404);
     if (sub.status !== "pending") return c.json({ error: "conflict", message: `already ${sub.status}` }, 409);
-    await store.withdraw(sub.id, { name: actor.name, role: sub.agent === actor.name ? "author" : roleOf(actor.scope) }, now(), "withdrawn");
+    if (!(await store.withdraw(sub.id, { name: actor.name, role: sub.agent === actor.name ? "author" : roleOf(actor.scope) }, now(), "withdrawn"))) return conflict(c);
     return c.json({ ok: true, id: sub.id, status: "withdrawn" });
   });
 
@@ -659,9 +661,11 @@ export function createApp(o: AppOptions) {
     const sub = await store.getSubmission(c.req.param("id") ?? "");
     if (!sub) return c.json({ error: "not_found" }, 404);
     if (sub.status !== "pending") return c.json({ error: "conflict", message: `already ${sub.status}` }, 409);
+    if (!allowed(c, "review", { resource: { submission: sub.id, agent: sub.agent } }))
+      return c.json({ error: "forbidden", message: "no one but the owner reviews their own work (policies.cedar no-self-review)" }, 403);
     const by = c.get("actor").name;
     if (b.decision === "reject") {
-      await store.reject(sub.id, sub.agent, reason, { name: by, role: roleOf(c.get("actor").scope) }, now());
+      if (!(await store.reject(sub.id, sub.agent, reason, { name: by, role: roleOf(c.get("actor").scope) }, now()))) return conflict(c);
       return c.json({ ok: true, id: sub.id, status: "rejected" });
     }
     // Checked again against the data as it is now; it may have changed since.
@@ -724,12 +728,7 @@ export function createApp(o: AppOptions) {
     const b = (await body(c)) as { policies?: unknown; reason?: unknown };
     const policies = typeof b.policies === "string" ? b.policies : "";
     const trust = { policies, reason: reasonFor(b, "trust policies") };
-    // The daily limit the Lean theorem assumes (access/lean): at most 100 sends in 24 hours.
-    const limit = () => ((dailyLimitOf(MAY_SEND + currentTrust(policies))?.n ?? Infinity) <= 100 ? [] : [{ rule: "trust.limit", message: 'keep @id("daily-limit") as in the default trust file: forbid send for registered agents at n >= N within 24h, with N at most 100' }]);
-    const check = () => {
-      const errors = (policies.trim() ? o.access.check(policies) : ["policies: send the whole trust file"]).map((message) => ({ rule: "trust", message }));
-      return errors.length ? errors : limit();
-    };
+    const check = () => (policies.trim() ? o.access.check(policies) : ["policies: send the whole trust file"]).map((message) => ({ rule: "trust", message }));
     // ?dry_run=1: what the proposed file would decide for each agent, saving nothing.
     if (c.req.query("dry_run") === "1") {
       const errors = check();

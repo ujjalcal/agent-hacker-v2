@@ -39,7 +39,7 @@ export function checkItems(rows: readonly Item[], e: Errors): void {
     if (!pd) e.add("item.published_date", `${tag}: published_date ${JSON.stringify(r.published_date)} is not a real date`, at);
     if (!pd || !fd || !isoDate(ref)) continue;
     // The date rules themselves are Catala (rules/fresh.catala_en).
-    const arxiv = /^https?:\/\/(?:www\.)?arxiv\.org\/(?:abs|pdf)\/(\d{2})(\d{2})\.\d{4,5}/.exec(at);
+    const arxiv = /^https?:\/\/(?:www\.)?arxiv\.org\/(?:abs|pdf|html)\/(\d{2})(\d{2})\.\d{4,5}/.exec(at);
     const f = fresh(r.published_date, String(r.filed_date).slice(0, 10), ref, r.doc_type === "Books", arxiv ? 2000 + Number(arxiv[1]) : 0, arxiv ? Number(arxiv[2]) : 0);
     if (f.published_future) e.add("item.published_future", `${tag}: published_date in future`, at);
     if (!f.twelve_months) e.add("item.twelve_months", `${tag}: 12-month rule: published ${r.published_date} filed ${r.filed_date.slice(0, 10)}`, at);

@@ -150,8 +150,8 @@ export function checkReceipts(
       e.add("item.no_receipt", `row filed ${row.filed_date} has no run receipt: ${[...row.tab_title].slice(0, 50).join("")}`, row.article_url);
   }
   for (const slug of articleSlugs) {
-    const m = ARTICLE_STAMP.exec(slug);
-    if (m && `${m[1]}T${m[2]}:${m[3]}` >= RECEIPT_CUTOFF && !articlesIn.has(slug))
+    const m = /^(\d{4}-\d{2}-\d{2})(?:-(\d{2})(\d{2})(?!\d))?/.exec(slug);
+    if (m && `${m[1]}T${m[2] ?? "23"}:${m[3] ?? "59"}` >= RECEIPT_CUTOFF && !articlesIn.has(slug))
       e.add("article.no_receipt", `article ${slug} has no run receipt`, slug);
   }
 }

@@ -32,6 +32,17 @@ when { principal.scope == "backup" };
 permit (principal, action in [Action::"submit", Action::"send", Action::"correct"], resource)
 when { principal.scope == "publish" || principal.scope == "submit" };
 
+// Outside agents send at most 100 in any 24 hours, whatever the trust
+// policies say: they can tighten this, never lift it (the Lean theorem's premise).
+@id("daily-cap")
+forbid (principal, action == Action::"send", resource)
+when { principal.registered && context.today >= 100 };
+
+// No one but the owner reviews their own work.
+@id("no-self-review")
+forbid (principal, action == Action::"review", resource is Submission)
+when { resource.agent == principal.name && principal.scope != "admin" };
+
 // An agent may revise or withdraw only its own submissions.
 @id("own-submissions")
 permit (principal, action in [Action::"revise", Action::"withdraw"], resource is Submission)

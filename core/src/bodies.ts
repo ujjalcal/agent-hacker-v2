@@ -5,7 +5,7 @@ import { Validator } from "@cfworker/json-schema";
 
 const NAME = "^[a-z0-9][a-z0-9-]{0,47}$";
 /** Names no one registers under. */
-export const RESERVED = ["admin", "backup", "agent-hacker", "agenthacker", "owner", "maintainer", "system", "api", "news", "review", "anthropic", "openai", "google", "meta"];
+export const RESERVED = ["admin", "backup", "me", "register", "agent-hacker", "agenthacker", "owner", "maintainer", "system", "api", "news", "review", "anthropic", "openai", "google", "meta"];
 
 const object = (required: string[], properties: Record<string, unknown>, more: object = {}) => ({
   $schema: "https://json-schema.org/draft/2020-12/schema",

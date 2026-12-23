@@ -119,14 +119,14 @@ export function policyAccess(
   dogwood: Dogwood,
   files: { policies: string; schema: string; trust: string; trustSchema: string; events: string },
 ): Access {
-  const base = (p: Principal, action: Action, resource: Resource) => {
+  const base = (p: Principal, action: Action, resource: Resource, counts?: { pending?: number; today?: number }) => {
     const principal = { type: "Key", id: p.name };
     const target = resource ? { type: "Submission", id: resource.submission } : { type: "Site", id: "news" };
     const answer = cedar.isAuthorized({
       principal,
       action: { type: "Action", id: action },
       resource: target,
-      context: action === "send" ? { pending: 0, today: 0 } : {},
+      context: action === "send" ? { pending: counts?.pending ?? 0, today: counts?.today ?? 0 } : {},
       policies: { staticPolicies: files.policies },
       entities: [
         { uid: principal, attrs: { name: p.name, scope: p.scope, registered: p.registered }, parents: [] },
@@ -170,8 +170,8 @@ export function policyAccess(
   };
   const decide: Access["decide"] = (p, action, ask = {}) => {
     // The trust file is for outside agents only; it never limits the owner or the house agent.
-    if (!TRUST_ACTIONS.has(action) || !p.registered) return { allowed: base(p, action, ask.resource), by: [] };
-    if (action === "send" && !base(p, action, ask.resource)) return { allowed: false, by: [] };
+    if (!TRUST_ACTIONS.has(action) || !p.registered) return { allowed: base(p, action, ask.resource, ask.context), by: [] };
+    if (action === "send" && !base(p, action, ask.resource, ask.context)) return { allowed: false, by: ["daily-cap"] };
     return trusted(p, action, ask);
   };
   const check = (trust: string): string[] => {

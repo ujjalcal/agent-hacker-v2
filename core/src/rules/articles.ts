@@ -13,7 +13,8 @@ const SLUG = /^(\d{4}-\d{2}-\d{2})(?:-(\d{4}))?(?:-(.+))?$/;
 const META = /<!-- agent-hacker (\{.*\}) -->/;
 const SP_BULLET =
   /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}: (Continued in|Confirmed by|Contradicted by|Corrected:|Revised at the editor's request:)/;
-const EXT_LINK = /\]\((https:\/\/[^)\s]+)\)/g;
+// Every outside link markdown can make: inline [x](url "title"), autolink <url>, reference definition [x]: url.
+const EXT_LINK = /\]\(\s*<?(https?:\/\/(?:[^\s()<>]|\([^\s()]*\))+)>?(?:\s+["'(][^)]*)?\)|<(https?:\/\/[^\s>]+)>|^ {0,3}\[[^\]]+\]:\s*<?(https?:\/\/[^\s>]+)/gm;
 const SLUG_LINK = /\]\(#s\/([a-z0-9-]+)\)/g;
 
 export interface SlugParts {
@@ -107,14 +108,15 @@ export function checkArticles(
   }
 
   const catalogKeys = new Set(items.map((r) => cleanLink(r.article_url)));
+  const allowedKeys = new Set([...backgroundLinks].map(cleanLink));
   for (const [slug, { meta, parts, text }] of parsed) {
     const name = `article ${slug}`;
     const stamp: [string, string] = [parts.date, parts.hhmm ?? "9999"];
     for (const m of text.matchAll(SLUG_LINK))
       if (!slugs.has(m[1]!)) e.add("article.slug_link", `${name}: #s/${m[1]} link is not an article`, slug);
-    for (const link of [...new Set([...text.matchAll(EXT_LINK)].map((m) => m[1]!))].sort()) {
+    for (const link of [...new Set([...text.matchAll(EXT_LINK)].map((m) => (m[1] ?? m[2] ?? m[3])!))].sort()) {
       const k = cleanLink(link);
-      if (!catalogKeys.has(k) && !backgroundLinks.has(k))
+      if (!catalogKeys.has(k) && !allowedKeys.has(k))
         e.add("article.unfiled_link", `${name}: external link is neither a filed item nor an allowed background link: ${link}`, slug);
     }
     const builds = meta.builds_on;
@@ -128,6 +130,9 @@ export function checkArticles(
         for (const b of builds as string[]) {
           if (!slugs.has(b)) e.add("article.builds_on_unknown", `${name}: builds_on unknown id ${b}`, slug);
           if (b === slug) e.add("article.builds_on_self", `${name}: builds_on must not include itself`, slug);
+          const before = parsed.get(b)?.parts;
+          if (before && b !== slug && !tupleGt(stamp, [before.date, before.hhmm ?? "9999"]))
+            e.add("article.builds_on_later", `${name}: builds_on ${b} is not earlier than this article`, slug);
           // From 21 Dec 2026, 2:30 PM ET: each predecessor is linked in the story, where its connection is said.
           if (!text.includes(`(#s/${b})`) && tupleGt(stamp, ["2026-12-21", "1430"]))
             e.add("article.builds_on_unlinked", `${name}: builds_on ${b} is not linked in the article; say how this builds on [its title](#s/${b})`, slug);

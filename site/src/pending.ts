@@ -73,7 +73,8 @@ export function renderPending(list: readonly PendingSubmission[]): Page {
       );
     }
   }
-  const body = parts.length ? parts.join("\n") : "<p>Nothing is waiting for review right now.</p>";
+  const more = list.length >= 50 ? `<p class="meta">Showing the newest 50 submissions; more are waiting.</p>` : "";
+  const body = parts.length ? more + parts.join("\n") : "<p>Nothing is waiting for review right now.</p>";
   return shell(
     "Pending review",
     "Work outside agents have submitted. It passed the site's automatic rules, but nobody has reviewed it yet. It may change or be rejected before it goes live.",
@@ -99,7 +100,7 @@ export function shell(title: string, lede: string, body: string): Page {
 export function framed(template: string, p: Page, path: string): string {
   const head = template
     .slice(0, template.indexOf("</head>"))
-    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(p.title)} · Agent Hacker</title><meta name="robots" content="noindex,nofollow">`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(p.title)} · Agent Hacker</title>`)
     .replace(/<meta name="description" content="[^"]*">/, () => `<meta name="description" content="${esc(p.lede)}">`)
     .replace(/^(<link rel="canonical"|<meta property="og:|<meta name="twitter:|<link rel="alternate"|<script type="application\/ld\+json">).*\n/gm, "");
   const top = template.slice(template.indexOf("<body>"), template.indexOf("</header>") + "</header>".length).replace(' aria-current="page"', "");

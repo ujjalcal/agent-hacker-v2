@@ -63,14 +63,15 @@ export function checkOrgs(list: unknown): RuleError[] {
   const r = validator.validate(list);
   if (!r.valid)
     return r.errors.filter((e) => !/^(items|properties|\$ref|if|then|allOf)$/.test(e.keyword)).map((e) => ({ rule: "orgs", message: `${e.instanceLocation.replace(/^#/, "") || "/"}: ${e.error}` }));
-  const seen = new Map<string, string>();
+  const seen = new Map<string, number>();
   const out: RuleError[] = [];
-  for (const o of list as Org[])
+  (list as Org[]).forEach((o, i) => {
     for (const s of [o.name, ...(o.aliases ?? [])]) {
-      const k = key(s);
-      if (seen.has(k) && seen.get(k) !== o.name) out.push({ rule: "orgs", message: `${s} names both ${seen.get(k)} and ${o.name}` });
-      seen.set(k, o.name);
+      const k = key(s), at = seen.get(k);
+      if (at !== undefined && at !== i) out.push({ rule: "orgs", message: `${s} names both ${(list as Org[])[at]!.name} and ${o.name}` });
+      seen.set(k, i);
     }
+  });
   return out;
 }
 

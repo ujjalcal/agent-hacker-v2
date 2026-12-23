@@ -61,7 +61,7 @@ export function renderLab(lab: Lab): Page {
     ),
     section(
       "Lean: the daily limit over every history",
-      "A theorem the solver cannot reach alone: with the trust file's daily limit, no outside agent ever has more than n sends in any 24 hours, whatever happens, by induction over every sequence of requests. The solver checks the premise in the trust file (above); Lean checks the rest.",
+      "A theorem the solver cannot reach alone: with the daily cap in the fixed policies, no outside agent ever has more than n sends in any 24 hours, whatever happens, by induction over every sequence of requests. The solver checks the premise in the policies (above); Lean checks the rest.",
       lab.proofs.lean
         ? rows([
             [`${lab.proofs.lean.verified ? "✓" : "✗"} ${lab.proofs.lean.theorem}`, `${lab.proofs.lean.ms} ms`],

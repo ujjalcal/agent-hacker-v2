@@ -100,13 +100,16 @@ test("a registered key never manages or reads backups, even with the admin scope
   assert.equal(access.allows(odd, "review"), false);
 });
 
-test("the daily limit in a trust file is found for the Lean premise (n, and which policy)", async () => {
-  const { dailyLimitOf } = await import("../src/claims.ts");
-  const { MAY_SEND } = await import("../src/access.ts");
-  assert.deepEqual(dailyLimitOf(MAY_SEND + trustText), { index: 2, n: 100 });
-  assert.deepEqual(dailyLimitOf(MAY_SEND + trustText.replace("n >= 100", "n > 49")), { index: 2, n: 50 });
-  assert.equal(dailyLimitOf(MAY_SEND + trustText.replace("within 24h (Action::\"submitted\"", "within 48h (Action::\"submitted\"")), null, "a 48-hour window is not the theorem's");
-  assert.equal(dailyLimitOf(MAY_SEND + trustText.replace("forbid (principal, action == Action::\"send\", resource)\nwhen { principal.registered }\nwhen temporal", "permit (principal, action == Action::\"send\", resource)\nwhen { principal.registered }\nwhen temporal")), null, "a permit is not a limit");
+test("the daily cap is in policies.cedar: no trust file lifts it, and no one but the owner reviews their own work", () => {
+  const scout: Principal = { name: "scout", scope: "submit", registered: true };
+  const lifted = '@id("no-limit") permit (principal, action == Action::"send", resource);';
+  assert.equal(access.allows(scout, "send", { trust: lifted, context: { pending: 0, today: 99 } }), true);
+  assert.equal(access.allows(scout, "send", { trust: lifted, context: { pending: 0, today: 100 } }), false);
+  const house: Principal = { name: "chatgpt", scope: "publish", registered: false };
+  assert.equal(access.allows(house, "send", { context: { pending: 0, today: 500 } }), true, "the cap is for outside agents");
+  assert.equal(access.allows(house, "review", { resource: { submission: "s1", agent: "chatgpt" } }), false);
+  assert.equal(access.allows(house, "review", { resource: { submission: "s1", agent: "scout" } }), true);
+  assert.equal(access.allows({ name: "owner", scope: "admin", registered: false }, "review", { resource: { submission: "s1", agent: "owner" } }), true);
 });
 
 test("the code never applies a trust file to the owner or a house agent, and check() refuses one that could", () => {

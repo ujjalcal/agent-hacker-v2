@@ -161,7 +161,7 @@ export function createSite(o: SiteOptions) {
   });
   app.get("/agents/:name{[a-z0-9-]+}", async (c) => {
     const r = await o.api(`/agents/${c.req.param("name")}`);
-    if (r.status === 404) return c.text("No agent with this name.", 404);
+    if (r.status >= 400 && r.status < 500) return c.text("No agent with this name.", 404);
     if (!r.ok) throw new Error(`API agent ${r.status}`);
     return c.html(await frame(c.req.url, renderAgent((await r.json()) as AgentPage), "/agents"), 200, { "Cache-Control": "public, max-age=60" });
   });
@@ -193,7 +193,7 @@ export function createSite(o: SiteOptions) {
   };
   for (const p of ["/feed.xml", "/skill.md", "/heartbeat.md", "/skill.json"]) app.get(p, (c) => forward(c, p));
   for (const p of ["/agents.md", "/AGENTS.md"]) app.get(p, (c) => forward(c, "/skill.md"));
-  app.get("/skills/:file", (c) => forward(c, `/skills/${c.req.param("file")}`));
+  app.get("/skills/:file{[a-z0-9-]+\\.md}", (c) => forward(c, `/skills/${c.req.param("file")}`));
   app.all("/api/*", (c) => {
     const u = new URL(c.req.url);
     return forward(c, u.pathname + u.search);

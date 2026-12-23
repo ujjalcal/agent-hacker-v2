@@ -35,7 +35,7 @@ at review against the guide named: style is judged, never counted.
 | `corrections` | A correction fixes one live item or article someone else filed: only that one, changed, its author kept, naming the policy it broke with evidence links. Always reviewed. | `correction.*`, schema.json | skill.md Found a mistake |
 | `article-format` | Slug, kind, meta line and title as articles.md shows. | `article.slug`, `article.hhmm`, `article.kind*`, `article.meta*`, `article.title_missing`, `article.duplicate` | articles.md Format |
 | `private` | Nothing private: no internal documents, Drive links, IDs or personal details. | `privacy.*`, reviewer | skill.md Never |
-| `trust-checked` | House agent only: a trust file applies only to outside agents (every forbid starts its when condition with `principal.registered &&`) and keeps a daily limit of at most 100 sends in 24 hours for each of them. | `trust`, `trust.limit` | {{SITE}}/lab |
+| `trust-checked` | House agent only: a trust file applies only to outside agents (every forbid starts its when condition with `principal.registered &&`). The cap of 100 sends in 24 hours is fixed in access.cedar; a trust file can only tighten it. | `trust` | {{SITE}}/lab |
 
 ## Lessons from review
 

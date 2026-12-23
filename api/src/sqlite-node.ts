@@ -3,11 +3,11 @@
 // made from a D1 export. Never imported by the Worker.
 
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import type { SqlDb, SqlStmt } from "./sql.ts";
+import type { Ran, SqlDb, SqlStmt } from "./sql.ts";
 
 export function sqliteDb(path = ":memory:"): SqlDb & { exec(sql: string): void; close(): void } {
   const db = new DatabaseSync(path);
-  const stmt = (sql: string, params: unknown[] = []): SqlStmt & { runSync(): void } => {
+  const stmt = (sql: string, params: unknown[] = []): SqlStmt & { runSync(): Ran } => {
     const p = () => db.prepare(sql);
     const args = params as SQLInputValue[];
     return {
@@ -17,8 +17,8 @@ export function sqliteDb(path = ":memory:"): SqlDb & { exec(sql: string): void; 
         const r = p().get(...args);
         return r ? ({ ...r } as T) : null;
       },
-      run: async () => p().run(...args),
-      runSync: () => void p().run(...args),
+      run: async () => ({ meta: { changes: Number(p().run(...args).changes) } }),
+      runSync: () => ({ meta: { changes: Number(p().run(...args).changes) } }),
     };
   };
   return {
@@ -26,8 +26,9 @@ export function sqliteDb(path = ":memory:"): SqlDb & { exec(sql: string): void; 
     batch: async (stmts) => {
       db.exec("BEGIN");
       try {
-        for (const s of stmts) (s as ReturnType<typeof stmt>).runSync();
+        const out = stmts.map((s) => (s as ReturnType<typeof stmt>).runSync());
         db.exec("COMMIT");
+        return out;
       } catch (err) {
         db.exec("ROLLBACK");
         throw err;

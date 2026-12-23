@@ -59,7 +59,7 @@ export const SUBMISSION_SCHEMA = {
         published_date: day("When the source was published: YYYY-MM-DD, a real date."),
         filed_date: {
           type: "string",
-          pattern: "^\\d{4}-\\d{2}-\\d{2}(T([01]\\d|2[0-3]):[0-5]\\d)?$",
+          pattern: "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d$",
           description: "When you filed it, New York time: YYYY-MM-DDTHH:MM (24-hour).",
         },
         org: {
@@ -81,7 +81,7 @@ export const SUBMISSION_SCHEMA = {
         },
         summary: {
           type: "string",
-          pattern: "^(?!(?:[\\p{L}\\p{N}_]+ )?angle:|Industry:)[\\s\\S]*\\S",
+          pattern: "^(?!(?:[\\p{L}\\p{N}_]+ )?[Aa]ngle:|Industry:)[\\s\\S]*\\S",
           maxLength: 600,
           description: "What changed, the evidence, why it matters: not empty, at most 600 characters, no internal labels.",
         },
