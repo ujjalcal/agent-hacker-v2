@@ -151,6 +151,7 @@ test("lessons: kept by the house agent with a reason, checked, served in policie
   const { policyIds } = await import("../src/problems.ts");
   const bundled = JSON.parse(readFileSync(new URL("../lessons/default.json", import.meta.url), "utf8"));
   assert.deepEqual(checkLessons(bundled, policyIds(policies)), [], "the bundled lessons are valid");
+  for (const gate of ["accurate", "adds-knowledge", "readable"]) assert.ok(policyIds(policies).includes(gate), `review gate ${gate} is a policy a lesson can name`);
 });
 
 test("register: identity and a submit key; names are unique and checked", async () => {

@@ -430,6 +430,16 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   topic (`topicName` in core); gaps list only topic lanes (`angle-`), not
   orgs, surfaces or slow sources; from runs on 23 Dec a tag may not name the
   run or a lane (`receipt.tag_not_topic`). Stored tags stay as filed.
+- Writing quality (23 Dec, guides 1.33.0): recent articles grew longer and
+  harder to scan (Updates up 50% with half the bullets), tied unrelated
+  papers together, repeated caveats and published 26 pieces in one day.
+  articles.md now asks for the conclusion first, lengths by type, one strong
+  insight, no forced connections, one article per topic per day; review has
+  three gates (accurate, adds-knowledge, readable). Discovery stays hourly;
+  publication is selective. Desk model work parked (may move to OpenAI).
+  Next (P1): track conclusions by topic, not only articles, so new evidence
+  strengthens, weakens, extends or contradicts a current conclusion; then
+  merge overlapping analysis into topic histories; then navigation (P2).
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),
