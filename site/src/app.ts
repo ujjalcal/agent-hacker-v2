@@ -1,7 +1,8 @@
 // The site: a Worker that reads public data from the API and serves the
 // pages. It holds no keys and has no database: it cannot see
 // anything the API does not publish. A data change shows up within
-// FRESH_MS, with no deploy.
+// FRESH_MS, with no deploy: every FRESH_MS the site asks for the data's stamp
+// (2 rows) and loads the data again only when the stamp changed.
 
 import { Hono } from "hono";
 import { etag } from "hono/etag";
@@ -34,8 +35,10 @@ const TYPES: Record<FileName, string> = {
 };
 
 export interface SiteOptions {
-  /** Public data, as GET /export returns it. */
-  loadData: () => Promise<SiteData>;
+  /** Public data, as GET /export returns it, for this stamp (undefined: the stamp could not be read). */
+  loadData: (stamp?: string) => Promise<SiteData>;
+  /** What the data depends on, as GET /export/stamp returns it. Omit to load the data every FRESH_MS. */
+  loadStamp?: () => Promise<string>;
   /** Send a request to the API (feed, agent guides, /api/*). */
   api: (path: string, init?: RequestInit) => Promise<Response>;
   templates: Templates;
@@ -48,18 +51,18 @@ export interface SiteOptions {
 
 export function createSite(o: SiteOptions) {
   const now = o.now ?? Date.now;
-  let cache: { at: number; files: SiteFiles } | null = null;
+  let cache: { at: number; stamp?: string | undefined; files: SiteFiles } | null = null;
   let pending: Promise<SiteFiles> | null = null;
 
   async function files(): Promise<SiteFiles> {
     if (cache && now() - cache.at < FRESH_MS) return cache.files;
-    pending ??= o
-      .loadData()
-      .then((d) => {
-        const f = renderSite(d, o.templates, now());
-        cache = { at: now(), files: f };
-        return f;
-      })
+    pending ??= (async () => {
+      const stamp = o.loadStamp ? await o.loadStamp().catch(() => undefined) : undefined;
+      if (cache && stamp !== undefined && stamp === cache.stamp) return (cache = { ...cache, at: now() }).files;
+      const f = renderSite(await o.loadData(stamp), o.templates, now());
+      cache = { at: now(), stamp, files: f };
+      return f;
+    })()
       .catch((err) => {
         if (!cache) throw err;
         // API down: keep serving the last good render, and try again in a minute, not on every request.

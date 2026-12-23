@@ -486,6 +486,15 @@ export function sqlStore(db: SqlDb) {
     },
 
     /** The org list the house agent set, or null for the bundled default. */
+    /**
+     * What /export depends on, in 1 row: the write version. Every change to an
+     * item, article, accepted submission, correction or the org list claims
+     * one. Readers cache /export until it changes.
+     */
+    async exportStamp(): Promise<string> {
+      return String((await db.prepare("SELECT coalesce(max(version), 0) AS v FROM writes").first<{ v: number }>())?.v ?? 0);
+    },
+
     async orgs(): Promise<Org[] | null> {
       const r = await db.prepare("SELECT doc FROM config WHERE key = 'orgs'").first<{ doc: string }>();
       return r ? (JSON.parse(r.doc) as Org[]) : null;

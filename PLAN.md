@@ -530,6 +530,15 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   author, never the corrector's own, always reviewed, checked again at
   acceptance), and both theorems still hold. Not modelled: the owner
   (admin), who may change filed_by on purpose, and an item's content.
+- Outage (23 Dec): the database's free daily reads (5 million rows) ran out
+  at 6.0 million, and every page that reads it failed until midnight UTC.
+  The site reloaded all of /export (every item, article and accepted
+  submission, ~2,300 rows) every minute in every copy of the Worker, whether
+  or not anything changed: ~1,600 reloads a day. Now it asks for
+  GET /export/stamp (the write version, 1 row) every minute and reloads only
+  when it changed; /export is kept in Cloudflare's cache under its stamp, so
+  a new copy of the Worker does not read the database again, and the last
+  good copy is served when the API cannot answer.
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),

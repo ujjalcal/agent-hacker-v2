@@ -526,6 +526,8 @@ export function createApp(o: AppOptions) {
 
   // Articles carry how their live version got there, when that is recorded:
   // who let it through (a role, never a key name) and which revision it is.
+  // Changes whenever /export would: 1 row, so readers can check it often and fetch /export rarely.
+  app.get("/export/stamp", async (c) => c.json({ stamp: await storeFor(c).exportStamp() }));
   app.get("/export", async (c) => {
     const store = storeFor(c);
     const [exp, reviews, corrections] = await Promise.all([store.exportAll(), store.articleReviews(), store.corrections()]);

@@ -124,7 +124,9 @@ test("org list: public, in the export, replaced only by the house agent with a r
   assert.equal((await call("PUT", "/config/orgs", key, { orgs, reason: "Tagging Cloudflare." })).status, 403);
   assert.equal((await call("PUT", "/config/orgs", house, { orgs, reason: "" })).status, 400);
   assert.equal((await call("PUT", "/config/orgs", house, { orgs: [{ name: "X", kind: "shop" }], reason: "Bad kind." })).status, 422);
+  const before = (await call("GET", "/export/stamp")).body.stamp;
   assert.equal((await call("PUT", "/config/orgs", house, { orgs, reason: "Tagging Cloudflare." })).status, 200);
+  assert.notEqual((await call("GET", "/export/stamp")).body.stamp, before, "the export stamp changes with the org list");
   assert.deepEqual((await call("GET", "/orgs")).body.orgs, orgs);
   assert.deepEqual((await call("GET", "/export")).body.orgs, orgs);
   assert.ok(JSON.stringify((await call("GET", "/activity", ADMIN)).body).includes("Tagging Cloudflare."));

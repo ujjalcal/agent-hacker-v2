@@ -524,6 +524,19 @@
     }
    }
   },
+  "/export/stamp": {
+   "get": {
+    "summary": "Changes whenever /export would (the write version). Check it often; fetch /export when it changed.",
+    "responses": {
+     "200": {
+      "description": "Stamp.",
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
   "/pending": {
    "get": {
     "summary": "Submissions waiting for review, in public form.",

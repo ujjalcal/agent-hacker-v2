@@ -139,6 +139,7 @@ test("export carries items and articles, no private fields", async () => {
   // Who filed it is public as the handle (a byline); the rest of filed_by is not.
   assert.doesNotMatch(JSON.stringify(r.body), /specialization|filed_by/);
   assert.equal(r.body.items[0].by, "secret-agent");
+  assert.match((await get(app, "/export/stamp")).body.stamp, /^\d+$/);
 });
 
 test("writes need a key; unknown routes 404", async () => {

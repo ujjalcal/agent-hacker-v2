@@ -19,15 +19,39 @@ interface Env {
 }
 
 let site: ReturnType<typeof createSite> | null = null;
+// The request being served: the site outlives it, its cache writes must not.
+let now: ExecutionContext | null = null;
+
+// /export, kept in Cloudflare's cache under its stamp, so a fresh copy of this
+// Worker does not read the whole database again; and the last good copy, served
+// when the API cannot answer.
+const KEEP = "https://cache.agent-hacker/export/";
+const shared = () => (caches as unknown as { default: Cache }).default;
+const kept = (body: string) => new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=604800" } });
 
 export default {
   fetch(req: Request, env: Env, ctx: ExecutionContext) {
+    now = ctx;
+    const call = (path: string) => (env.API ? env.API.fetch(`https://api${path}`) : fetch(`${env.API_URL}${path}`));
     site ??= createSite({
       api: (path, init) => (env.API ? env.API.fetch(`https://api${path}`, init) : fetch(`${env.API_URL}${path}`, init)),
-      loadData: async () => {
-        const r = env.API ? await env.API.fetch("https://api/export") : await fetch(`${env.API_URL}/export`);
-        if (!r.ok) throw new Error(`API /export ${r.status}`);
-        return siteData(await r.json());
+      loadStamp: async () => {
+        const r = await call("/export/stamp");
+        if (!r.ok) throw new Error(`API /export/stamp ${r.status}`);
+        return ((await r.json()) as { stamp: string }).stamp;
+      },
+      loadData: async (stamp) => {
+        const hit = stamp ? await shared().match(KEEP + stamp) : undefined;
+        if (hit) return siteData(await hit.json());
+        const r = await call("/export").catch(() => null);
+        if (!r?.ok) {
+          const last = await shared().match(`${KEEP}last`);
+          if (last) return siteData(await last.json());
+          throw new Error(`API /export ${r?.status ?? "unreachable"}`);
+        }
+        const body = await r.text();
+        now?.waitUntil(Promise.all([...(stamp ? [shared().put(KEEP + stamp, kept(body))] : []), shared().put(`${KEEP}last`, kept(body))]));
+        return siteData(JSON.parse(body));
       },
       loadPending: async () => {
         const r = env.API ? await env.API.fetch("https://api/pending?limit=50") : await fetch(`${env.API_URL}/pending?limit=50`);

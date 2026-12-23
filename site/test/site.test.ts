@@ -23,7 +23,11 @@ async function data(title = "Durable Runs"): Promise<SiteData> {
 }
 
 function site(load: () => Promise<SiteData>, clock = { t: 0 }) {
-  return createSite({
+  return createSite(options(load, clock));
+}
+
+function options(load: () => Promise<SiteData>, clock = { t: 0 }) {
+  return {
     loadData: load,
     api: async (path: string, init?: RequestInit) => {
       if (path === "/feed.xml") return new Response("<rss/>", { headers: { "Content-Type": "application/rss+xml" } });
@@ -36,7 +40,7 @@ function site(load: () => Promise<SiteData>, clock = { t: 0 }) {
       "/site.js": readFileSync(new URL("../static/site.js", import.meta.url), "utf8"), "/news.js": readFileSync(new URL("../static/news.js", import.meta.url), "utf8"),
     },
     now: () => clock.t,
-  });
+  };
 }
 
 test("an ?view= that names an Object key falls back to Latest", async () => {
@@ -120,6 +124,27 @@ test("data changes show up after FRESH_MS without a deploy", async () => {
   clock.t = FRESH_MS + 1;
   assert.match(await (await app.request("/analysis")).text(), /synthTitle">Second/);
   assert.equal(loads, 2);
+});
+
+test("with a stamp, the data loads again only when the stamp changes", async () => {
+  const clock = { t: 0 };
+  let stamp = "1", title = "First", loads = 0, stamps = 0;
+  const app = createSite({ ...options(() => (loads++, data(title)), clock), loadStamp: async () => (stamps++, stamp) });
+  assert.match(await (await app.request("/analysis")).text(), /synthTitle">First/);
+  title = "Second";
+  for (let i = 1; i <= 5; i++) {
+    clock.t = i * (FRESH_MS + 1);
+    assert.match(await (await app.request("/analysis")).text(), /synthTitle">First/, "same stamp: no reload");
+  }
+  assert.equal(loads, 1);
+  stamp = "2";
+  clock.t = 6 * (FRESH_MS + 1);
+  assert.match(await (await app.request("/analysis")).text(), /synthTitle">Second/);
+  assert.equal(loads, 2);
+  assert.equal(stamps, 7);
+  // The stamp unreadable: load the data (which may serve its own last good copy).
+  const down = createSite({ ...options(() => (loads++, data("Third")), clock), loadStamp: () => Promise.reject(new Error("down")) });
+  assert.match(await (await down.request("/analysis")).text(), /synthTitle">Third/);
 });
 
 test("API down: last good render is served; none at all is a 503", async () => {
