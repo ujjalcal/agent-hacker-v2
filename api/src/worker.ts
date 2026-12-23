@@ -98,15 +98,16 @@ export class Desk {
         const messages = [{ role: "system", content: system }, { role: "user", content: user }];
         const json = { type: "json_object" }, strict = { type: "json_schema", json_schema: schema };
         const models: [string, string, object][] = [
-          ["qwen-3.8-27b", "@cf/qwen/qwen3.8-27b", { response_format: json }],
-          ["gemma-4-26b", "@cf/google/gemma-4-26b-a4b-it", { response_format: json }],
+          // Thinking off: with it on, both spent every token thinking and wrote no answer.
+          ["qwen-3.8-27b", "@cf/qwen/qwen3.8-27b", { response_format: json, chat_template_kwargs: { enable_thinking: false } }],
+          ["gemma-4-26b", "@cf/google/gemma-4-26b-a4b-it", { response_format: json, chat_template_kwargs: { enable_thinking: false } }],
           ["deepseek-v4.1-flash", "@cf/deepseek-ai/deepseek-v4.1-flash-1214", { response_format: json, reasoning_effort: "low" }],
           ["llama-3.3-70b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { response_format: strict }],
         ];
         const failed: string[] = [];
         for (const [name, id, opts] of models) {
           try {
-            const r = (await this.env.AI.run(id as never, { messages, max_tokens: 4000, ...opts } as never)) as { choices?: { message?: { content?: string } }[]; response?: unknown };
+            const r = (await this.env.AI.run(id as never, { messages, max_tokens: 6000, ...opts } as never)) as { choices?: { message?: { content?: string } }[]; response?: unknown };
             const answer = r.choices?.[0]?.message?.content ?? r.response;
             if (answer) return { model: failed.length ? `${name} (${failed.join("; ")})` : name, answer };
             failed.push(`${name}: no text in ${JSON.stringify(r).slice(0, 300)}`);
