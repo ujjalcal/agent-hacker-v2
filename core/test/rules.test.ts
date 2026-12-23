@@ -322,3 +322,11 @@ test("Conclusion: one per question, a status, only filed links, no receipt; an a
   assert.ok(rules(conc(), dive({ conclusion: { id: "2026-12-99-nope", effect: "extends" } })).includes("article.conclusion_ref"));
   assert.ok(rules(conc({ status: "supported", conclusion: { id: "2026-12-23-conclusion-etl", effect: "extends" } })).includes("article.conclusion_ref"), "a Conclusion names none");
 });
+
+test("guides.stale: work sent under older guides is refused; versions compare as numbers; no header passes", async () => {
+  const { checkGuides } = await import("../src/index.ts");
+  assert.equal(checkGuides("1.9.0", "1.10.0")[0]?.rule, "guides.stale");
+  assert.deepEqual(checkGuides("1.10.0", "1.10.0"), []);
+  assert.deepEqual(checkGuides("1.11.0", "1.10.0"), [], "ahead is not stale");
+  assert.deepEqual(checkGuides(null, "1.10.0"), []);
+});

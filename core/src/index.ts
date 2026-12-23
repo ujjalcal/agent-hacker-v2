@@ -9,3 +9,4 @@ export { LANES_SCHEMA, checkLanes } from "./lanes.ts";
 export { BODY_SCHEMAS, RESERVED, checkBody } from "./bodies.ts";
 export * from "./match.ts";
 export * from "./topics.ts";
+export { checkGuides, newerGuides } from "./guides.ts";

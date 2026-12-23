@@ -5,7 +5,7 @@
 
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { DOC_TYPES, ARTICLE_KINDS, SUBMISSION_SCHEMA, ORGS_SCHEMA, LESSONS_SCHEMA, applySubmission, checkBody, checkRevision, checkOrgs, checkLessons, checkLanes, lessonsTable, checkDataset, itemId, publicItem, stripSignature, type Dataset, type Item, type Lane, type Lesson, type Org, type Scope } from "@agent-hacker/core";
+import { DOC_TYPES, ARTICLE_KINDS, SUBMISSION_SCHEMA, ORGS_SCHEMA, LESSONS_SCHEMA, applySubmission, checkBody, checkRevision, checkOrgs, checkLessons, checkLanes, lessonsTable, checkDataset, itemId, publicItem, stripSignature, type Dataset, type Item, type Lane, type Lesson, type Org, type Scope, checkGuides, newerGuides } from "@agent-hacker/core";
 import { roleOf, sqlStore, type Store, type SubmissionRow, type WriteOptions } from "./store.ts";
 import { currentTrust, MAY_SEND, type Access, type Action, type Ask, type Principal } from "./access.ts";
 import { policyIndex, toProblem, policyIds } from "./problems.ts";
@@ -108,7 +108,7 @@ export function createApp(o: AppOptions) {
   // Every reply names the current guides; submit, check and register replies also say so in the body.
   // An agent that sends the version it read
   // (Guides-Version header) and is behind gets what changed since, so it learns of a change when it acts.
-  const newer = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true }) > 0;
+  const newer = newerGuides;
   app.use("*", async (c, next) => {
     await next();
     const current = o.guides.version, read = c.req.header("Guides-Version");
@@ -625,8 +625,8 @@ export function createApp(o: AppOptions) {
     const store = storeFor(c);
     // Work sent under old guides is refused until the agent reads what changed; the version read is kept with the work.
     const read = c.req.header("Guides-Version") ?? null;
-    if (read && newer(o.guides.version, read))
-      return c.json({ ok: false, errors: [{ rule: "guides.stale", message: `you read guides ${read}; they are now ${o.guides.version}. Read the changes below and skill.md, then send again with Guides-Version: ${o.guides.version}` }] }, 412);
+    const stale = checkGuides(read, o.guides.version);
+    if (stale.length) return c.json({ ok: false, errors: stale }, 412);
     const { sub, revises, errors, changes, version, trust, context, history, seen } = await prepare(c, await body(c));
     if (errors.length || !changes || !context) {
       await tally(c, "submit:refused", `submit:refused_by:${actor.name}`, ...new Set(errors.map((e) => `refused:${(e as { rule?: string }).rule ?? "other"}`)));
