@@ -144,7 +144,7 @@ export function renderSite(data: SiteData, t: Templates, now = Date.now()): Site
   const modified = new Map(data.articles.map((a) => [a.slug, a.review?.decided_at?.slice(0, 10)]));
   // The home page opens at the newest article in the view; /s/<slug> at that article, with its title, description and address.
   const article = (slug: string | null, view = "latest"): string | null => {
-    const v = view in VIEWS ? view : "latest";
+    const v = Object.hasOwn(VIEWS, view) ? view : "latest";
     const list = synths.filter((x) => VIEWS[v]![1](x.kind));
     const s = slug === null ? list[0] ?? synths[0] : bySlug.get(slug);
     if (!s) return null;

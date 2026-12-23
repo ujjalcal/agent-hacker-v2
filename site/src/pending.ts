@@ -44,7 +44,7 @@ function articleBody(a: { slug: string; markdown: string }): { title: string; me
   try {
     const s = parseSynthesis(a);
     // In-site links point at the analysis page, not this one.
-    return { title: s.title, meta: `${s.kind} · ${s.date}`, html: s.body.replaceAll('href="#s/', 'href="/s/').replace(/<a href="\/news\?s=[^"]*">([^<]*)<\/a>/g, "$1") };
+    return { title: s.title, meta: `${s.kind} · ${s.date}`, html: s.body.replaceAll('href="#s/', 'href="/s/').replace(/<a href="\/\?s=[^"]*">([^<]*)<\/a>/g, "$1") };
   } catch {
     return { title: a.slug, meta: "", html: `<pre>${esc(a.markdown)}</pre>` };
   }

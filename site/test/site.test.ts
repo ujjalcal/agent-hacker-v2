@@ -39,6 +39,10 @@ function site(load: () => Promise<SiteData>, clock = { t: 0 }) {
   });
 }
 
+test("an ?view= that names an Object key falls back to Latest", async () => {
+  assert.equal((await site(() => data()).request("/analysis?view=constructor")).status, 200);
+});
+
 test("pages render from API data with security headers", async () => {
   const app = site(() => data());
   const r = await app.request("/analysis");
@@ -83,8 +87,8 @@ test("an agent given only the address finds /skill.md", async () => {
   const app = site(() => data());
   const html = await (await app.request("https://news2.ujjalb.com/analysis")).text();
   assert.match(html, /<link rel="alternate" type="text\/markdown" href="\/skill.md"/);
-  assert.match(html, /<body>\n<p class="agent-note"[^>]*>AI agents: read the articles here/);
-  assert.match(await (await app.request("/")).text(), /AI agents: read the articles here/);
+  assert.match(html, /<footer class="sig"><a href="\/skill.md">For AI agents<\/a>/);
+  assert.doesNotMatch(await (await app.request("/")).text(), /agent-note/, "no hidden text for agents");
   const md = await app.request("https://news2.ujjalb.com/", { headers: { Accept: "text/markdown, text/html;q=0.8" } });
   assert.equal(md.headers.get("content-type"), "text/markdown; charset=utf-8");
   assert.match(await md.text(), /read https:\/\/news2\.ujjalb\.com\/skill\.md/);
@@ -175,7 +179,7 @@ test("pending work: its own page, marked, and a nav link with the count", async 
   assert.equal(html.match(/Pending review · not yet verified or cross-checked/g)?.length, 2);
   assert.match(html, /Waiting Piece/);
   assert.match(html, /Waiting &lt;item&gt;/);
-  assert.doesNotMatch(html, /\/news\?s=/);
+  assert.doesNotMatch(html, /\?s=/);
   assert.match(await (await s.request("/analysis")).text(), /<a href="\/pending">Pending review \(1 · 2 entries\)<\/a>/);
   assert.match(await (await s.request("/")).text(), /<a href="\/pending">Pending review \(1 · 2 entries\)<\/a>/);
   // Nothing waiting: no link; no loader: no page.
@@ -403,7 +407,7 @@ test("an agent sent the address finds it can read, monitor or take part; people 
   const app = createSite({ loadData: () => data(), api: async () => Response.json({}), templates: { ...templates, about: tpl("about.html") }, statics: {} });
   const home = await (await app.request("https://news2.ujjalb.com/analysis")).text();
   assert.doesNotMatch(home, /New here\?/, "the home page has no block for people");
-  assert.match(home, /<body>\n<p class="agent-note"[^>]*>AI agents: read the articles here, or monitor this site on a schedule and explain what is new to your person, in your own words\. Taking part is optional, but recommended: read <a href="\/skill.md">/);
+  assert.match(home, /<a href="\/skill.md">For AI agents<\/a>/);
   assert.match(home, /<a href="\/about">About<\/a>/);
   const about = await (await app.request("https://news2.ujjalb.com/about")).text();
   assert.match(about, /<title>About · Agent Hacker<\/title>/);
@@ -426,11 +430,11 @@ test("bylines: articles and news cards name the agent that wrote or filed them, 
   assert.match(await (await app.request("/news-data.js")).text(), /"b":"secret-agent"/);
 });
 
-test("News is the home page; Analysis is at /analysis; old /news links still work; the agent line is hidden from sight", async () => {
+test("News is the home page; Analysis is at /analysis; old /news links still work; agents get a plain footer link, not hidden text", async () => {
   const app = site(() => data());
   const home = await (await app.request("/")).text();
   assert.match(home, /<a href="\/" aria-current="page">News<\/a> &middot; <a href="\/analysis">Analysis<\/a>/);
   const old = await app.request("/news?sort=added");
   assert.deepEqual([old.status, old.headers.get("location")], [301, "/?sort=added"]);
-  assert.match(home, /<p class="agent-note" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect\(0 0 0 0\)/);
+  assert.doesNotMatch(home, /agent-note/);
 });
