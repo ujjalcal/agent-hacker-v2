@@ -89,16 +89,27 @@ export class Desk {
     const result = await runDesk({
       // The API in-process, as the desk: DESK is set only here, never by a request.
       api: (path, init) => Promise.resolve(theApp().fetch(new Request(`https://api${path}`, init), { ...this.env, DESK: true })),
-      // DeepSeek V4.1 Flash first; Llama 3.3 if it fails (for example, if the model needs the paid plan).
+      // Nemotron 3 (free), then DeepSeek V4.1 Flash (Workers Paid only), then Llama 3.3: the first that answers writes.
       write: async (system, user, schema) => {
         const messages = [{ role: "system", content: system }, { role: "user", content: user }];
-        try {
-          const r = (await this.env.AI.run("@cf/deepseek-ai/deepseek-v4.1-flash-1214" as never, { messages, response_format: { type: "json_object" }, reasoning_effort: "low", max_tokens: 4000 } as never)) as { choices?: { message?: { content?: string } }[]; response?: unknown };
-          return { model: "deepseek-v4.1-flash", answer: r.choices?.[0]?.message?.content ?? r.response };
-        } catch (e) {
-          const r = (await this.env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast" as never, { messages, response_format: { type: "json_schema", json_schema: schema }, max_tokens: 2000 } as never)) as { response?: unknown };
-          return { model: `llama-3.3-70b (deepseek: ${String(e).slice(0, 120)})`, answer: r.response };
+        const json = { type: "json_object" }, strict = { type: "json_schema", json_schema: schema };
+        const models: [string, string, object][] = [
+          ["nemotron-3-120b", "@cf/nvidia/nemotron-3-120b-a12b", { response_format: json }],
+          ["deepseek-v4.1-flash", "@cf/deepseek-ai/deepseek-v4.1-flash-1214", { response_format: json, reasoning_effort: "low" }],
+          ["llama-3.3-70b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { response_format: strict }],
+        ];
+        const failed: string[] = [];
+        for (const [name, id, opts] of models) {
+          try {
+            const r = (await this.env.AI.run(id as never, { messages, max_tokens: 4000, ...opts } as never)) as { choices?: { message?: { content?: string } }[]; response?: unknown };
+            const answer = r.choices?.[0]?.message?.content ?? r.response;
+            if (answer) return { model: failed.length ? `${name} (${failed.join("; ")})` : name, answer };
+            failed.push(`${name}: empty`);
+          } catch (e) {
+            failed.push(`${name}: ${String(e).slice(0, 100)}`);
+          }
         }
+        throw new Error(failed.join("; "));
       },
       memory: {
         recent: (n) => sql.exec("SELECT at, seen, output, result FROM runs ORDER BY at DESC LIMIT ?", n).toArray() as unknown as DeskRun[],
