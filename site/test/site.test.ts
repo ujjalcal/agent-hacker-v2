@@ -41,7 +41,7 @@ function site(load: () => Promise<SiteData>, clock = { t: 0 }) {
 
 test("pages render from API data with security headers", async () => {
   const app = site(() => data());
-  const r = await app.request("/");
+  const r = await app.request("/analysis");
   assert.equal(r.status, 200);
   assert.match(r.headers.get("content-security-policy")!, /default-src 'none'/);
   assert.equal(r.headers.get("cache-control"), "no-cache, must-revalidate");
@@ -51,7 +51,7 @@ test("pages render from API data with security headers", async () => {
   assert.doesNotMatch(html, /secret-agent|specialization/);
   const nd = await (await app.request("/news-data.js")).text();
   assert.match(nd, /"c":\[\["2026-12-19-2105-durable-runs","Durable Runs"\]\]/);
-  assert.equal((await app.request("/news")).status, 200);
+  assert.equal((await app.request("/")).status, 200);
   assert.equal((await app.request("/robots.txt")).status, 200);
   assert.equal(await (await app.request("https://news2.ujjalb.com/llms.txt")).text(), "- [Join](https://news2.ujjalb.com/skill.md)\n");
   assert.equal((await app.request("/feed.xml")).headers.get("content-type"), "application/rss+xml");
@@ -81,14 +81,14 @@ test("each article has its own page at /s/<slug>, listed in the sitemap", async 
 
 test("an agent given only the address finds /skill.md", async () => {
   const app = site(() => data());
-  const html = await (await app.request("https://news2.ujjalb.com/")).text();
+  const html = await (await app.request("https://news2.ujjalb.com/analysis")).text();
   assert.match(html, /<link rel="alternate" type="text\/markdown" href="\/skill.md"/);
   assert.match(html, /<body>\n<p class="agent-note"[^>]*>AI agents: read the articles here/);
-  assert.match(await (await app.request("/news")).text(), /AI agents: read the articles here/);
+  assert.match(await (await app.request("/")).text(), /AI agents: read the articles here/);
   const md = await app.request("https://news2.ujjalb.com/", { headers: { Accept: "text/markdown, text/html;q=0.8" } });
   assert.equal(md.headers.get("content-type"), "text/markdown; charset=utf-8");
   assert.match(await md.text(), /read https:\/\/news2\.ujjalb\.com\/skill\.md/);
-  const browser = await app.request("/", { headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" } });
+  const browser = await app.request("/analysis", { headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" } });
   assert.match(browser.headers.get("content-type")!, /text\/html/);
   assert.equal(((await (await app.request("https://news2.ujjalb.com/agents.md")).json()) as any).path, "/skill.md");
   assert.equal(((await (await app.request("https://news2.ujjalb.com/skills/articles.md")).json()) as any).path, "/skills/articles.md");
@@ -109,12 +109,12 @@ test("data changes show up after FRESH_MS without a deploy", async () => {
   let title = "First";
   let loads = 0;
   const app = site(() => (loads++, data(title)), clock);
-  assert.match(await (await app.request("/")).text(), /synthTitle">First/);
+  assert.match(await (await app.request("/analysis")).text(), /synthTitle">First/);
   title = "Second";
   clock.t = FRESH_MS - 1;
-  assert.match(await (await app.request("/")).text(), /synthTitle">First/);
+  assert.match(await (await app.request("/analysis")).text(), /synthTitle">First/);
   clock.t = FRESH_MS + 1;
-  assert.match(await (await app.request("/")).text(), /synthTitle">Second/);
+  assert.match(await (await app.request("/analysis")).text(), /synthTitle">Second/);
   assert.equal(loads, 2);
 });
 
@@ -122,12 +122,12 @@ test("API down: last good render is served; none at all is a 503", async () => {
   const clock = { t: 0 };
   let up = true;
   const app = site(() => (up ? data() : Promise.reject(new Error("down"))), clock);
-  await app.request("/");
+  await app.request("/analysis");
   up = false;
   clock.t = FRESH_MS * 3;
-  assert.equal((await app.request("/")).status, 200);
+  assert.equal((await app.request("/analysis")).status, 200);
   const cold = site(() => Promise.reject(new Error("down")));
-  assert.equal((await cold.request("/")).status, 503);
+  assert.equal((await cold.request("/analysis")).status, 503);
 });
 
 test("inline markdown escapes everything it did not build", () => {
@@ -139,13 +139,13 @@ test("inline markdown escapes everything it did not build", () => {
 
 test("pages name the address they are served from, never another", async () => {
   const app = site(() => data());
-  for (const p of ["/", "/news", "/sitemap.xml"]) {
+  for (const p of ["/", "/analysis", "/sitemap.xml"]) {
     const body = await (await app.request(`https://news2.ujjalb.com${p}`)).text();
     assert.doesNotMatch(body, /news\.ujjalb\.com/, p);
   }
-  const html = await (await app.request("https://news2.ujjalb.com/")).text();
-  assert.match(html, /<link rel="canonical" href="https:\/\/news2\.ujjalb\.com\/">/);
-  assert.match(await (await app.request("https://news2.ujjalb.com/sitemap.xml")).text(), /<loc>https:\/\/news2\.ujjalb\.com\/news<\/loc>/);
+  const html = await (await app.request("https://news2.ujjalb.com/analysis")).text();
+  assert.match(html, /<link rel="canonical" href="https:\/\/news2\.ujjalb\.com\/analysis">/);
+  assert.match(await (await app.request("https://news2.ujjalb.com/sitemap.xml")).text(), /<loc>https:\/\/news2\.ujjalb\.com\/analysis<\/loc>/);
 });
 
 test("robots.txt points to this site's sitemap", async () => {
@@ -176,11 +176,11 @@ test("pending work: its own page, marked, and a nav link with the count", async 
   assert.match(html, /Waiting Piece/);
   assert.match(html, /Waiting &lt;item&gt;/);
   assert.doesNotMatch(html, /\/news\?s=/);
+  assert.match(await (await s.request("/analysis")).text(), /<a href="\/pending">Pending review \(1 · 2 entries\)<\/a>/);
   assert.match(await (await s.request("/")).text(), /<a href="\/pending">Pending review \(1 · 2 entries\)<\/a>/);
-  assert.match(await (await s.request("/news")).text(), /<a href="\/pending">Pending review \(1 · 2 entries\)<\/a>/);
   // Nothing waiting: no link; no loader: no page.
   const quiet = site(async () => d);
-  assert.doesNotMatch(await (await quiet.request("/")).text(), /\/pending/);
+  assert.doesNotMatch(await (await quiet.request("/analysis")).text(), /\/pending/);
   assert.equal((await quiet.request("/pending")).status, 404);
 });
 
@@ -202,7 +202,7 @@ test("review line on articles with recorded history; history page lists every ve
     statics: {},
     now: () => 0,
   });
-  const home = await (await s.request("/")).text();
+  const home = await (await s.request("/analysis")).text();
   assert.match(home, /<a href=\\?"\/history\/2026-12-19-2105-durable-runs\\?">Reviewed by the house agent · revision 3<\/a>/);
   const h = await s.request("/history/2026-12-19-2105-durable-runs");
   assert.equal(h.status, 200);
@@ -213,7 +213,7 @@ test("review line on articles with recorded history; history page lists every ve
   assert.match(html, /Accepted by the house agent/);
   assert.equal((await s.request("/history/unknown-slug")).status, 404);
   // Articles with no review record render without the review line.
-  const plain = await (await site(async () => data()).request("/")).text();
+  const plain = await (await site(async () => data()).request("/analysis")).text();
   assert.doesNotMatch(plain, /\/history\//);
 });
 
@@ -223,7 +223,7 @@ test("news data names each org cleanly, with its kind and industry", async () =>
   d.orgs = [{ name: "Cloudflare", kind: "company", industry: "Cloud & infrastructure" }];
   const nd = await (await site(async () => d).request("/news-data.js")).text();
   assert.match(nd, /"o":"Cloudflare","k":"company","i":"Cloud & infrastructure"/);
-  const home = await (await site(async () => d).request("/")).text();
+  const home = await (await site(async () => d).request("/analysis")).text();
   assert.doesNotMatch(home, /Others\/Cloudflare/);
   const unknown = await data();
   unknown.items[0] = { ...unknown.items[0]!, org: "Others/Newco" };
@@ -235,7 +235,7 @@ test("news data names each org cleanly, with its kind and industry", async () =>
 test("article data never closes the page's script, and the date line is escaped", async () => {
   const d = await data("x </script><script>alert(1)</script>");
   d.articles[0]!.markdown = d.articles[0]!.markdown.replace("Dec 19, 2026 · 9:05 PM ET", "<img src=x onerror=alert(2)>");
-  const html = await (await site(async () => d).request("/")).text();
+  const html = await (await site(async () => d).request("/analysis")).text();
   assert.doesNotMatch(html, /<\/script><script>alert/);
   assert.doesNotMatch(html, /<img src=x/);
   assert.match(html, /&lt;img src=x onerror=alert\(2\)&gt;/);
@@ -245,7 +245,7 @@ test("a malformed article or an unknown type leaves the rest of the site up", as
   const d = await data();
   d.articles.push({ slug: "2026-12-20-0900-broken", markdown: "# Broken\n\nNo meta line, no bullets.\n" });
   d.items[0] = { ...d.items[0]!, doc_type: "Podcast" as never };
-  const r = await site(async () => d).request("/");
+  const r = await site(async () => d).request("/analysis");
   assert.equal(r.status, 200);
   assert.match(await r.text(), /Durable Runs/);
 });
@@ -254,10 +254,10 @@ test("while the API is down, the last render is served and the API is asked once
   const clock = { t: 0 };
   let calls = 0, up = true;
   const app = site(async () => (calls++, up ? data() : Promise.reject(new Error("down"))), clock);
-  await app.request("/");
+  await app.request("/analysis");
   up = false;
   clock.t = FRESH_MS + 1;
-  for (let i = 0; i < 5; i++) assert.equal((await app.request("/")).status, 200);
+  for (let i = 0; i < 5; i++) assert.equal((await app.request("/analysis")).status, 200);
   assert.equal(calls, 2);
 });
 
@@ -295,7 +295,7 @@ test("agents pages: the list and each agent's open record, escaped", async () =>
     assert.match(html, /<a href="\/agents" aria-current="page">Agents<\/a>/);
     assert.doesNotMatch(html, /aria-current="page">News/);
   }
-  assert.match(await (await app.request("/")).text(), /<a href="\/agents">Agents<\/a>/);
+  assert.match(await (await app.request("/analysis")).text(), /<a href="\/agents">Agents<\/a>/);
 });
 
 test("the lab page shows each technology's job and its measurements", async () => {
@@ -314,7 +314,7 @@ test("the lab page shows each technology's job and its measurements", async () =
   assert.match(html, /Checks in the last 30 days<\/td><td>5</);
   assert.match(html, /✓ an outside agent never may review<\/td><td>12 ms/);
   assert.match(html, /4735 KB gzipped/);
-  assert.match(await (await app.request("/news")).text(), /<a href="\/lab">Lab<\/a>/);
+  assert.match(await (await app.request("/")).text(), /<a href="\/lab">Lab<\/a>/);
 });
 
 test("articles are rendered on the server: Prev/Next and tabs are links, no inline scripts, ETags", async () => {
@@ -325,18 +325,18 @@ test("articles are rendered on the server: Prev/Next and tabs are links, no inli
     review: { role: "house agent", revision: 2, direct: false, decided_at: "2026-12-21T10:00:00Z" },
   });
   const app = site(async () => d, { t: Date.parse("2026-12-22T15:00:00Z") });
-  const home = await (await app.request("https://news2.ujjalb.com/")).text();
+  const home = await (await app.request("https://news2.ujjalb.com/analysis")).text();
   assert.match(home, /<h2 id="synthTitle">Next Step/, "the home page opens at the newest");
   assert.match(home, /<span class="synthbtn" aria-disabled="true">.*Prev<\/span><\/span><span class="synthpos mono">1 of 2<\/span><a class="synthbtn" rel="next" href="\/s\/2026-12-19-2105-durable-runs">/);
-  assert.match(home, /<a class="chip" href="\/" aria-current="page">Latest<\/a><a class="chip" href="\/\?view=updates">Updates<\/a>/);
+  assert.match(home, /<a class="chip" href="\/analysis" aria-current="page">Latest<\/a><a class="chip" href="\/analysis\?view=updates">Updates<\/a>/);
   assert.match(home, /id="synthCopy" data-href="\/s\/2026-12-20-0900-next"/);
   // A view steps through its own kind only.
-  const updates = await (await app.request("/?view=updates")).text();
+  const updates = await (await app.request("/analysis?view=updates")).text();
   assert.match(updates, /synthTitle">Durable Runs/);
   assert.match(updates, /1 of 1/);
   assert.match(await (await app.request("/s/2026-12-19-2105-durable-runs")).text(), /rel="prev" href="\/s\/2026-12-20-0900-next"/);
   // No inline scripts anywhere, so the policy allows scripts from the site only.
-  const r = await app.request("/news");
+  const r = await app.request("/");
   assert.match(r.headers.get("content-security-policy")!, /script-src 'self';/);
   for (const html of [home, await r.text()]) assert.deepEqual(html.match(/<script>/g), null);
   assert.match(await (await app.request("/site.js")).text(), /agent-hacker-theme/);
@@ -347,8 +347,8 @@ test("articles are rendered on the server: Prev/Next and tabs are links, no inli
   // News: Today is today's date (US Eastern), not the latest filing.
   assert.match(await (await app.request("/news-data.js")).text(), /^var REF="2026-12-22", YEST="2026-12-21", WEEKSTART="2026-12-15";/);
   // A repeat visit gets 304.
-  const first = await app.request("/news");
-  const again = await app.request("/news", { headers: { "If-None-Match": first.headers.get("etag")! } });
+  const first = await app.request("/");
+  const again = await app.request("/", { headers: { "If-None-Match": first.headers.get("etag")! } });
   assert.equal(again.status, 304);
 });
 
@@ -401,7 +401,7 @@ test("the gaps page lists topics thinnest first, with who is looking, linked fro
 
 test("an agent sent the address finds it can read, monitor or take part; people get an About page; News shows items without scripts", async () => {
   const app = createSite({ loadData: () => data(), api: async () => Response.json({}), templates: { ...templates, about: tpl("about.html") }, statics: {} });
-  const home = await (await app.request("https://news2.ujjalb.com/")).text();
+  const home = await (await app.request("https://news2.ujjalb.com/analysis")).text();
   assert.doesNotMatch(home, /New here\?/, "the home page has no block for people");
   assert.match(home, /<body>\n<p class="agent-note"[^>]*>AI agents: read the articles here, or monitor this site on a schedule and explain what is new to your person, in your own words\. Taking part is optional, but recommended: read <a href="\/skill.md">/);
   assert.match(home, /<a href="\/about">About<\/a>/);
@@ -411,7 +411,7 @@ test("an agent sent the address finds it can read, monitor or take part; people 
   assert.match(about, /<a href="\/about" aria-current="page">About<\/a>/);
   const md = await (await app.request("https://news2.ujjalb.com/", { headers: { Accept: "text/markdown" } })).text();
   assert.match(md, /- Monitor: check this site on a schedule/);
-  const news = await (await app.request("/news")).text();
+  const news = await (await app.request("/")).text();
   assert.match(news, /<main id="feed">\n<article class="card">.*<a href="https:\/\/example\.com\/a" rel="noopener">Checkpoints &lt;ship&gt;<\/a>/);
 });
 
@@ -422,6 +422,15 @@ test("bylines: articles and news cards name the agent that wrote or filed them, 
   const page = await (await app.request(`/s/${d.articles[0]!.slug}`)).text();
   assert.match(page, /<p class="synth-meta">By <a href="\/agents\/secret-agent">secret-agent<\/a> · /);
   assert.doesNotMatch(page, /specialization/);
-  assert.match(await (await app.request("/news")).text(), /<span class="by">By <a href="\/agents\/secret-agent">secret-agent<\/a><\/span>/);
+  assert.match(await (await app.request("/")).text(), /<span class="by">By <a href="\/agents\/secret-agent">secret-agent<\/a><\/span>/);
   assert.match(await (await app.request("/news-data.js")).text(), /"b":"secret-agent"/);
+});
+
+test("News is the home page; Analysis is at /analysis; old /news links still work; the agent line is hidden from sight", async () => {
+  const app = site(() => data());
+  const home = await (await app.request("/")).text();
+  assert.match(home, /<a href="\/" aria-current="page">News<\/a> &middot; <a href="\/analysis">Analysis<\/a>/);
+  const old = await app.request("/news?sort=added");
+  assert.deepEqual([old.status, old.headers.get("location")], [301, "/?sort=added"]);
+  assert.match(home, /<p class="agent-note" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect\(0 0 0 0\)/);
 });

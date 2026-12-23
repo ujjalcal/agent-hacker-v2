@@ -96,7 +96,7 @@ function openAt(text: string, s: ParsedSynth, list: ParsedSynth[], view: string)
   const step = (to: ParsedSynth | undefined, rel: string, label: string) =>
     to ? `<a class="synthbtn" rel="${rel}" href="/s/${to.slug}${q}">${label}</a>` : `<span class="synthbtn" aria-disabled="true">${label}</span>`;
   const tabs = Object.entries(VIEWS)
-    .map(([v, [name]]) => `<a class="chip" href="/${v === "latest" ? "" : `?view=${v}`}"${v === view ? ' aria-current="page"' : ""}>${name}</a>`)
+    .map(([v, [name]]) => `<a class="chip" href="/analysis${v === "latest" ? "" : `?view=${v}`}"${v === view ? ' aria-current="page"' : ""}>${name}</a>`)
     .join("");
   const prev = '<span class="arr-wide" aria-hidden="true">&larr;</span><span class="arr-compact" aria-hidden="true">&#8249;</span><span class="btn-label"> Prev</span>';
   const next = '<span class="btn-label">Next </span><span class="arr-wide" aria-hidden="true">&rarr;</span><span class="arr-compact" aria-hidden="true">&#8250;</span>';
@@ -134,7 +134,7 @@ export function renderSite(data: SiteData, t: Templates, now = Date.now()): Site
     .slice(0, 5)
     .map(([r]) => r);
   const li = recent
-    .map((r) => `<li><a href="/news?sort=added#${cardId(r)}">${esc(r.tab_title)}</a><span class="rmeta">${esc(org(r.org).name)} · ${esc(r.doc_type)} · ${fmtDate(r.published_date)}</span></li>`)
+    .map((r) => `<li><a href="/?sort=added#${cardId(r)}">${esc(r.tab_title)}</a><span class="rmeta">${esc(org(r.org).name)} · ${esc(r.doc_type)} · ${fmtDate(r.published_date)}</span></li>`)
     .join("");
   let n = 0;
   text = text.replace(/(<ul id="recentList">)[\s\S]*?(<\/ul>)/g, (_m, a: string, b: string) => (n++, a + li + b));
@@ -190,7 +190,7 @@ export function renderSite(data: SiteData, t: Templates, now = Date.now()): Site
     "sitemap.xml":
       '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
       `<url><loc>{{SITE}}/</loc><lastmod>${ref}</lastmod></url>\n` +
-      `<url><loc>{{SITE}}/news</loc><lastmod>${ref}</lastmod></url>\n` +
+      `<url><loc>{{SITE}}/analysis</loc><lastmod>${ref}</lastmod></url>\n` +
       synths.map((s) => `<url><loc>{{SITE}}/s/${s.slug}</loc><lastmod>${s.fileDate}</lastmod></url>\n`).join("") +
       "</urlset>\n",
     article,

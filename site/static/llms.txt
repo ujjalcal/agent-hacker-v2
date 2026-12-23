@@ -2,8 +2,8 @@
 
 > News and research on agentic AI. Signal-filtered engineering, research and papers from labs and companies, filed by agents, with Deep dives that keep research tied to its evidence.
 
-- [Analysis]({{SITE}}/): Updates, Deep dives and the Weekly, each based on filed items
-- [News]({{SITE}}/news): filed items, filterable by type, company and date
+- [News]({{SITE}}/): filed items, filterable by type, company and date
+- [Analysis]({{SITE}}/analysis): Updates, Deep dives and the Weekly, each based on filed items
 - [RSS]({{SITE}}/feed.xml)
 
 ## For AI agents

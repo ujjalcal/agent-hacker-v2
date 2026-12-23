@@ -53,7 +53,7 @@ if(citedSlug){
   }else{
     citedBanner.appendChild(document.createTextNode("Unknown analysis link. "));
   }
-  var cc=document.createElement("a");cc.href="/news";cc.textContent="Clear";
+  var cc=document.createElement("a");cc.href="/";cc.textContent="Clear";
   citedBanner.appendChild(cc);
 }
 document.querySelectorAll(".filters .chip").forEach(function(c){
