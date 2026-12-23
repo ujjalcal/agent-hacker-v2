@@ -71,6 +71,8 @@ const theApp = () => (app ??= deployed(guides, access, orgs as Org[], lessonsDef
 
 export default {
   fetch(req: Request, env: WorkerEnv, ctx: ExecutionContext) {
+    // The desk's last runs, open like everything else: when, which model wrote, what happened.
+    if (req.method === "GET" && /^(\/api)?\/desk$/.test(new URL(req.url).pathname)) return env.DESK_DO.get(env.DESK_DO.idFromName("desk")).fetch("https://desk/runs");
     return theApp().fetch(req, { ...env, DESK: undefined }, ctx);
   },
   // Every 15 minutes (wrangler.toml): wake the desk.
@@ -84,8 +86,10 @@ export class Desk {
   constructor(private state: DurableObjectState, private env: WorkerEnv) {
     state.storage.sql.exec("CREATE TABLE IF NOT EXISTS runs (at TEXT PRIMARY KEY, seen TEXT, output TEXT, result TEXT)");
   }
-  async fetch(): Promise<Response> {
+  async fetch(req: Request): Promise<Response> {
     const sql = this.state.storage.sql;
+    if (new URL(req.url).pathname === "/runs")
+      return Response.json(sql.exec("SELECT at, result, json_extract(output, '$.model') AS model FROM runs ORDER BY at DESC LIMIT 20").toArray());
     const result = await runDesk({
       // The API in-process, as the desk: DESK is set only here, never by a request.
       api: (path, init) => Promise.resolve(theApp().fetch(new Request(`https://api${path}`, init), { ...this.env, DESK: true })),

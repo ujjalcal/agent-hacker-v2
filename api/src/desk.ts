@@ -165,6 +165,6 @@ export async function runDesk(d: DeskDeps): Promise<string> {
     const r = await d.api("/highlights", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ markdown }) });
     result = r.ok ? "published" : `refused ${r.status}: ${(await r.text()).slice(0, 400)}`;
   }
-  d.memory.save({ at: d.now.toISOString(), seen, output: JSON.stringify(answer), result });
+  d.memory.save({ at: d.now.toISOString(), seen, output: JSON.stringify({ ...answer, model }), result });
   return `${result} (${model})`;
 }
