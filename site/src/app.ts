@@ -10,7 +10,7 @@ import type { Correction, Review, SiteArticle } from "./render/synthesis.ts";
 import { renderSite, type SiteData, type SiteFiles, type Templates } from "./render/pages.ts";
 import { markdownHome, wantsMarkdown, withAgentHints } from "./agents.ts";
 import { renderAgent, renderAgents, renderGaps, type AgentPage, type AgentSummary, type Gap } from "./contributors.ts";
-import { renderLab, type Lab } from "./lab.ts";
+import { deskMeasures, renderLab, type Lab } from "./lab.ts";
 import { framed, renderHistory, renderPending, withPendingLink, type HistoryVersion, type Page, type PendingSubmission } from "./pending.ts";
 
 export const FRESH_MS = 60_000;
@@ -170,9 +170,14 @@ export function createSite(o: SiteOptions) {
   });
   // The lab: the rules technologies, measured.
   app.get("/lab", async (c) => {
-    const r = await o.api("/lab");
+    const [r, data, runs] = await Promise.all([
+      o.api("/lab"),
+      o.loadData().catch(() => null),
+      o.api("/desk").then((x) => (x.ok ? x.json() : []), () => []) as Promise<{ at: string; result: string }[]>,
+    ]);
     if (!r.ok) throw new Error(`API lab ${r.status}`);
-    return c.html(await frame(c.req.url, renderLab((await r.json()) as Lab), "/lab"), 200, { "Cache-Control": "public, max-age=60" });
+    const desk = data ? deskMeasures(data, Array.isArray(runs) ? runs : [], now()) : undefined;
+    return c.html(await frame(c.req.url, renderLab((await r.json()) as Lab, desk), "/lab"), 200, { "Cache-Control": "public, max-age=60" });
   });
   app.get("/index.html", (c) => c.redirect("/", 308));
   app.get("/news.html", (c) => c.redirect("/news", 308));

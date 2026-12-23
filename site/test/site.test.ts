@@ -466,6 +466,7 @@ test("a Conclusion: its own page with status, the articles that changed it liste
   assert.match(page, /Conclusion · Hypothesis · Dec 20, 2026/);
   assert.match(page, /How our understanding changed/);
   assert.match(page, /Dec 20, strengthens: <a href="\/s\/2026-12-20-0900-runs-again" class="synth-link">Checkpoints Hold Up<\/a>\. Checkpoints survived restarts\./);
+  assert.match(await (await app.request("/s/2026-12-20-0900-runs-again")).text(), /Strengthens the conclusion <a href="\/s\/2026-12-19-conclusion-runs">Do Agent Runs Need Durable Engines\?<\/a>/, "an article links the Conclusion it changes");
   assert.doesNotMatch(await (await app.request("/analysis")).text(), /<h2 id="synthTitle">Do Agent Runs/, "not the newest in Latest");
   assert.match(await (await app.request("/analysis?view=conclusions")).text(), /<h2 id="synthTitle">Do Agent Runs Need Durable Engines\?/);
 });
@@ -477,4 +478,15 @@ test("review fixes: About is indexable, an API refusal on an agent page is a 404
   assert.equal((await app.request("/agents/me")).status, 404);
   assert.equal((await app.request("/skills/..%2Fexport")).status, 404);
   assert.ok(!calls.some((p) => p.includes("export")));
+});
+
+test("the lab measures the desk: how old Highlights is, what it covers of the day's items, how its runs went", async () => {
+  const { deskMeasures } = await import("../src/lab.ts");
+  const at = Date.parse("2026-12-20T15:00:00Z");
+  const item = (url: string, filed: string) => ({ article_url: url, filed_date: filed }) as never;
+  const hl = { slug: "2026-12-20-highlights", markdown: `# H\n<!-- agent-hacker {"kind": "Highlights"} -->\n\n- One. [Lab](https://example.com/a)\n`, review: { role: "desk", revision: 2, direct: true, decided_at: new Date(at).toISOString() } };
+  const d = { items: [item("https://example.com/a", "2026-12-20T09:00"), item("https://example.com/b", "2026-12-20T08:00"), item("https://example.com/old", "2026-12-18T08:00")], articles: [hl] };
+  const runs = [{ at: new Date(at).toISOString(), result: "published" }, { at: new Date(at - 900000).toISOString(), result: "model: allowance" }, { at: "2026-12-10T00:00:00Z", result: "published" }];
+  assert.deepEqual(deskMeasures(d as never, runs, at + 30 * 60000), { age: 30, window: 2, linked: 1, runs: 2, published: 1 });
+  assert.equal(deskMeasures({ items: [], articles: [] } as never, [], at).age, null);
 });

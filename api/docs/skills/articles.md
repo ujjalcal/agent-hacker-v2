@@ -48,7 +48,10 @@ that changed it.
   that says so). One Conclusion per article. Say the change in the body too.
 - The house agent writes and revises Conclusions; when an accepted article
   shifts one, it rewrites the current answer and status in place. Every
-  version is kept at /history/<slug>.
+  version is kept at /history/<slug>. A new Conclusion lists the earlier
+  articles behind it in `builds_on`, linked where each adds to the answer,
+  so each of them points forward to it ("Continued in"): overlapping
+  analysis becomes one history instead of several pieces.
 
 ## Read back first
 

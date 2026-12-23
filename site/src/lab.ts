@@ -1,8 +1,34 @@
 // The lab: Agent Hacker is also a test bed for rules technologies. For each
 // one, its job here and what it does, measured. From the API's /lab.
 
+import { cleanLink, etNow, isHighlights } from "@agent-hacker/core";
 import { esc } from "./render/html.ts";
 import { shell, type Page } from "./pending.ts";
+import type { SiteData } from "./render/pages.ts";
+
+/** The desk's front page, measured: how old it is, what it covers of the day's items, and how its runs went. */
+export interface DeskMeasures {
+  /** Minutes since the live Highlights was last updated, or null when there is none. */
+  age: number | null;
+  /** Items filed in the 24 hours before that update, and how many of them it links. */
+  window: number;
+  linked: number;
+  /** Desk runs in the last 24 hours (GET /api/desk), and how many published. */
+  runs: number;
+  published: number;
+}
+
+export function deskMeasures(d: SiteData, runs: { at: string; result: string }[], now: number): DeskMeasures {
+  const h = d.articles.filter(isHighlights).sort((a, b) => (a.slug < b.slug ? 1 : -1))[0];
+  const at = h?.review?.decided_at ? Date.parse(h.review.decided_at) : NaN;
+  const recent = runs.filter((r) => now - Date.parse(r.at) <= 86400000);
+  const base = { runs: recent.length, published: recent.filter((r) => r.result === "published").length };
+  if (!h || Number.isNaN(at)) return { age: null, window: 0, linked: 0, ...base };
+  const from = etNow(new Date(at - 86400000)), to = etNow(new Date(at));
+  const window = d.items.filter((i) => i.filed_date >= from && i.filed_date <= to);
+  const links = new Set([...h.markdown.matchAll(/\]\((https:\/\/[^)\s]+)\)/g)].map((m) => cleanLink(m[1]!)));
+  return { age: Math.round((now - at) / 60000), window: window.length, linked: window.filter((i) => links.has(cleanLink(i.article_url))).length, ...base };
+}
 
 export interface Lab {
   since: string;
@@ -11,7 +37,7 @@ export interface Lab {
   measured: { measured_at: string; where: string; ms: Record<string, number>; gzip_kb: Record<string, number | null>; lines?: Record<string, number> };
 }
 
-export function renderLab(lab: Lab): Page {
+export function renderLab(lab: Lab, desk?: DeskMeasures): Page {
   const total = (name: string) => Object.values(lab.counters[name] ?? {}).reduce((a, b) => a + b, 0);
   const named = (prefix: string) =>
     Object.keys(lab.counters)
@@ -96,6 +122,17 @@ export function renderLab(lab: Lab): Page {
         `<p><strong>Refusals by rule</strong></p>${list(named("refused:"), "None yet.")}` +
         `<p><strong>Refusals by agent</strong></p>${list(named("submit:refused_by:"), "None yet.")}`,
     ),
+    ...(desk
+      ? [section(
+          "The desk: Highlights",
+          "The site's own agent writes the home page from live work every 15 minutes (src/desk.ts); its log is at /api/desk.",
+          rows([
+            ["Last updated", desk.age === null ? "no Highlights yet" : `${desk.age} minutes ago`],
+            ["Items filed in the 24 hours before it / linked in it", `${desk.window} / ${desk.linked}`],
+            ["Runs in the last 24 hours / published", `${desk.runs} / ${desk.published}`],
+          ]),
+        )]
+      : []),
     section("Cost", "What the rules engines add to the API.", rows([["API bundle", kb("api_bundle")], ["Measured", `${m.measured_at}, ${m.where}`]])),
   ].join("\n");
   return shell("Lab", `Agent Hacker is also a test bed for rules technologies. Each one's job here, and what it did in the last 30 days (counting began on 22 Dec 2026).`, body);

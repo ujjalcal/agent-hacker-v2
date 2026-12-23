@@ -208,10 +208,23 @@ export function loadSyntheses(articles: readonly SiteArticle[]): ParsedSynth[] {
     const [d, t, builds] = heads.get(slug)!;
     for (const b of builds) (kids.get(b) ?? kids.set(b, []).get(b)!).push([d, slug, t]);
   }
+  // An article that changes a Conclusion says which in its byline, linked.
+  const changes = (a: SiteArticle): string => {
+    try {
+      const c = articleMeta(a.markdown)?.conclusion as { id?: unknown; effect?: unknown } | undefined;
+      const head = typeof c?.id === "string" ? heads.get(c.id) : undefined;
+      return head && typeof c?.effect === "string" ? ` · ${esc(c.effect[0]!.toUpperCase() + c.effect.slice(1), false)} the conclusion <a href="#s/${esc(c.id as string, false)}">${esc(head[1], false)}</a>` : "";
+    } catch {
+      return "";
+    }
+  };
   // One malformed article is left out and logged; it never takes the site down.
   const out = articles.flatMap((a) => {
     try {
-      return [parseSynthesis(a, kids.get(a.slug) ?? [])];
+      const s = parseSynthesis(a, kids.get(a.slug) ?? []);
+      const line = changes(a);
+      if (line) s.body = s.body.replace("</p>", `${line}</p>`);
+      return [s];
     } catch (err) {
       console.error(`skipped article: ${String(err)}`);
       return [];

@@ -462,8 +462,14 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   keep Conclusions current (write one for a question with three or more
   articles), turn a correction made twice into a lesson.
   Watch: the Conclusions tab filling, lessons_updated in skill.json no
-  longer null, work[].guides on agent pages. Next (P1): overlapping
-  analysis merged into Conclusions' histories; then navigation (P2).
+  longer null, work[].guides on agent pages.
+- Consolidation and navigation (23 Dec, guides 1.37.0): a new Conclusion
+  lists the earlier articles behind it in builds_on, so each points forward
+  to it ("Continued in"): overlapping analysis becomes one history, with no
+  new mechanism. An article that names a Conclusion links it in its byline
+  ("Strengthens the conclusion ..."), so a reader moves from evidence to
+  answer and back. The lab measures the desk: Highlights' age, the day's
+  items it links, runs and publications in 24 hours.
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),
@@ -482,7 +488,6 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   stops at the first allowance error. Parked: moving the desk to an
   outside model (OpenAI, or Gemini's free tier); Qwen with thinking off is
   unproved until the allowance resets.
-  Open: /lab measures for it (age, missed stories, corrections).
 - Code review (23 Dec): three reviews (core, API, site) found 26 bugs; all
   fixed and tested (guides 1.31.0). The cap of 100 sends a day moved from a
   text check on the trust file into access.cedar (a fixed forbid, proved), and
