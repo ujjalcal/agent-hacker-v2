@@ -1040,6 +1040,7 @@ test("one article per topic per day holds when two wait for review and both are 
 test("the Lean Work model and the real API agree on every event, every status and who filed each live link (access/lean/work.json)", async () => {
   const { cases, model } = JSON.parse(readFileSync(new URL("../access/lean/work.json", import.meta.url), "utf8")) as { cases: string[][]; model: string[] };
   const letter: Record<string, string> = { pending: "p", accepted: "a", rejected: "r", withdrawn: "w" };
+  let fixed = 0;
   for (const [c, events] of cases.entries()) {
     const { call, register, house, store } = await setup();
     const names = [`work-${c}-a`, `work-${c}-b`];
@@ -1066,17 +1067,26 @@ test("the Lean Work model and the real API agree on every event, every status an
         r = await call("POST", "/submit", keys[Number(x)], item(Number(x), u, z, k, real(y, x)));
       } else if (op === "A") r = await call("POST", `/review/${real(x)}`, house, { decision: "accept" });
       else if (op === "J") r = await call("POST", `/review/${real(x)}`, house, { decision: "reject", policies: ["signal"], reason: "replay" });
-      else r = await call("DELETE", `/submissions/${real(y, x)}`, keys[Number(x)]);
-      const ok = (op === "S" || op === "V") ? r.status === 202 : r.status === 200;
-      if (ok && (op === "S" || op === "V")) ids.push({ id: r.body.id, agent: Number(x) });
+      else if (op === "C") {
+        // A correction of the live item on link y, as it is now (or of a link that is not live), its author kept.
+        const url = `https://example.com/w-${y}`;
+        const now = (await store.loadDataset()).dataset.items.find((i) => i.article_url === url) ?? item(1 - Number(x), y, String(1 - Number(x)), k).items[0]!;
+        r = await call("POST", "/submit", keys[Number(x)], { corrects: url, defect: { policy: "fresh", what: "The date was wrong.", evidence: ["https://example.com/evidence"] }, items: [{ ...now, summary: `Corrected at event ${k}.` }] });
+      } else r = await call("DELETE", `/submissions/${real(y, x)}`, keys[Number(x)]);
+      const sends = op === "S" || op === "V" || op === "C";
+      const ok = sends ? r.status === 202 : r.status === 200;
+      if (ok && sends) ids.push({ id: r.body.id, agent: Number(x) });
       oks += ok ? "1" : "0";
       assert.equal(oks, model[c]!.split(" | ")[0]!.slice(0, k + 1), `case ${c}, event ${k} (${e}): the API answered ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
     }
-    const statuses = (await Promise.all(ids.map((x) => store.getSubmission(x.id)))).map((s) => letter[s!.status]).join("");
+    const rows = await Promise.all(ids.map((x) => store.getSubmission(x.id)));
+    fixed += rows.filter((s) => s!.status === "accepted" && (s!.doc as { corrects?: string }).corrects).length;
+    const statuses = rows.map((s) => letter[s!.status]).join("");
     const items = (await store.loadDataset()).dataset.items;
     const live = items.filter((i) => i.article_url.includes("/w-")).map((i) => `${i.article_url.split("w-")[1]}:${names.findIndex((n) => i.filed_by.startsWith(`${n} `))}`).sort().join(" ");
     assert.equal(`${oks} | ${statuses} | ${live}`, model[c], `case ${c}`);
   }
+  assert.ok(fixed >= 1, `the sequences accept corrections too (${fixed})`);
 });
 
 test("writes land one at a time (Lean Write.one_at_a_time): parallel decisions on stale reads never both land", async () => {

@@ -29,8 +29,8 @@ export const PROVED = [
  */
 /**
  * Event sequences for the Work model: two outside agents, three links, sends
- * (mostly filed by the sender), revisions, reviews and withdrawals, some
- * naming submissions that do not exist.
+ * (mostly filed by the sender), revisions, reviews, withdrawals and
+ * corrections, some naming submissions or links that do not exist.
  */
 export function workCases(): string[][] {
   let seed = 424242;
@@ -39,11 +39,12 @@ export function workCases(): string[][] {
   return Array.from({ length: 10 }, () =>
     Array.from({ length: 40 }, () => {
       const a = rand(2), by = rand(10) < 8 ? a : 1 - a, k = rand(8) ? rand(3) : 9, r = rand(20);
-      if (r < 7) return `S ${a} ${rand(3)} ${by}`;
-      if (r < 10) return `V ${a} ${k} ${by}`;
-      if (r < 15) return `A ${k}`;
-      if (r < 17) return `J ${k}`;
-      return `W ${a} ${k}`;
+      if (r < 6) return `S ${a} ${rand(3)} ${by}`;
+      if (r < 9) return `V ${a} ${k} ${by}`;
+      if (r < 14) return `A ${k}`;
+      if (r < 16) return `J ${k}`;
+      if (r < 18) return `W ${a} ${k}`;
+      return `C ${a} ${rand(3)}`;
     }),
   );
 }
@@ -85,7 +86,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         "AgentHacker.Topic.one_per_topic: no two live articles ever share a day and a topic tag, whatever the order of submits, revisions and reviews (core/rules/publish.catala_en)",
         "AgentHacker.Write.one_at_a_time: any rule a single checked write keeps holds after every interleaving of reads and commits by any number of writers; without the version check it fails (without_the_check)",
         "AgentHacker.Work.decided_once: a decided submission never changes again, nothing is deleted, and the only moves are from waiting, for every sequence of sends, revisions, reviews and withdrawals",
-        "AgentHacker.Work.filed_by_kept: once a link is live, who filed it never changes, for every later sequence of events by outside agents",
+        "AgentHacker.Work.filed_by_kept: once a link is live, who filed it never changes, for every later sequence of events by outside agents, corrections included",
       ] };
   } catch (e) {
     lean = { theorem: "AgentHacker.never_over", verified: false, ms: Math.round(performance.now() - t), version: String(e).slice(0, 200) };

@@ -94,7 +94,7 @@ export function renderLab(lab: Lab, desk?: DeskMeasures): Page {
         ? rows([
             [`${lab.proofs.lean.verified ? "✓" : "✗"} ${lab.proofs.lean.theorem}`, `${lab.proofs.lean.ms} ms`],
             ...(lab.proofs.lean.also ?? []).map((x) => [`${lab.proofs.lean!.verified ? "✓" : "✗"} ${x}`, ""] as const),
-            ["The models against the code", "Lean runs its models as programs, and tests replay the same sequences through the real API, which must agree: 9 send sequences for the daily limit (access/lean/diff.json) and 10 sequences of 40 sends, revisions, reviews and withdrawals for the Work model (work.json); parallel decisions on stale reads for one_at_a_time. Each replay found a model wrong once: a send exactly 24 hours old counts; a live link is never filed again, even by its filer. Both models were fixed and proved again."],
+            ["The models against the code", "Lean runs its models as programs, and tests replay the same sequences through the real API, which must agree: 9 send sequences for the daily limit (access/lean/diff.json) and 10 sequences of 40 sends, revisions, reviews, withdrawals and corrections for the Work model (work.json); parallel decisions on stale reads for one_at_a_time. Each replay found a model wrong once: a send exactly 24 hours old counts; a live link is never filed again, even by its filer. Both models were fixed and proved again."],
             ["Checked with", lab.proofs.lean.version],
             ["Lines of Lean model / lines of code it covers", m.lines ? `${m.lines.lean_model} / ${m.lines.history_code_modelled}` : "not measured"],
             ["Assumes", "requests decided one at a time; the API enforces it: a submission lands only if the agent sent nothing since it was decided"],

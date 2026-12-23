@@ -14,13 +14,19 @@ apply only WHERE status = 'pending') and core/src/submit.ts (own-work):
 - A review accepts or rejects a waiting submission. Accepting runs the item
   rules again on the live data; if they fail now, nothing changes.
 - An agent withdraws its own waiting submission.
+- An agent corrects someone else's live item: it keeps who filed it
+  (correction.author, item.filed_by_changed), may not be the agent's own
+  (correction.own), and is always reviewed. Accepting it checks again that
+  the link is live under that filer and not the corrector's; the item's
+  content changes, its filer does not. Revising a correction sends a new
+  item, which a live link refuses (receipt.filed_twice).
 Writes land one at a time (Write.lean).
 
 Theorems: a decided submission never changes again (decided once); nothing
 is ever deleted; the only moves are from waiting; and once a link is live,
 who filed it never changes. Not modelled: the owner (admin), who may
-change filed_by, and the house agent's direct writes, which keep filed_by
-by the same rule (item.filed_by_changed).
+change filed_by; the house agent's direct writes, which keep filed_by by
+the same rule (item.filed_by_changed); and an item's content.
 -/
 namespace AgentHacker.Work
 
@@ -33,6 +39,8 @@ structure Sub where
   url : Nat
   by_ : Nat
   st : Status
+  /-- A correction of a live item. -/
+  fix : Bool := false
   deriving DecidableEq, Repr
 
 structure St where
@@ -48,6 +56,7 @@ inductive Ev where
   | accept (id : Nat)
   | reject (id : Nat)
   | withdraw (agent id : Nat)
+  | correct (agent url : Nat)
   deriving Repr
 
 def waiting (s : St) (a : Nat) : Nat :=
@@ -59,6 +68,15 @@ by a correction, which is always reviewed. The replay (work.json) found this; th
 filer send it again. -/
 def itemOk (s : St) (a url by_ : Nat) : Bool :=
   by_ == a && (s.live url).isNone
+
+/-- A correction's rules, on the live data: the link is live under `by_`, who is not the corrector. -/
+def fixOk (s : St) (a url by_ : Nat) : Bool := s.live url == some by_ && by_ != a
+
+/-- The rules accepting `x` checks again, on the live data. -/
+def ruleOk (s : St) (x : Sub) : Bool := if x.fix then fixOk s x.agent x.url x.by_ else itemOk s x.agent x.url x.by_
+
+/-- The live items after accepting `x`: a correction keeps who filed the link; a new item adds it. -/
+def liveAfter (s : St) (x : Sub) : Nat → Option Nat := if x.fix then s.live else fun u => if u = x.url then some x.by_ else s.live u
 
 /-- Submission `i` replaced by `x`. -/
 def upd (s : St) (i : Nat) (x : Sub) : St := { s with subs := fun j => if j = i then some x else s.subs j }
@@ -75,21 +93,25 @@ def wd (s : St) (i : Nat) (old : Sub) : St := if old.st == .pending then upd s i
 /-- One event; the Bool says whether it went through (false: refused or a conflict). -/
 def step (s : St) : Ev → St × Bool
   | .send a u b =>
-    if itemOk s a u b && decide (waiting s a < 5) then (add s ⟨a, u, b, .pending⟩, true) else (s, false)
+    if itemOk s a u b && decide (waiting s a < 5) then (add s ⟨a, u, b, .pending, false⟩, true) else (s, false)
   | .revise a i b =>
     match s.subs i with
     | some old =>
       if old.agent == a && (old.st == .pending || old.st == .rejected) && itemOk s a old.url b &&
           decide (waiting s a - pend old < 5) then
-        (add (wd s i old) ⟨a, old.url, b, .pending⟩, true)
+        (add (wd s i old) ⟨a, old.url, b, .pending, false⟩, true)
       else (s, false)
     | none => (s, false)
   | .accept i =>
     match s.subs i with
     | some x =>
-      if x.st == .pending && itemOk s x.agent x.url x.by_ then
-        ({ upd s i { x with st := .accepted } with live := fun u => if u = x.url then some x.by_ else s.live u }, true)
+      if x.st == .pending && ruleOk s x then
+        ({ upd s i { x with st := .accepted } with live := liveAfter s x }, true)
       else (s, false)
+    | none => (s, false)
+  | .correct a u =>
+    match s.live u with
+    | some b => if fixOk s a u b && decide (waiting s a < 5) then (add s ⟨a, u, b, .pending, true⟩, true) else (s, false)
     | none => (s, false)
   | .reject i =>
     match s.subs i with
@@ -179,6 +201,12 @@ theorem step_moves (s : St) (e : Ev) (hw : Wf s) : Moves s (step s e).1 := by
       · rename_i hc; exact moves_upd s i x _ hw hx (by simp at hc; exact hc.2)
       · exact moves_refl s hw
     · exact moves_refl s hw
+  | correct a u =>
+    simp only [step]; split
+    · split
+      · exact moves_add s _ hw
+      · exact moves_refl s hw
+    · exact moves_refl s hw
 
 theorem run_moves : ∀ (es : List Ev) (s : St), Wf s → Moves s (run s es) := by
   intro es
@@ -208,15 +236,22 @@ theorem step_live (s : St) (e : Ev) (u b : Nat) (h : s.live u = some b) : (step 
     · rename_i x hx
       split
       · rename_i hc
-        show (if u = x.url then some x.by_ else s.live u) = some b
-        split
-        · rename_i hu; subst hu
-          simp [itemOk, h] at hc
-        · exact h
+        show liveAfter s x u = some b
+        unfold liveAfter
+        by_cases hf : x.fix = true
+        · simp [hf, h]
+        · have hc' : itemOk s x.agent x.url x.by_ = true := by simp [ruleOk, hf] at hc; exact hc.2
+          simp only [hf]
+          show (if u = x.url then some x.by_ else s.live u) = some b
+          split
+          · rename_i hu; subst hu
+            simp [itemOk, h] at hc'
+          · exact h
       · exact h
     · exact h
   | reject => simp only [step]; split <;> (try split) <;> simp [upd, h]
   | withdraw => simp only [step]; split <;> (try split) <;> simp [upd, h]
+  | correct => simp only [step]; split <;> (try split) <;> simp [add, h]
 
 /-- Once a link is live, who filed it never changes, for every later sequence of events. -/
 theorem filed_by_kept : ∀ (es : List Ev) (s : St) (u b : Nat), s.live u = some b → (run s es).live u = some b := by

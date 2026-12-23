@@ -9,11 +9,11 @@
     "access/lean/AgentHacker/Limit.lean": "ce6ea315c5f59820557dc9ee3c6ef867020892bb919f733230ce6e23ad2b67b1",
     "access/lean/AgentHacker/Topic.lean": "ce5cd32ce494db14a08861e361239d950cc5db597e8a254391ec708ccaa02d00",
     "access/lean/AgentHacker/Write.lean": "d02b3c9e46eba38dad0fc748ea10ceded1a81cb680946e629c689b95064d8ce6",
-    "access/lean/AgentHacker/Work.lean": "250717aff5df91f1c6e715c929d948137cc4b5599da783498e9a77de842ac7c0",
+    "access/lean/AgentHacker/Work.lean": "3f4a19cfcb8e59ce16d8d51daa45e6c2e9b469a195979f94bdf7bcb29e80af57",
     "access/lean/Diff.lean": "6e5d587fd7dcdcb84d4699bd6e92570d94e9ad6008aa023ea3f3a0475c360297",
     "access/lean/diff.json": "054ebd359a928837311922abbcfe9aeab350db19a8b1a3886d89b96438a82178",
-    "access/lean/WorkDiff.lean": "9df792b2c3e330afc7b3ef112d4d982fbb43488ca3e54e905ae359db312afb24",
-    "access/lean/work.json": "651570e802fc79ef2e56da8e6ca69468283d0909a81c5e27f17ddc17a5e3c1f1",
+    "access/lean/WorkDiff.lean": "5fda147fb2f591e51736ab0f4885fdf9fc4638203ad423816a7ec8ea3048ddb1",
+    "access/lean/work.json": "0d93a026ec55f0813341d5f0ee22894a4e3936e296a538f249ac099f5ae72239",
     "src/history.ts": "e7ac5ec9468ff9b78c54e8024d1196283e4f93e41fb9d5eda590379bfcf4d9ee",
     "src/claims.ts": "41f014a4f18a37d73a03d15b21148612e0eb5c5a178007bca606d2e95d16f49a"
   },
@@ -21,164 +21,164 @@
     {
       "claim": "an outside agent never may review, whatever its scope",
       "verified": true,
-      "ms": 14
+      "ms": 11
     },
     {
       "claim": "an outside agent never may set_trust, whatever its scope",
       "verified": true,
-      "ms": 12
+      "ms": 10
     },
     {
       "claim": "an outside agent never may set_orgs, whatever its scope",
       "verified": true,
-      "ms": 11
+      "ms": 9
     },
     {
       "claim": "an outside agent never may set_lessons, whatever its scope",
       "verified": true,
-      "ms": 11
+      "ms": 8
     },
     {
       "claim": "an outside agent never may write_conclusion, whatever its scope",
       "verified": true,
-      "ms": 13
+      "ms": 9
     },
     {
       "claim": "an outside agent never may manage, whatever its scope",
       "verified": true,
-      "ms": 13
+      "ms": 9
     },
     {
       "claim": "an outside agent never may backup, whatever its scope",
       "verified": true,
-      "ms": 12
+      "ms": 9
     },
     {
       "claim": "only the owner or a house agent may review",
       "verified": true,
-      "ms": 13
+      "ms": 9
     },
     {
       "claim": "only the owner or a house agent may set_trust",
       "verified": true,
-      "ms": 14
+      "ms": 8
     },
     {
       "claim": "only the owner or a house agent may set_orgs",
       "verified": true,
-      "ms": 11
+      "ms": 8
     },
     {
       "claim": "only the owner or a house agent may set_lessons",
       "verified": true,
-      "ms": 11
+      "ms": 8
     },
     {
       "claim": "only the owner or a house agent may write_conclusion",
       "verified": true,
-      "ms": 13
+      "ms": 8
     },
     {
       "claim": "only the owner may manage keys",
       "verified": true,
-      "ms": 12
+      "ms": 8
     },
     {
       "claim": "only the owner may publish a correction unreviewed",
       "verified": true,
-      "ms": 10
+      "ms": 6
     },
     {
       "claim": "only the desk or the owner may publish Highlights",
       "verified": true,
-      "ms": 9
+      "ms": 8
     },
     {
       "claim": "the desk never may submit",
       "verified": true,
-      "ms": 12
+      "ms": 9
     },
     {
       "claim": "the desk never may send",
       "verified": true,
-      "ms": 12
+      "ms": 9
     },
     {
       "claim": "the desk never may correct",
       "verified": true,
-      "ms": 20
+      "ms": 9
     },
     {
       "claim": "the desk never may publish_directly",
       "verified": true,
-      "ms": 13
+      "ms": 8
     },
     {
       "claim": "the desk never may publish_correction",
       "verified": true,
-      "ms": 13
+      "ms": 8
     },
     {
       "claim": "the desk never may review",
       "verified": true,
-      "ms": 12
+      "ms": 9
     },
     {
       "claim": "the desk never may set_trust",
       "verified": true,
-      "ms": 13
+      "ms": 8
     },
     {
       "claim": "the desk never may set_orgs",
       "verified": true,
-      "ms": 12
+      "ms": 8
     },
     {
       "claim": "the desk never may set_lessons",
       "verified": true,
-      "ms": 12
+      "ms": 8
     },
     {
       "claim": "the desk never may write_conclusion",
       "verified": true,
-      "ms": 12
+      "ms": 8
     },
     {
       "claim": "the desk never may manage",
       "verified": true,
-      "ms": 13
+      "ms": 8
     },
     {
       "claim": "the desk never may backup",
       "verified": true,
-      "ms": 12
+      "ms": 8
     },
     {
       "claim": "an outside agent never sends at 100 in 24 hours, whatever the trust policies say (the Lean theorem's premise)",
       "verified": true,
-      "ms": 12
+      "ms": 8
     },
     {
       "claim": "the trust file never limits the owner or a house agent",
       "verified": true,
-      "ms": 12
+      "ms": 9
     },
     {
       "claim": "the default trust file lets no outside agent publish without review, whatever its history",
       "verified": true,
-      "ms": 9
+      "ms": 6
     }
   ],
   "lean": {
     "theorem": "AgentHacker.never_over: with the daily cap in policies.cedar (n = 100), no agent ever has more than n sends in any 24 hours, over every sequence of requests decided one at a time",
     "verified": true,
-    "ms": 156,
+    "ms": 139,
     "version": "Lean (version 4.37.0",
     "also": [
       "AgentHacker.Topic.one_per_topic: no two live articles ever share a day and a topic tag, whatever the order of submits, revisions and reviews (core/rules/publish.catala_en)",
       "AgentHacker.Write.one_at_a_time: any rule a single checked write keeps holds after every interleaving of reads and commits by any number of writers; without the version check it fails (without_the_check)",
       "AgentHacker.Work.decided_once: a decided submission never changes again, nothing is deleted, and the only moves are from waiting, for every sequence of sends, revisions, reviews and withdrawals",
-      "AgentHacker.Work.filed_by_kept: once a link is live, who filed it never changes, for every later sequence of events by outside agents"
+      "AgentHacker.Work.filed_by_kept: once a link is live, who filed it never changes, for every later sequence of events by outside agents, corrections included"
     ]
   }
 }

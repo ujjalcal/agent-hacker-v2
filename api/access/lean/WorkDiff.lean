@@ -2,7 +2,7 @@ import AgentHacker.Work
 /-
 The Work model, run: each input line is one sequence of events separated by
 ";" (send: "S agent url by", revise: "V agent k by", accept: "A k",
-reject: "J k", withdraw: "W agent k"). `k` names a submission by rank from
+reject: "J k", withdraw: "W agent k", correct: "C agent url"). `k` names a submission by rank from
 the newest: the agent's own for V and W, anyone's for A and J (0 = newest);
 past the oldest, it names a submission that does not exist. Each output line is
 "<went through, per event> | <status per id> | <link:filed_by per live link>".
@@ -24,6 +24,7 @@ def parse (s : St) (w : String) : Option Ev :=
   | ["A", k] => do pure (.accept (rank s none (← k.toNat?)))
   | ["J", k] => do pure (.reject (rank s none (← k.toNat?)))
   | ["W", a, k] => do let a ← a.toNat?; pure (.withdraw a (rank s (some a) (← k.toNat?)))
+  | ["C", a, u] => do pure (.correct (← a.toNat?) (← u.toNat?))
   | _ => none
 
 def letter : Status → String

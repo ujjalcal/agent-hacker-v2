@@ -525,8 +525,11 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   real API and requires the same outcome for every event, every status and
   every live filer. The replay found the first model wrong: a live link is
   never filed again, even by its filer (receipt.filed_twice). A race test
-  sends parallel decisions on stale reads: only one lands. Not modelled:
-  the owner (admin), who may change filed_by, and corrections.
+  sends parallel decisions on stale reads: only one lands. Corrections
+  were added the same day: the model and the replay include them (kept
+  author, never the corrector's own, always reviewed, checked again at
+  acceptance), and both theorems still hold. Not modelled: the owner
+  (admin), who may change filed_by on purpose, and an item's content.
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),
