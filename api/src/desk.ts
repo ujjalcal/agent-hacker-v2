@@ -26,7 +26,7 @@ export interface DeskDeps {
 }
 
 /** Bump when the prompt or the page changes, so the desk writes again with the same work live. */
-export const DESK_VERSION = 4;
+export const DESK_VERSION = 5;
 
 /** At most this many model calls a day: well inside Workers AI's free allowance. */
 export const MODEL_RUNS_PER_DAY = 24;
@@ -69,7 +69,7 @@ type Answer = { headline?: unknown; news?: Section; analysis?: Section; notes?: 
 type Section = { summary?: unknown; bullets?: { text?: unknown; ids?: unknown; slugs?: unknown }[] };
 
 /** Plain text on one line: no markdown links, tags or meta can get through. */
-const plain = (s: unknown, max: number) => cut(String(s ?? "").replace(/\b(?:https?:\/\/|www\.)\S*/gi, " ").replace(/[[\]<>()\r\n`*#"']/g, " ").replace(/\b(?:ids?|slugs?)\s*:\s*[\w-]+(?:[\s,]+(?:[0-9a-f]{12}|\d{4}-\d{2}-\d{2}-[\w-]+)\b)*/gi, " ").replace(/\b[0-9a-f]{12}\b/g, " ").replace(/\s+/g, " ").replace(/\s+([.,;:])/g, "$1").trim(), max);
+const plain = (s: unknown, max: number) => cut(String(s ?? "").replace(/\b(?:https?:\/\/|www\.)\S*/gi, " ").replace(/[[\]<>()\r\n`*#"'_\uFF61-\uFF9F\uFFFD]/g, " ").replace(/\b(?:ids?|slugs?)\s*:\s*[\w-]+(?:[\s,]+(?:[0-9a-f]{12}|\d{4}-\d{2}-\d{2}-[\w-]+)\b)*/gi, " ").replace(/\b[0-9a-f]{12}\b/g, " ").replace(/\s+/g, " ").replace(/\s+([.,;:])/g, "$1").trim(), max);
 /** At most `max` characters, ending at a sentence when it has to be cut. */
 const cut = (s: string, max: number) => {
   if ([...s].length <= max) return s;
@@ -90,7 +90,7 @@ const dateLine = (d: Date) =>
   " ET";
 
 /** The Highlights article from the model's answer, with every link built here from live ids. */
-export function highlightsMarkdown(a: Answer, items: Map<string, Item>, articles: Map<string, ArticleRow>, now: Date): string | null {
+export function highlightsMarkdown(a: Answer, items: Map<string, Item>, articles: Map<string, ArticleRow>, now: Date, model = ""): string | null {
   const lines = (s: Section | undefined, key: "ids" | "slugs", link: (id: string) => string | null) =>
     (s?.bullets ?? []).flatMap((b) => {
       const ids = Array.isArray(b[key]) ? (b[key] as unknown[]).map(String) : [];
@@ -118,6 +118,7 @@ export function highlightsMarkdown(a: Answer, items: Map<string, Item>, articles
     "",
     ...(analysis.length ? [plain(a.analysis?.summary, 400), "", ...analysis] : ["No new analysis in the last 24 hours."]),
     "",
+    ...(model ? [`Written by the site's desk with ${plain(model, 40)}.`, ""] : []),
   ].join("\n");
 }
 
@@ -158,7 +159,7 @@ export async function runDesk(d: DeskDeps): Promise<string> {
     d.memory.save({ at: d.now.toISOString(), seen, output: "{}", result: `model: ${String(e).slice(0, 200)}` });
     return "model failed";
   }
-  const markdown = highlightsMarkdown(answer, items, articles, d.now);
+  const markdown = highlightsMarkdown(answer, items, articles, d.now, model.split(" (")[0]);
   let result = "no bullet named a live item or article";
   if (markdown) {
     const r = await d.api("/highlights", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ markdown }) });

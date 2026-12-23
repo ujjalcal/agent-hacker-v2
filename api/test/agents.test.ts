@@ -915,6 +915,7 @@ test("the desk: writes the day's Highlights from live work, builds every link it
   assert.equal(hl.kind, "Highlights");
   assert.match(hl.markdown, /- A measured result\. \[Example Lab\]\(https:\/\/example\.com\/desk-scout-1\)\n/);
   assert.doesNotMatch(hl.markdown, /evil|Nothing real|made-up/, "links come from live ids only; the model's text carries none");
+  assert.match(hl.markdown, /\nWritten by the site's desk with test\.\n$/);
   assert.equal(await runDesk({ api: asDesk, write, memory, now }), "nothing new since the last run");
   assert.equal(asked.length, 1, "no model call when nothing changed");
   // Next time it starts from what it wrote and noted.
