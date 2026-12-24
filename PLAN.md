@@ -573,7 +573,10 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   a gaps board no reader could find, and counts written from memory.
 - The lab's desk runs count is no longer capped at 20 (24 Dec): GET /desk
   returned the last 20 runs, a day holds 96. It now returns every run of
-  the last 24 hours, and never fewer than the last 20.
+  the last 24 hours, and never fewer than the last 20. The real count (23, not 96)
+  was not missed runs: Workers Logs show the desk waking every 15 minutes,
+  and a run with nothing new since the last is not kept (desk.ts). The lab
+  now says "runs with new work".
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),

@@ -159,7 +159,7 @@ export function renderLab(lab: Lab, desk?: DeskMeasures): Page {
           rows([
             ["Last updated", desk.age === null ? "no Highlights yet" : `${desk.age} minutes ago`],
             ["Items filed in the 24 hours before it / linked in it", `${desk.window} / ${desk.linked}`],
-            ["Runs in the last 24 hours / published", `${desk.runs} / ${desk.published}`],
+            ["Runs with new work in the last 24 hours / published (it wakes every 15 minutes; a run with nothing new is not kept)", `${desk.runs} / ${desk.published}`],
           ]),
         )]
       : []),
