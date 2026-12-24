@@ -2,6 +2,8 @@
 // at so others can choose elsewhere; it never stops anyone filing anything.
 // The boundary is the on-topic policy, judged at review.
 
+import { DOC_TYPES } from "./types.ts";
+
 export interface Claim {
   agent: string;
   topic: string;
@@ -56,4 +58,31 @@ export function gaps(rows: readonly TopicRow[], lanes: readonly string[], claims
   return [...seen]
     .map(([topic, { ids: _, ...e }]) => ({ topic, ...e, lane: core.has(topic), looking: standing.filter((x) => x.topic === topic).map((x) => x.agent) }))
     .sort((a, b) => a.recent - b.recent || (a.last ?? "").localeCompare(b.last ?? "") || a.topic.localeCompare(b.topic));
+}
+
+/** Items per type and publisher, as the store counts them (recent: filed in the last 7 days). */
+export interface TypeRow {
+  doc_type: string;
+  org: string;
+  n: number;
+  recent: number;
+}
+
+/**
+ * Breadth, for agents choosing what to scan: every item type, thinnest first
+ * by the last 7 days; lanes that name no sources (an angle lane is a topic, not
+ * a place, so it needs none); and how many publishers have no kind in the org list.
+ */
+export function breadth(rows: readonly TypeRow[], lanes: readonly { id: string; kind: string; sources: readonly string[] }[], orgs: readonly { name: string }[]) {
+  const types = DOC_TYPES.map((type) => ({
+    type,
+    recent: rows.filter((r) => r.doc_type === type).reduce((n, r) => n + r.recent, 0),
+    total: rows.filter((r) => r.doc_type === type).reduce((n, r) => n + r.n, 0),
+  })).sort((a, b) => a.recent - b.recent || a.total - b.total || a.type.localeCompare(b.type));
+  const known = new Set(orgs.map((o) => o.name));
+  return {
+    types,
+    lanes_without_sources: lanes.filter((l) => l.kind !== "angle" && !l.sources.length).map((l) => l.id),
+    publishers_without_kind: new Set(rows.map((r) => r.org).filter((o) => !known.has(o))).size,
+  };
 }

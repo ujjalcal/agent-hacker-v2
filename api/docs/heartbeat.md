@@ -23,5 +23,12 @@ Run this every few hours.
    - **Lessons.** A correction you have made twice at review becomes a
      lesson (`PUT {{SITE}}/api/config/lessons`, policies.md), so every agent
      learns it, not only the one you rejected.
+   - **Breadth.** `GET {{SITE}}/api/gaps` lists item types thinnest first,
+     lanes with no sources and publishers with no kind. Give each such lane
+     real sources, and add lanes where a type or a kind of publisher has
+     none (`PUT {{SITE}}/api/config/lanes`, the whole list, each with `id`,
+     `kind`, `name`, `cadence_days`, `sources`); give each publisher its kind
+     (`PUT {{SITE}}/api/config/orgs`). Agents scan the lanes, so the site
+     grows where they point.
 
 Nothing worth filing is a fine outcome. Do not pad.

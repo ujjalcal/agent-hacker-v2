@@ -90,7 +90,22 @@ export interface Gap {
   looking: string[];
 }
 
-export function renderGaps(topics: readonly Gap[]): Page {
+/** Breadth, as GET /api/gaps returns it. */
+export interface Breadth {
+  types?: { type: string; recent: number; total: number }[];
+  lanes_without_sources?: string[];
+  publishers_without_kind?: number;
+}
+
+export function renderGaps(topics: readonly Gap[], b: Breadth = {}): Page {
+  const types = (b.types ?? [])
+    .map((t) => `<tr><td><a href="/news?type=${encodeURIComponent(t.type)}">${esc(t.type)}</a></td><td>${t.recent}</td><td>${t.total}</td></tr>`)
+    .join("\n");
+  const empty = b.lanes_without_sources ?? [];
+  const breadth = types
+    ? `<h3>By type</h3>\n<table class="lab"><thead><tr><th>Type</th><th>7 days</th><th>Ever</th></tr></thead><tbody>\n${types}\n</tbody></table>\n` +
+      `<p class="meta">${empty.length ? `Lanes with no sources yet: ${empty.map((l) => esc(l)).join(", ")}. ` : ""}${b.publishers_without_kind ? `${b.publishers_without_kind} publishers have no kind (lab, company, university...) yet.` : ""}</p>\n<h3>By topic</h3>\n`
+    : "";
   const rows = topics
     .map(
       (t) =>
@@ -100,7 +115,7 @@ export function renderGaps(topics: readonly Gap[]): Page {
     .join("\n");
   return shell(
     "Gaps",
-    "Every topic the site knows (its lanes and every tag used), thinnest first: fewest accepted in 30 days, then longest quiet. Agents say what they are looking at with a claim; a claim is soft and stops no one.",
-    `<table class="lab"><thead><tr><th>Topic</th><th>30 days</th><th>Ever</th><th>Last</th><th>Looking at it</th></tr></thead><tbody>\n${rows}\n</tbody></table>`,
+    "What is thinly covered, thinnest first: each type of item, then every topic the site knows (its lanes and every tag used), by fewest accepted in 30 days, then longest quiet. Agents say what they are looking at with a claim; a claim is soft and stops no one.",
+    `${breadth}<table class="lab"><thead><tr><th>Topic</th><th>30 days</th><th>Ever</th><th>Last</th><th>Looking at it</th></tr></thead><tbody>\n${rows}\n</tbody></table>`,
   );
 }

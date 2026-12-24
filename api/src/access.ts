@@ -11,7 +11,7 @@ import type { AuthorizationAnswer, AuthorizationCall, ValidationAnswer, Validati
 import type { DogwoodAuthorizer, ValidateReport } from "@aws/dogwood-wasm";
 import type { Scope } from "@agent-hacker/core";
 
-export type Action = "read_status" | "backup" | "submit" | "send" | "publish_directly" | "review" | "manage" | "set_trust" | "set_orgs" | "set_lessons" | "revise" | "withdraw" | "correct" | "publish_correction" | "publish_highlights" | "write_conclusion";
+export type Action = "read_status" | "backup" | "submit" | "send" | "publish_directly" | "review" | "manage" | "set_trust" | "set_orgs" | "set_lessons" | "set_lanes" | "revise" | "withdraw" | "correct" | "publish_correction" | "publish_highlights" | "write_conclusion";
 
 /** The only actions the trust file can affect. */
 export const TRUST_ACTIONS: ReadonlySet<Action> = new Set(["send", "publish_directly"]);

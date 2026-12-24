@@ -3,7 +3,7 @@ entity Key = { name: String, scope: String, registered: Bool };
 entity Site;
 entity Submission = { agent: String };
 
-action read_status, backup, submit, correct, publish_correction, publish_directly, publish_highlights, manage, set_trust, set_orgs, set_lessons, write_conclusion appliesTo { principal: Key, resource: Site };
+action read_status, backup, submit, correct, publish_correction, publish_directly, publish_highlights, manage, set_trust, set_orgs, set_lessons, set_lanes, write_conclusion appliesTo { principal: Key, resource: Site };
 action send appliesTo { principal: Key, resource: Site, context: { pending: Long, today: Long } };
 action revise, withdraw appliesTo { principal: Key, resource: Submission };
 action review appliesTo { principal: Key, resource: [Site, Submission] };

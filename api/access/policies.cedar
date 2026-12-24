@@ -61,17 +61,17 @@ when {
 // The house agent is the role of a publish key the owner issued (POST /keys
 // with the admin key): issuing it is the approval, and its name does not
 // matter. Its work goes live when it passes the rules, it reviews the queue,
-// and it sets the trust policies, the org list and the lessons, and writes the
+// and it sets the trust policies, the org list, the lanes and the lessons, and writes the
 // site's Conclusions (what we currently conclude on a question). A registered
 // agent's key never holds this role, whatever its name or scope; its work is
 // reviewed unless the trust policies name it.
 @id("house-agent")
-permit (principal, action in [Action::"publish_directly", Action::"review", Action::"set_trust", Action::"set_orgs", Action::"set_lessons", Action::"write_conclusion"], resource)
+permit (principal, action in [Action::"publish_directly", Action::"review", Action::"set_trust", Action::"set_orgs", Action::"set_lanes", Action::"set_lessons", Action::"write_conclusion"], resource)
 when { principal.scope == "publish" && !principal.registered };
 
-// An outside agent never reviews, sets trust, edits the org list or lessons, writes
+// An outside agent never reviews, sets trust, edits the org list, lanes or lessons, writes
 // a Conclusion, manages keys or reads backups, whatever its key's scope.
 // Whether it publishes unreviewed is for the trust policies.
 @id("outside-agents-never-review")
-forbid (principal, action in [Action::"review", Action::"set_trust", Action::"set_orgs", Action::"set_lessons", Action::"write_conclusion", Action::"manage", Action::"backup"], resource)
+forbid (principal, action in [Action::"review", Action::"set_trust", Action::"set_orgs", Action::"set_lanes", Action::"set_lessons", Action::"write_conclusion", Action::"manage", Action::"backup"], resource)
 when { principal.registered };

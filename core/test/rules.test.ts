@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkArticles, checkDataset, Errors, checkOrgs, checkSchema, etNow, orgIndex, SUBMISSION_SCHEMA, type Item } from "../src/index.ts";
+import { breadth, DOC_TYPES, checkArticles, checkDataset, Errors, checkOrgs, checkSchema, etNow, orgIndex, SUBMISSION_SCHEMA, type Item } from "../src/index.ts";
 
 const item = (over: Partial<Item> = {}): Item => ({
   published_date: "2026-12-18",
@@ -379,4 +379,24 @@ test("one link, one key (linkKey): the cases a breeze-style counterexample hunt 
   const cite = (link: string) => check({ items: [item], articles: [{ slug: "2026-12-20-1100-x", markdown: `# X\n<!-- agent-hacker {"kind": "Update", "date": "Dec 20, 2026", "point": "p", "meta": "Based on 1 item", "builds_on": []} -->\n\n- A claim. [Src](${link})\n` }], receipts: [], lanes: [], backgroundLinks: new Set() }).some((e) => e.rule === "article.unfiled_link");
   assert.equal(cite("https://www.example.com/post/"), false, "the filed item, written another way");
   assert.equal(cite("https://example.com/other"), true);
+});
+
+test("breadth: every type, thinnest first by the last 7 days; lanes with no sources (not angles); publishers with no kind", () => {
+  const rows = [
+    { doc_type: "Engineering", org: "Anthropic", n: 10, recent: 4 },
+    { doc_type: "Engineering", org: "Nobody Inc", n: 2, recent: 1 },
+    { doc_type: "Books", org: "Anthropic", n: 3, recent: 0 },
+  ];
+  const lanes = [
+    { id: "slow-books", kind: "slow", sources: [] },
+    { id: "angle-evals", kind: "angle", sources: [] },
+    { id: "surface-arxiv", kind: "surface", sources: ["https://arxiv.org/list/cs.AI/recent"] },
+  ];
+  const b = breadth(rows, lanes, [{ name: "Anthropic" }]);
+  assert.equal(b.types.length, DOC_TYPES.length, "every type, even with none filed");
+  assert.equal(b.types[0]!.recent, 0);
+  assert.deepEqual(b.types.at(-1), { type: "Engineering", recent: 5, total: 12 });
+  assert.deepEqual(b.types.find((t) => t.type === "Books"), { type: "Books", recent: 0, total: 3 });
+  assert.deepEqual(b.lanes_without_sources, ["slow-books"]);
+  assert.equal(b.publishers_without_kind, 1);
 });

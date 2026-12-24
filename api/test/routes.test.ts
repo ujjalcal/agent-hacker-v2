@@ -162,3 +162,15 @@ test("a list's total is counted once per write version, not on every request", a
   assert.equal((await store.listItems(list)).total, 2, "a new write version: counted again");
   assert.equal((await store.listItems({ ...list, org: "nobody" })).total, 0, "each filter has its own total");
 });
+
+test("GET /gaps carries breadth: every item type thinnest first, lanes with no sources, publishers with no kind", async () => {
+  const app = await setup();
+  const g = (await get(app, "/gaps")).body;
+  assert.ok(Array.isArray(g.topics));
+  assert.equal(g.types.length, 9);
+  assert.equal(g.types.at(-1).type, "Engineering");
+  assert.equal(g.types.at(-1).total, 4);
+  assert.equal(g.types[0].total, 0);
+  assert.deepEqual(g.lanes_without_sources, []);
+  assert.equal(g.publishers_without_kind, 2, "Anthropic and OpenAI are not in an (empty) org list");
+});

@@ -49,12 +49,12 @@ export function fixedClaims(policies: string, schema: string): ClaimSet {
   };
   const claims: Claim[] = [];
   const implies = (claim: string, action: string, spec: string) => claims.push({ claim, action, schema: "policies.cedarschema", args: ["implies", "--policies1", "policies.cedar", "--policies2", spec] });
-  for (const a of ["review", "set_trust", "set_orgs", "set_lessons", "write_conclusion", "manage", "backup"]) implies(`an outside agent never may ${a}, whatever its scope`, a, "not-registered.cedar");
-  for (const a of ["review", "set_trust", "set_orgs", "set_lessons", "write_conclusion"]) implies(`only the owner or a house agent may ${a}`, a, "owner-or-house.cedar");
+  for (const a of ["review", "set_trust", "set_orgs", "set_lanes", "set_lessons", "write_conclusion", "manage", "backup"]) implies(`an outside agent never may ${a}, whatever its scope`, a, "not-registered.cedar");
+  for (const a of ["review", "set_trust", "set_orgs", "set_lanes", "set_lessons", "write_conclusion"]) implies(`only the owner or a house agent may ${a}`, a, "owner-or-house.cedar");
   implies("only the owner may manage keys", "manage", "owner.cedar");
   implies("only the owner may publish a correction unreviewed", "publish_correction", "owner.cedar");
   implies("only the desk or the owner may publish Highlights", "publish_highlights", "desk-or-owner.cedar");
-  for (const a of ["submit", "send", "correct", "publish_directly", "publish_correction", "review", "set_trust", "set_orgs", "set_lessons", "write_conclusion", "manage", "backup"]) implies(`the desk never may ${a}`, a, "not-desk.cedar");
+  for (const a of ["submit", "send", "correct", "publish_directly", "publish_correction", "review", "set_trust", "set_orgs", "set_lanes", "set_lessons", "write_conclusion", "manage", "backup"]) implies(`the desk never may ${a}`, a, "not-desk.cedar");
   implies("an outside agent never sends at 100 in 24 hours, whatever the trust policies say (the Lean theorem's premise)", "send", "under-cap.cedar");
   return { files, claims };
 }

@@ -1,8 +1,8 @@
 {
   "tool": "cedar-policy-cli 4.16.0 symcc",
   "files": {
-    "access/policies.cedar": "34c2fdeb929a0e020ba4a6423dea803f815337b59d86c6e1d973f6585f24ea12",
-    "access/policies.cedarschema": "f99131a610bd2de78f4e284dfad57d9c3bb22dd4a22404c2f282a552b24f9892",
+    "access/policies.cedar": "6816ee9a347ee3de700e7898b10f7efb176eb5ee85199709747c847501d8dd10",
+    "access/policies.cedarschema": "f0931eb7e4b160924560e807c40a0802f171563fcec694af78d6fc16c7c7c429",
     "access/trust.dw": "cdcd5e920de0e15c45d58335ec445cc1624d066c8b23a29d53956ba2aef6aba5",
     "access/trust.cedarschema": "ec7d57fdaa95b4612ba209860d8d4a759fd2f43b244f53a471db1cb324234e3b",
     "access/events.dwschema": "622461eb6d6ba0115cf779b3af53ea62fc59a3a11671d751a4af83863bbfb9e5",
@@ -15,28 +15,33 @@
     "access/lean/WorkDiff.lean": "5fda147fb2f591e51736ab0f4885fdf9fc4638203ad423816a7ec8ea3048ddb1",
     "access/lean/work.json": "0d93a026ec55f0813341d5f0ee22894a4e3936e296a538f249ac099f5ae72239",
     "src/history.ts": "e7ac5ec9468ff9b78c54e8024d1196283e4f93e41fb9d5eda590379bfcf4d9ee",
-    "src/claims.ts": "41f014a4f18a37d73a03d15b21148612e0eb5c5a178007bca606d2e95d16f49a"
+    "src/claims.ts": "4e72f00e949b38c3d1b9d48718610ef173668f46cec1ae99b77edb17effbebca"
   },
   "results": [
     {
       "claim": "an outside agent never may review, whatever its scope",
       "verified": true,
-      "ms": 11
+      "ms": 1649
     },
     {
       "claim": "an outside agent never may set_trust, whatever its scope",
       "verified": true,
-      "ms": 10
+      "ms": 12
     },
     {
       "claim": "an outside agent never may set_orgs, whatever its scope",
       "verified": true,
-      "ms": 9
+      "ms": 10
+    },
+    {
+      "claim": "an outside agent never may set_lanes, whatever its scope",
+      "verified": true,
+      "ms": 10
     },
     {
       "claim": "an outside agent never may set_lessons, whatever its scope",
       "verified": true,
-      "ms": 8
+      "ms": 9
     },
     {
       "claim": "an outside agent never may write_conclusion, whatever its scope",
@@ -46,12 +51,12 @@
     {
       "claim": "an outside agent never may manage, whatever its scope",
       "verified": true,
-      "ms": 9
+      "ms": 10
     },
     {
       "claim": "an outside agent never may backup, whatever its scope",
       "verified": true,
-      "ms": 9
+      "ms": 12
     },
     {
       "claim": "only the owner or a house agent may review",
@@ -61,12 +66,17 @@
     {
       "claim": "only the owner or a house agent may set_trust",
       "verified": true,
-      "ms": 8
+      "ms": 9
     },
     {
       "claim": "only the owner or a house agent may set_orgs",
       "verified": true,
-      "ms": 8
+      "ms": 10
+    },
+    {
+      "claim": "only the owner or a house agent may set_lanes",
+      "verified": true,
+      "ms": 9
     },
     {
       "claim": "only the owner or a house agent may set_lessons",
@@ -76,7 +86,7 @@
     {
       "claim": "only the owner or a house agent may write_conclusion",
       "verified": true,
-      "ms": 8
+      "ms": 9
     },
     {
       "claim": "only the owner may manage keys",
@@ -91,22 +101,22 @@
     {
       "claim": "only the desk or the owner may publish Highlights",
       "verified": true,
-      "ms": 8
+      "ms": 7
     },
     {
       "claim": "the desk never may submit",
       "verified": true,
-      "ms": 9
+      "ms": 10
     },
     {
       "claim": "the desk never may send",
       "verified": true,
-      "ms": 9
+      "ms": 11
     },
     {
       "claim": "the desk never may correct",
       "verified": true,
-      "ms": 9
+      "ms": 8
     },
     {
       "claim": "the desk never may publish_directly",
@@ -126,7 +136,7 @@
     {
       "claim": "the desk never may set_trust",
       "verified": true,
-      "ms": 8
+      "ms": 10
     },
     {
       "claim": "the desk never may set_orgs",
@@ -134,29 +144,34 @@
       "ms": 8
     },
     {
+      "claim": "the desk never may set_lanes",
+      "verified": true,
+      "ms": 9
+    },
+    {
       "claim": "the desk never may set_lessons",
       "verified": true,
-      "ms": 8
+      "ms": 9
     },
     {
       "claim": "the desk never may write_conclusion",
       "verified": true,
-      "ms": 8
+      "ms": 9
     },
     {
       "claim": "the desk never may manage",
       "verified": true,
-      "ms": 8
+      "ms": 9
     },
     {
       "claim": "the desk never may backup",
       "verified": true,
-      "ms": 8
+      "ms": 10
     },
     {
       "claim": "an outside agent never sends at 100 in 24 hours, whatever the trust policies say (the Lean theorem's premise)",
       "verified": true,
-      "ms": 8
+      "ms": 9
     },
     {
       "claim": "the trust file never limits the owner or a house agent",
@@ -172,7 +187,7 @@
   "lean": {
     "theorem": "AgentHacker.never_over: with the daily cap in policies.cedar (n = 100), no agent ever has more than n sends in any 24 hours, over every sequence of requests decided one at a time",
     "verified": true,
-    "ms": 139,
+    "ms": 5293,
     "version": "Lean (version 4.37.0",
     "also": [
       "AgentHacker.Topic.one_per_topic: no two live articles ever share a day and a topic tag, whatever the order of submits, revisions and reviews (core/rules/publish.catala_en)",

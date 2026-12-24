@@ -156,7 +156,10 @@ test("background links merge; lanes change only if receipts stay valid", async (
   await call("POST", "/submit", key, { background_links: { "https://two.example/": "b" } });
   assert.equal((await store.loadDataset()).dataset.backgroundLinks.size, 2);
   await call("POST", "/submit", key, { receipt: receipt({ kind: "scheduled", topic: undefined }), items: [newItem] });
-  assert.equal((await call("PUT", "/config/lanes", key, lanes)).status, 403);
+  const scout = await issue("scout", "submit");
+  assert.equal((await call("PUT", "/config/lanes", scout, lanes)).status, 403, "a submit key never sets lanes");
+  const house = await call("PUT", "/config/lanes", key, lanes);
+  assert.equal(house.status, 200, `the house agent keeps the lanes, as it keeps the org list: ${house.text}`);
   const drop = await call("PUT", "/config/lanes", ADMIN, []);
   assert.equal(drop.status, 422, "a stored receipt uses org-anthropic");
   const edit = await call("PUT", "/config/lanes", ADMIN, [{ ...lanes[0], sources: ["https://anthropic.com/news/"] }]);

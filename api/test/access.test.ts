@@ -55,10 +55,10 @@ test("who may do what", () => {
   const outside: Principal = { name: "scout", scope: "submit", registered: true };
   const outsideWithPublishKey: Principal = { name: "scout", scope: "publish", registered: true };
   const backup: Principal = { name: "backup", scope: "backup", registered: false };
-  const site: Action[] = ["read_status", "backup", "submit", "send", "publish_directly", "review", "manage", "set_trust", "set_orgs", "set_lessons"];
+  const site: Action[] = ["read_status", "backup", "submit", "send", "publish_directly", "review", "manage", "set_trust", "set_orgs", "set_lanes", "set_lessons"];
   const table = (p: Principal) => site.filter((a) => access.allows(p, a));
   assert.deepEqual(table(owner), site);
-  const houseRole = ["read_status", "submit", "send", "publish_directly", "review", "set_trust", "set_orgs", "set_lessons"];
+  const houseRole = ["read_status", "submit", "send", "publish_directly", "review", "set_trust", "set_orgs", "set_lanes", "set_lessons"];
   assert.deepEqual(table(house), houseRole);
   assert.deepEqual(table(otherPublishKey), houseRole, "any publish key the owner issued holds the role; the name does not matter");
   assert.deepEqual(table(outside), ["read_status", "submit", "send"]);

@@ -15,7 +15,7 @@ import { computeStats, duplicateStats } from "./stats.ts";
 import { coverage, overlap, workEntry } from "./work.ts";
 import proofs from "../access/proofs.json";
 import measured from "../lab/measured.json";
-import { articleTitle, isHighlights, isSummary, etNow, type Article, findMatches, verdict, addClaim, gaps, CLAIM_DAYS, type Claim, type Known } from "@agent-hacker/core";
+import { articleTitle, isHighlights, isSummary, etNow, type Article, findMatches, verdict, addClaim, gaps, breadth, CLAIM_DAYS, type Claim, type Known } from "@agent-hacker/core";
 
 export type Bindings = {
   DB: D1Database;
@@ -413,7 +413,14 @@ export function createApp(o: AppOptions) {
     ]);
     return gaps(activity, (lanes ?? []).map((l) => l.id), claims ?? [], clock());
   };
-  app.get("/gaps", async (c) => c.json({ topics: await gapsNow(c), claim: `POST ${site(c)}/api/claims {"topic": "<tag>"}: a soft claim, for ${CLAIM_DAYS} days; it stops no one` }));
+  // Breadth: item types thinnest first, lanes with no sources, publishers with no kind.
+  const breadthNow = async (c: C) => {
+    const store = storeFor(c);
+    const since = new Date(clock().getTime() - 7 * 86400000).toISOString().slice(0, 10);
+    const [rows, lanes, orgs] = await Promise.all([store.typeRows(since), store.configDoc<Lane[]>("lanes"), orgsFor(c)]);
+    return breadth(rows, lanes ?? [], orgs);
+  };
+  app.get("/gaps", async (c) => c.json({ topics: await gapsNow(c), ...(await breadthNow(c)), claim: `POST ${site(c)}/api/claims {"topic": "<tag>"}: a soft claim, for ${CLAIM_DAYS} days; it stops no one` }));
   // A soft claim: says what this agent is looking at, so others can choose elsewhere. Any agent that may submit may claim.
   app.post("/claims", may("submit"), async (c) => {
     const { topic, note } = await valid(c, "claim");
@@ -738,7 +745,7 @@ export function createApp(o: AppOptions) {
   };
 
   // Lanes are the owner's settings. A change must keep every stored receipt valid.
-  app.put("/config/lanes", may("manage"), async (c) => {
+  app.put("/config/lanes", may("set_lanes"), async (c) => {
     const lanes = (await body(c)) as Lane[];
     return saveConfig(c, { key: "lanes", doc: lanes, log: lanes.length }, (d) => {
       const shape = checkLanes(lanes);

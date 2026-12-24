@@ -130,8 +130,8 @@ function matchesDate(a,range){
 function matchesCited(a){
   return (!searchMatches || searchMatches.has(a)) && (!citedSet || citedSet.has(a.u));
 }
-// "All" lists labs and companies; another kind lists its own names.
-function listedKinds(){return currentKind==="all"?["lab","company"]:[currentKind];}
+// "Everyone" lists every publisher, grouped by kind, so its "All" count matches; another kind lists its own names.
+function listedKinds(){return currentKind==="all"?KINDS.map(function(k){return k[0]}):[currentKind];}
 function matchesKind(a){return currentKind==="all"||a.k===currentKind;}
 function matchesCompany(a){
   return matchesKind(a)&&(currentCompany==="all"||a.o===currentCompany);
@@ -172,7 +172,7 @@ function renderKindOptions(){
 function renderCompanyOptions(){
   var list=companiesForType(),kinds=listedKinds();
   var total=list.reduce(function(s,c){return s+c.n},0);
-  var label=currentKind==="all"?"Company":KINDS.filter(function(k){return k[0]===currentKind})[0][2];
+  var label=currentKind==="all"?"Publisher":KINDS.filter(function(k){return k[0]===currentKind})[0][2];
   companyLabel.textContent=label;
   var html='<option value="all">All ('+total+')</option>';
   kinds.forEach(function(kind){

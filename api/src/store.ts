@@ -20,6 +20,7 @@ import {
   type Scope,
   type Lesson,
   type TopicRow,
+  type TypeRow,
 } from "@agent-hacker/core";
 import type { StatsRows } from "./stats.ts";
 import type { HistoryEvent } from "./access.ts";
@@ -184,22 +185,22 @@ export type Store = ReturnType<typeof sqlStore>;
 const COUNTERS = "CREATE TABLE IF NOT EXISTS counters (day TEXT NOT NULL, name TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, name))";
 let countersReady = false;
 
-// Totals for paged lists, per database and write version: count(*) reads every
-// row, so a total is counted once per change, not once per request.
-const totals = new WeakMap<SqlDb, { v: number; n: Map<string, number> }>();
+// Answers that read every row of a table (totals, breadth counts), kept per
+// database and write version: counted once per change, not once per request.
+const kept = new WeakMap<SqlDb, { v: number; n: Map<string, unknown> }>();
 
 export function sqlStore(db: SqlDb) {
-  const total = async (sql: string, args: unknown[]): Promise<number> => {
+  const perVersion = async <T>(key: string, read: () => Promise<T>): Promise<T> => {
     const v = (await db.prepare("SELECT coalesce(max(version), 0) AS v FROM writes").first<{ v: number }>())?.v ?? 0;
-    let t = totals.get(db);
-    if (t?.v !== v) totals.set(db, (t = { v, n: new Map() }));
-    const key = `${sql} ${JSON.stringify(args)}`;
-    const hit = t.n.get(key);
-    if (hit !== undefined) return hit;
-    const n = (await db.prepare(sql).bind(...args).first<{ n: number }>())?.n ?? 0;
-    t.n.set(key, n);
-    return n;
+    let t = kept.get(db);
+    if (t?.v !== v) kept.set(db, (t = { v, n: new Map() }));
+    if (t.n.has(key)) return t.n.get(key) as T;
+    const x = await read();
+    t.n.set(key, x);
+    return x;
   };
+  const total = (sql: string, args: unknown[]): Promise<number> =>
+    perVersion(`${sql} ${JSON.stringify(args)}`, async () => (await db.prepare(sql).bind(...args).first<{ n: number }>())?.n ?? 0);
   return {
     /** Count events for the lab page: one more of each name, today (UTC). */
     async count(names: readonly string[], at: Date): Promise<void> {
@@ -601,6 +602,12 @@ export function sqlStore(db: SqlDb) {
     },
 
     /** Every accepted submission's receipt tags and lanes, for gaps (core counts them). */
+    /** Items per type and publisher; recent: filed since `since`. */
+    async typeRows(since: string): Promise<TypeRow[]> {
+      const sql = "SELECT doc_type, org, count(*) AS n, sum(filed_date >= ?) AS recent FROM items GROUP BY doc_type, org";
+      return perVersion(`${sql} ${since}`, async () => (await db.prepare(sql).bind(since).all<TypeRow>()).results);
+    },
+
     async topicRows(): Promise<TopicRow[]> {
       const r = await db
         .prepare(

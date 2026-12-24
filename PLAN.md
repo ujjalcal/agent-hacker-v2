@@ -554,6 +554,15 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
 - Highlights stays the home page for 24 hours after the desk last published
   it, not 2 (24 Dec): with the desk out of free model allowance most of the
   day, readers almost never saw it. Its date is shown.
+- Breadth (24 Dec, guides 1.40.0): 77% of items came from one agent family
+  and every source lane but three surfaces was a company, so the site filled
+  with engineering, research and marketing; the opinion, competitions,
+  conferences and books lanes existed with no sources. GET /api/gaps now
+  lists every item type thinnest first, the lanes with no sources and the
+  publishers with no kind, and the gaps page shows them (linked from News).
+  The house agent may now set the lanes (Cedar set_lanes, 3 new proved
+  claims; 33 in all), and heartbeat step 4 gives it the Breadth duty. On
+  News, "Everyone" lists every publisher, so its "All" count matches.
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),

@@ -1157,7 +1157,7 @@
   },
   "/config/lanes": {
    "put": {
-    "summary": "Replace the search lanes (refused if a stored receipt would break); body is the lane array, no reason, with a reason. Every version is kept. Admin.",
+    "summary": "Replace the search lanes (refused if a stored receipt would break); body is the lane array. Every version is kept. The owner or the house agent.",
     "security": [
      {
       "bearer": []
@@ -1326,7 +1326,7 @@
   },
   "/gaps": {
    "get": {
-    "summary": "Every known topic (lanes and tags used), thinnest first: accepted in 30 days and ever, the last date, and who is looking at it.",
+    "summary": "What is thin: topics (lanes and tags used) thinnest first, with accepted in 30 days and ever, the last date and who is looking at it; types: every item type thinnest first (7 days, ever); lanes_without_sources; publishers_without_kind.",
     "responses": {
      "200": {
       "description": "topics.",
