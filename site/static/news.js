@@ -30,6 +30,26 @@ var feed=document.getElementById("feed"),count=document.getElementById("count"),
 var PAGE_SIZE=20,flat=[],currentType="all",currentCompany="all",currentKind="all",currentDate="all",currentPage=1;
 var KINDS=[["lab","Labs","Lab"],["company","Companies","Company"],["university","Universities & institutes","University"],["government","Government","Agency"],["nonprofit","Nonprofits","Nonprofit"],["project","Open source","Project"],["person","People","Person"],["event","Events","Event"],["topic","Topics","Topic"],["unsorted","Not yet sorted","Name"]];
 var params=new URLSearchParams(location.search);
+var search = document.getElementById("query");
+var filterButton = document.getElementById("showFilters");
+var mobile = matchMedia("(max-width: 800px)");
+var selected = params.get("item") || "";
+var searchMatches = null;
+search.placeholder = "Search " + ARTICLES.length.toLocaleString("en-US") + " items";
+search.value = params.get("q") || "";
+filterButton.addEventListener("click", function () {
+  filterButton.setAttribute("aria-expanded", String(filterButton.getAttribute("aria-expanded") !== "true"));
+});
+search.addEventListener("input", function () { applyFilters(true); });
+// The counts for every filter use this same subset. Match words just once per query.
+function searchItems(value) {
+  var terms = value.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return null;
+  return new Set(ARTICLES.filter(function (a) {
+    var text = [a.title, a.s, a.o, a.b, a.t].join(" ").toLowerCase();
+    return terms.every(function (term) { return text.includes(term); });
+  }));
+}
 var TYPES=["all","Research","Research Paper","Engineering","Marketing","GitHub","Opinion","Books","Competitions","Conferences"];
 if(TYPES.indexOf(params.get("type"))>0)currentType=params.get("type");
 if(params.get("company"))currentCompany=params.get("company");
@@ -41,7 +61,7 @@ if(citedSlug&&CITED[citedSlug]){citedSet=new Set(CITED[citedSlug].urls);citedTit
 var targetCard=(location.hash||"").replace(/^#/,"");
 if(!/^card-[0-9a-f]{12}$/.test(targetCard)||!ARTICLES.some(function(a){return a.id===targetCard}))targetCard="";
 var targetPending=!!targetCard;
-if(targetCard){citedSlug=null;citedSet=null;currentType="all";currentCompany="all";currentKind="all";currentDate="all";}
+if(targetCard){search.value="";citedSlug=null;citedSet=null;currentType="all";currentCompany="all";currentKind="all";currentDate="all";}
 var citedBanner=document.getElementById("citedBanner");
 if(citedSlug){
   citedBanner.hidden=false;
@@ -63,6 +83,8 @@ var startPage=parseInt(params.get("page"),10);
 if(startPage>1)currentPage=startPage;
 function syncURL(){
   var q=new URLSearchParams();
+  if (search.value.trim()) q.set("q", search.value.trim());
+  if (selected && !targetCard) q.set("item", selected);
   if(citedSlug)q.set("s",citedSlug);
   if(currentType!=="all")q.set("type",currentType);
   if(currentKind!=="all")q.set("from",currentKind);
@@ -77,7 +99,7 @@ function pageSize(){return currentSort==="added"?40:PAGE_SIZE;}
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
 function cardHTML(a){
   var cls=a.t==="Research"?"tag res":a.t==="Research Paper"?"tag paper":a.t==="Marketing"?"tag mkt":a.t==="GitHub"?"tag gh":a.t==="Opinion"?"tag opinion":a.t==="Books"?"tag book":a.t==="Competitions"?"tag comp":a.t==="Conferences"?"tag conf":"tag eng";
-  var title=(a.u&&a.u.indexOf("https://")===0)?'<a href="'+esc(a.u)+'" target="_blank" rel="noopener">'+esc(a.title)+"</a>":esc(a.title);
+  var title=(a.u&&a.u.indexOf("https://")===0)?'<a href="'+esc(a.u)+'" target="_blank" rel="noopener"><span class="full-title">'+esc(a.title)+'</span><span class="source-label">Open source</span></a>':esc(a.title);
   var dom="";
   if(a.u){try{dom=new URL(a.u).hostname.replace(/^www\./,"");}catch(e){dom="";}}
   var domHTML=(dom?'<span class="domain">'+esc(dom)+'</span>':"")+(a.b?'<span class="by">By <a href="/agents/'+esc(a.b)+'">'+esc(a.b)+'</a></span>':"");
@@ -106,8 +128,7 @@ function matchesDate(a,range){
   return !!v&&v>=dateStart(range)&&v<=REF;
 }
 function matchesCited(a){
-  if(!citedSet)return true;
-  return citedSet.has(a.u);
+  return (!searchMatches || searchMatches.has(a)) && (!citedSet || citedSet.has(a.u));
 }
 // "All" lists labs and companies; another kind lists its own names.
 function listedKinds(){return currentKind==="all"?["lab","company"]:[currentKind];}
@@ -175,6 +196,41 @@ function pageList(totalPages,current){
   pages.push(totalPages);
   return pages;
 }
+// One detail panel. It sits beside the results on desktop and immediately
+// after the selected headline on a phone. Never duplicate article IDs.
+var results = document.createElement("div");
+results.className = "results";
+var panel = document.createElement("div");
+panel.className = "reading";
+panel.id = "reading";
+panel.setAttribute("aria-live", "polite");
+feed.replaceChildren(results, panel);
+function positionPanel() {
+  var active = results.querySelector('[aria-pressed="true"]');
+  if (mobile.matches && active) active.after(panel);
+  else feed.append(panel);
+}
+mobile.addEventListener("change", positionPanel);
+function selectItem(a) {
+  selected = a ? a.id : "";
+  results.querySelectorAll(".headline").forEach(function (button) {
+    button.setAttribute("aria-pressed", String(button.dataset.item === selected));
+  });
+  panel.innerHTML = a ? cardHTML(a) : "";
+  positionPanel();
+}
+results.addEventListener("click", function (e) {
+  var button = e.target.closest(".headline");
+  if (!button) return;
+  var item = flat.find(function (row) { return row.a.id === button.dataset.item; });
+  if (!item) return;
+  targetCard = "";
+  var collapse = mobile.matches && button.getAttribute("aria-pressed") === "true";
+  selectItem(collapse ? null : item.a);
+  syncURL();
+  if (mobile.matches && !collapse) button.scrollIntoView({block:"start"});
+  else if (!mobile.matches && feed.getBoundingClientRect().top < 0) feed.scrollIntoView({block:"start"});
+});
 function renderPage(){
   var total=flat.length;
   var totalPages=Math.max(1,Math.ceil(total/pageSize()));
@@ -182,12 +238,23 @@ function renderPage(){
   if(currentPage<1)currentPage=1;
   var start=(currentPage-1)*pageSize();
   var slice=flat.slice(start,start+pageSize());
-  var html="",lastKey=null,i;
-  for(i=0;i<slice.length;i++){
-    if(slice[i].gk!==lastKey){html+='<div class="grouphead"><h2>'+esc(slice[i].gl)+'</h2><span class="mono">'+slice[i].gc+" item"+(slice[i].gc===1?"":"s")+"</span></div>";lastKey=slice[i].gk;}
-    html+=cardHTML(slice[i].a);
+  results.innerHTML = slice.map(function (row, i) {
+    var a = row.a;
+    var group = i && slice[i-1].gk !== row.gk ? '<h3 class="grouphead">' + esc(row.gl) + '</h3>' : "";
+    return group + '<button type="button" class="headline" aria-controls="reading" data-item="' + esc(a.id) +
+      '"><span><b>' + esc(a.o) + '</b><small>' + esc(a.t) + ' · ' + esc(fmtDate(a.d)) + '</small></span>' +
+      '<span>' + esc(a.title) + '</span></button>';
+  }).join("");
+  var chosen = slice.find(function (row) { return row.a.id === (targetCard || selected); });
+  selectItem((chosen || slice[0] || {}).a);
+  if (!chosen) selected = "";
+  results.scrollTop = 0;
+  if (mobile.matches && chosen && !targetPending) {
+    results.querySelector('[aria-pressed="true"]').scrollIntoView({block:"start"});
+  } else if (!mobile.matches && chosen) {
+    var current = results.querySelector('[aria-pressed="true"]');
+    results.scrollTop = current.offsetTop;
   }
-  feed.innerHTML=html;
   empty.hidden=total>0;
   if(total===0){
     count.textContent="0 items";
@@ -228,11 +295,17 @@ function rebuild(){
   }
 }
 function applyFilters(resetPage){
-  if(resetPage)currentPage=1;
+  searchMatches = searchItems(search.value);
+  if (resetPage) {
+    currentPage = 1;
+    targetCard = selected = "";
+  }
   renderKindOptions();
   renderCompanyOptions();
   renderChipCounts();
   renderDateOptions();
+  var active = [currentType, currentKind, currentCompany, currentDate].filter(function (v) { return v !== "all"; }).length;
+  filterButton.textContent = active ? "Filters (" + active + ")" : "Filters";
   rebuild();
 }
 companySel.addEventListener("change",function(){currentCompany=companySel.value;applyFilters(true);});
@@ -245,6 +318,7 @@ pagination.addEventListener("click",function(e){
   if(v==="prev")currentPage=Math.max(1,currentPage-1);
   else if(v==="next")currentPage=Math.min(totalPages,currentPage+1);
   else currentPage=parseInt(v,10);
+  targetCard = selected = "";
   renderPage();
   count.scrollIntoView({block:"start"});
 });
@@ -252,6 +326,10 @@ document.querySelector(".filters").addEventListener("click",function(e){
   var b=e.target.closest(".chip");if(!b)return;
   document.querySelectorAll(".chip").forEach(function(c){c.setAttribute("aria-pressed","false")});
   b.setAttribute("aria-pressed","true");currentType=b.dataset.v;applyFilters(true);
+  if (mobile.matches && filterButton.getAttribute("aria-expanded") === "true") {
+    filterButton.setAttribute("aria-expanded", "false");
+    filterButton.focus();
+  }
 });
 window.addEventListener("hashchange",function(){
   var h=(location.hash||"").replace(/^#/,"");

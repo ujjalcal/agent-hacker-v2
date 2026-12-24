@@ -5,6 +5,7 @@ import { DOC_TYPES, orgIndex, type Org, type OrgInfo, type PublicItem } from "@a
 import { linkKey } from "@agent-hacker/core";
 import { byline, correctedText, loadSyntheses, type Correction, type ParsedSynth, type SiteArticle } from "./synthesis.ts";
 import { addDays, cmpTuple, esc, fmtDate } from "./html.ts";
+import { briefing } from "./briefing.ts";
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 // JSON safe inside a <script>: "<" is escaped, so data can never close the tag.
@@ -130,7 +131,9 @@ export function renderSite(data: SiteData, t: Templates, now = Date.now()): Site
   const { citedMap, citedBy } = citations(rows, synths);
   const org = orgIndex(data.orgs ?? []);
 
-  // --- Analysis home (/)
+  // Look up source titles once per export, without fetching external URLs.
+  const sources = new Map(rows.map((r) => [r.article_url, r]));
+  // --- Analysis (/analysis)
   let text = t.index;
   const recent = rows
     .map((r, i) => [r, i] as const)
@@ -152,7 +155,17 @@ export function renderSite(data: SiteData, t: Templates, now = Date.now()): Site
     const list = synths.filter((x) => VIEWS[v]![1](x.kind));
     const s = slug === null ? list[0] ?? synths[0] : bySlug.get(slug);
     if (!s) return null;
-    const page = openAt(index, s, list.includes(s) ? list : synths, list.includes(s) ? v : "latest");
+    const related = s.builds_on.map((id) => bySlug.get(id)).filter((a) => !!a);
+    const urls = citedMap[s.slug]?.urls ?? [];
+    const rail = urls.length ? `<h3><a href="/news?s=${s.slug}">${urls.length} source${urls.length === 1 ? "" : "s"}</a></h3>` +
+      urls.map((url) => {
+        const r = sources.get(url)!;
+        return `<p><a href="${esc(url)}" rel="noopener" target="_blank">${esc(org(r.org).name)} ↗</a><small>${esc(r.tab_title)}</small></p>`;
+      }).join("") : "";
+    const previous = related.length ? '<h3>Earlier analysis</h3>' +
+      related.map((a) => `<p><a href="/s/${a.slug}">${esc(a.title)}</a></p>`).join("") : "";
+    const page = openAt(index, s, list.includes(s) ? list : synths, list.includes(s) ? v : "latest")
+      .replace('<aside id="sources"></aside>', () => rail || previous ? `<aside id="sources">${rail}${previous}</aside>` : "");
     if (slug === null) return page;
     const url = `{{SITE}}/s/${s.slug}`;
     const title = esc(s.title), desc = esc(s.point || s.title);
@@ -203,7 +216,12 @@ export function renderSite(data: SiteData, t: Templates, now = Date.now()): Site
       const h = synths.filter((s) => s.kind === "Highlights").sort((a, b) => cmp(b.slug, a.slug))[0];
       const updated = h && data.articles.find((a) => a.slug === h.slug)?.review?.decided_at;
       if (!h || !updated) return null;
-      const body = h.body.replaceAll('href="#s/', 'href="/s/') + '\n<p class="allnews"><a href="/news">All news &rarr;</a> &middot; <a href="/analysis">All analysis &rarr;</a></p>';
+      const target = /href="#s\/([a-z0-9-]+)"/.exec(h.body)?.[1];
+      const analysis = target && bySlug.has(target) ? `/s/${target}` : "/analysis";
+      const lead = briefing(h.newsBullets ?? [], h.title, h.date, analysis);
+      const full = h.body.replaceAll('href="#s/', 'href="/s/');
+      const notes = lead ? lead + '<details class="edition-notes"><summary>Full briefing, analysis and revision history</summary>' + full + '</details>' : full;
+      const body = notes + '<p class="allnews"><a href="/news">All news &rarr;</a> <a href="/analysis">All analysis &rarr;</a></p>';
       return { updated, page: { title: h.title, lede: `Highlights · ${h.date}. The last 24 hours, written by the site's desk from live items and articles.`, body } };
     })(),
   };

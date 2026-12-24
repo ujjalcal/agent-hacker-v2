@@ -23,6 +23,7 @@ export interface Synth {
 }
 
 export interface ParsedSynth extends Synth {
+  newsBullets?: string[];
   /** The meta line's one-sentence point. */
   point: string;
   links: string[];
@@ -167,6 +168,10 @@ export function parseSynthesis(a: SiteArticle, children: readonly Child[] = []):
     flush();
   }
   return {
+    ...(meta["kind"] === "Highlights" ? {
+      newsBullets: blocks.flatMap(([heading, entries]) =>
+        heading === "News" ? entries.filter(([k]) => k === "li").map(([, text]) => text) : []),
+    } : {}),
     date: String(meta["date"]),
     title,
     body: parts.join("\n"),
