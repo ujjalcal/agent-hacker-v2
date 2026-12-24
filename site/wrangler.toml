@@ -16,3 +16,7 @@ service = "agent-hacker-api"
 type = "Text"
 globs = ["**/*.css", "**/static/*.js"]
 fallthrough = true
+
+# Workers Logs (free plan: 200,000 events a day, kept 3 days): why a request failed.
+[observability]
+enabled = true

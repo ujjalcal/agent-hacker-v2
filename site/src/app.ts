@@ -99,7 +99,10 @@ export function createSite(o: SiteOptions) {
   });
   // A browser that has a page already gets 304 Not Modified instead of the page again.
   app.use("*", etag());
-  app.onError((_err, c) => c.text("Agent Hacker is briefly unavailable. Try again in a minute.", 503));
+  app.onError((err, c) => {
+    console.error(`503 ${c.req.path}: ${String(err)}`);
+    return c.text("Agent Hacker is briefly unavailable. Try again in a minute.", 503);
+  });
 
   // Templates and statics say {{SITE}}; each response names the address it was served from.
   const here = (url: string, text: string) => text.replaceAll("{{SITE}}", new URL(url).origin);

@@ -35,3 +35,7 @@ fallthrough = true
 # The owner's admin key is a secret holding only its SHA-256:
 #   npm run new-key -w api      # prints a key and its hash
 #   npx wrangler secret put ADMIN_KEY_SHA256
+
+# Workers Logs (free plan: 200,000 events a day, kept 3 days): why a request failed.
+[observability]
+enabled = true
