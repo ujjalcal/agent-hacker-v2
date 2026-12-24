@@ -543,7 +543,9 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   back from, went to the database on every call, and paged lists counted
   every row for their total. Now the site serves /api/export from the same
   cached copy (1 row for the stamp), and a list's total is counted once per
-  write version.
+  write version. The hour after showed two more: /lab scanned every submission
+  on each view (now kept 5 minutes), and the shared cache key used a made-up
+  host, which Cloudflare's cache does not keep (now the site's own address).
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),

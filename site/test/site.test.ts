@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { itemId, publicItem, type Article, type Item } from "@agent-hacker/core";
-import { createSite, FRESH_MS, siteData } from "../src/app.ts";
+import { createSite, FRESH_MS, LAB_MS, siteData } from "../src/app.ts";
 import type { SiteData } from "../src/render/pages.ts";
 import { inlineMd } from "../src/render/markdown.ts";
 
@@ -524,4 +524,15 @@ test("the lab measures the desk: how old Highlights is, what it covers of the da
   const runs = [{ at: new Date(at).toISOString(), result: "published" }, { at: new Date(at - 900000).toISOString(), result: "model: allowance" }, { at: "2026-12-10T00:00:00Z", result: "published" }];
   assert.deepEqual(deskMeasures(d as never, runs, at + 30 * 60000), { age: 30, window: 2, linked: 1, runs: 2, published: 1 });
   assert.equal(deskMeasures({ items: [], articles: [] } as never, [], at).age, null);
+});
+
+test("the lab page is kept for LAB_MS: repeated views do not read the API again", async () => {
+  const clock = { t: 0 };
+  let asks = 0;
+  const app = createSite({ ...options(() => data(), clock), api: async (p: string) => (p === "/lab" ? (asks++, Response.json({ since: "2026-11-23", counters: {}, proofs: { tool: "t", results: [] }, measured: { measured_at: "2026-12-22", where: "Node", ms: {}, gzip_kb: {} } })) : Response.json([])) });
+  for (let i = 0; i < 5; i++) assert.equal((await app.request("/lab")).status, 200);
+  assert.equal(asks, 1);
+  clock.t = LAB_MS + 1;
+  await app.request("/lab");
+  assert.equal(asks, 2);
 });

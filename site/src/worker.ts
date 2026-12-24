@@ -24,14 +24,16 @@ let now: ExecutionContext | null = null;
 
 // /export, kept in Cloudflare's cache under its stamp, so a fresh copy of this
 // Worker does not read the whole database again; and the last good copy, served
-// when the API cannot answer.
-const KEEP = "https://cache.agent-hacker/export/";
+// when the API cannot answer. The key must be on this site's own address:
+// Cloudflare's cache does not keep entries under another host.
+let KEEP = "";
 const shared = () => (caches as unknown as { default: Cache }).default;
 const kept = (body: string) => new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=604800" } });
 
 export default {
   fetch(req: Request, env: Env, ctx: ExecutionContext) {
     now = ctx;
+    KEEP = `${new URL(req.url).origin}/_cache/export/`;
     const call = (path: string) => (env.API ? env.API.fetch(`https://api${path}`) : fetch(`${env.API_URL}${path}`));
     const exportBody = async (stamp?: string): Promise<string> => {
       const hit = stamp ? await shared().match(KEEP + stamp) : undefined;

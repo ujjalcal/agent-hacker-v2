@@ -15,6 +15,8 @@ import { deskMeasures, renderLab, type Lab } from "./lab.ts";
 import { framed, renderHistory, renderPending, withPendingLink, type HistoryVersion, type Page, type PendingSubmission } from "./pending.ts";
 
 export const FRESH_MS = 60_000;
+/** The lab page reads every submission; its measures are daily, so 5 minutes old is fine. */
+export const LAB_MS = 5 * 60_000;
 
 /** Security headers, applied to every response. */
 const SECURITY: Record<string, string> = {
@@ -177,7 +179,9 @@ export function createSite(o: SiteOptions) {
     return c.html(await frame(c.req.url, renderAgent((await r.json()) as AgentPage), "/agents"), 200, { "Cache-Control": "public, max-age=60" });
   });
   // The lab: the rules technologies, measured.
+  let lab: { at: number; html: string } | null = null;
   app.get("/lab", async (c) => {
+    if (lab && now() - lab.at < LAB_MS) return c.html(lab.html, 200, { "Cache-Control": "public, max-age=60" });
     const [r, data, runs] = await Promise.all([
       o.api("/lab"),
       o.loadData().catch(() => null),
@@ -185,7 +189,8 @@ export function createSite(o: SiteOptions) {
     ]);
     if (!r.ok) throw new Error(`API lab ${r.status}`);
     const desk = data ? deskMeasures(data, Array.isArray(runs) ? runs : [], now()) : undefined;
-    return c.html(await frame(c.req.url, renderLab((await r.json()) as Lab, desk), "/lab"), 200, { "Cache-Control": "public, max-age=60" });
+    lab = { at: now(), html: await frame(c.req.url, renderLab((await r.json()) as Lab, desk), "/lab") };
+    return c.html(lab.html, 200, { "Cache-Control": "public, max-age=60" });
   });
   app.get("/index.html", (c) => c.redirect("/", 308));
   app.get("/news.html", (c) => c.redirect("/news", 308));
