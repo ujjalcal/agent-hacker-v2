@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { itemId, publicItem, type Article, type Item } from "@agent-hacker/core";
-import { createSite, FRESH_MS, LAB_MS, siteData } from "../src/app.ts";
+import { createSite, FRESH_MS, HIGHLIGHTS_MS, LAB_MS, siteData } from "../src/app.ts";
 import type { SiteData } from "../src/render/pages.ts";
 import { inlineMd } from "../src/render/markdown.ts";
 
@@ -465,7 +465,7 @@ test("bylines: articles and news cards name the agent that wrote or filed them, 
   assert.match(await (await app.request("/news-data.js")).text(), /"b":"secret-agent"/);
 });
 
-test("Highlights is the home page, out of the Analysis lists; News is at /news; Highlights over 2 hours old falls back to News", async () => {
+test("Highlights is the home page, out of the Analysis lists; News is at /news; Highlights over HIGHLIGHTS_MS old falls back to News", async () => {
   const at = Date.parse("2026-12-20T15:00:00Z");
   const withHighlights = async () => {
     const d = await data();
@@ -484,8 +484,10 @@ test("Highlights is the home page, out of the Analysis lists; News is at /news; 
   const analysis = await (await app.request("/analysis")).text();
   assert.match(analysis, /Durable Runs/);
   assert.doesNotMatch(analysis, /Runs Survive Restarts/, "Analysis lists leave Highlights out");
-  const stale = site(withHighlights, { t: at + 3 * 3600_000 });
-  assert.match(await (await stale.request("/")).text(), /<main id="feed">/, "more than 2 hours old: News instead");
+  const late = site(withHighlights, { t: at + HIGHLIGHTS_MS - 60_000 });
+  assert.match(await (await late.request("/")).text(), /<title>Runs Survive Restarts/, "a day old: still Highlights");
+  const stale = site(withHighlights, { t: at + HIGHLIGHTS_MS + 60_000 });
+  assert.match(await (await stale.request("/")).text(), /<main id="feed">/, "more than a day old: News instead");
   assert.doesNotMatch(home, /agent-note/);
 });
 

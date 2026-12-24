@@ -551,6 +551,9 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   step 3). Workers drop a promise when the request that made it ends, so if
   that request ended first, every request waiting on it failed, and the
   stuck load was never cleared. Each request now loads for itself.
+- Highlights stays the home page for 24 hours after the desk last published
+  it, not 2 (24 Dec): with the desk out of free model allowance most of the
+  day, readers almost never saw it. Its date is shown.
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),
