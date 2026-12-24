@@ -147,6 +147,16 @@ test("with a stamp, the data loads again only when the stamp changes", async () 
   assert.match(await (await down.request("/analysis")).text(), /synthTitle">Third/);
 });
 
+test("/api/export comes from the export cache, not the API", async () => {
+  const asked: (string | undefined)[] = [];
+  const app = createSite({ ...options(() => data()), loadStamp: async () => "7", exportBody: async (stamp) => (asked.push(stamp), '{"items":[]}') });
+  const r = await app.request("/api/export");
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), '{"items":[]}');
+  assert.deepEqual(asked, ["7"]);
+  assert.match(r.headers.get("content-type")!, /json/);
+});
+
 test("API down: last good render is served; none at all is a 503", async () => {
   const clock = { t: 0 };
   let up = true;

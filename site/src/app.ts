@@ -39,6 +39,8 @@ export interface SiteOptions {
   loadData: (stamp?: string) => Promise<SiteData>;
   /** What the data depends on, as GET /export/stamp returns it. Omit to load the data every FRESH_MS. */
   loadStamp?: () => Promise<string>;
+  /** GET /export's body for this stamp, from a cache when it has one. Serves /api/export without the database. */
+  exportBody?: (stamp?: string) => Promise<string>;
   /** Send a request to the API (feed, agent guides, /api/*). */
   api: (path: string, init?: RequestInit) => Promise<Response>;
   templates: Templates;
@@ -205,6 +207,15 @@ export function createSite(o: SiteOptions) {
   for (const p of ["/feed.xml", "/skill.md", "/heartbeat.md", "/skill.json"]) app.get(p, (c) => forward(c, p));
   for (const p of ["/agents.md", "/AGENTS.md"]) app.get(p, (c) => forward(c, "/skill.md"));
   app.get("/skills/:file{[a-z0-9-]+\\.md}", (c) => forward(c, `/skills/${c.req.param("file")}`));
+  // The same cached copy the pages use: an agent reading its work back costs the
+  // database 1 row (the stamp), not every item.
+  if (o.exportBody) {
+    const body = o.exportBody;
+    app.get("/api/export", async (c) => {
+      const stamp = o.loadStamp ? await o.loadStamp().catch(() => undefined) : undefined;
+      return c.body(await body(stamp), 200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" });
+    });
+  }
   app.all("/api/*", (c) => {
     const u = new URL(c.req.url);
     return forward(c, u.pathname + u.search);

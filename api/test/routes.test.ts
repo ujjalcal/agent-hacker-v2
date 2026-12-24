@@ -147,3 +147,18 @@ test("writes need a key; unknown routes 404", async () => {
   assert.equal((await app.request("/submit", { method: "POST" })).status, 401);
   assert.equal((await app.request("/nope")).status, 404);
 });
+
+test("a list's total is counted once per write version, not on every request", async () => {
+  const db = sqliteDb();
+  db.exec(schema);
+  const add = async (n: number) => db.batch((await itemRows([item(n)])).map((r) => db.prepare(r.sql).bind(...r.args)));
+  await add(1);
+  const store = sqlStore(db);
+  const list = { limit: 10, offset: 0 } as Parameters<typeof store.listItems>[0];
+  assert.equal((await store.listItems(list)).total, 1);
+  await add(2);
+  assert.equal((await store.listItems(list)).total, 1, "same write version: the kept total");
+  await db.prepare("INSERT INTO writes (version, at, actor, summary) VALUES (1, '', '', '{}')").run();
+  assert.equal((await store.listItems(list)).total, 2, "a new write version: counted again");
+  assert.equal((await store.listItems({ ...list, org: "nobody" })).total, 0, "each filter has its own total");
+});

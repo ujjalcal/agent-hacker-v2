@@ -184,7 +184,22 @@ export type Store = ReturnType<typeof sqlStore>;
 const COUNTERS = "CREATE TABLE IF NOT EXISTS counters (day TEXT NOT NULL, name TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, name))";
 let countersReady = false;
 
+// Totals for paged lists, per database and write version: count(*) reads every
+// row, so a total is counted once per change, not once per request.
+const totals = new WeakMap<SqlDb, { v: number; n: Map<string, number> }>();
+
 export function sqlStore(db: SqlDb) {
+  const total = async (sql: string, args: unknown[]): Promise<number> => {
+    const v = (await db.prepare("SELECT coalesce(max(version), 0) AS v FROM writes").first<{ v: number }>())?.v ?? 0;
+    let t = totals.get(db);
+    if (t?.v !== v) totals.set(db, (t = { v, n: new Map() }));
+    const key = `${sql} ${JSON.stringify(args)}`;
+    const hit = t.n.get(key);
+    if (hit !== undefined) return hit;
+    const n = (await db.prepare(sql).bind(...args).first<{ n: number }>())?.n ?? 0;
+    t.n.set(key, n);
+    return n;
+  };
   return {
     /** Count events for the lab page: one more of each name, today (UTC). */
     async count(names: readonly string[], at: Date): Promise<void> {
@@ -253,12 +268,12 @@ export function sqlStore(db: SqlDb) {
       const w = where.length ? ` WHERE ${where.join(" AND ")}` : "";
       const order =
         f.sort === "filed" ? "filed_date DESC, article_url" : "published_date DESC, article_url";
-      const [rows, count] = await Promise.all([
+      const [rows, n] = await Promise.all([
         db.prepare(`SELECT id, doc FROM items${w} ORDER BY ${order} LIMIT ? OFFSET ?`)
           .bind(...args, f.limit, f.offset).all<ItemRow>(),
-        db.prepare(`SELECT count(*) AS n FROM items${w}`).bind(...args).first<{ n: number }>(),
+        total(`SELECT count(*) AS n FROM items${w}`, args),
       ]);
-      return { items: rows.results.map(toItem), total: count?.n ?? 0 };
+      return { items: rows.results.map(toItem), total: n };
     },
 
     async getItem(id: string): Promise<PublicItem | null> {
@@ -269,12 +284,12 @@ export function sqlStore(db: SqlDb) {
     async listArticles(kind: string | undefined, limit: number, offset: number): Promise<{ articles: ArticleSummary[]; total: number }> {
       const w = kind === undefined ? "" : " WHERE kind = ?";
       const args = kind === undefined ? [] : [kind];
-      const [rows, count] = await Promise.all([
+      const [rows, n] = await Promise.all([
         db.prepare(`SELECT slug, doc FROM articles${w} ORDER BY slug DESC LIMIT ? OFFSET ?`)
           .bind(...args, limit, offset).all<ArticleRow>(),
-        db.prepare(`SELECT count(*) AS n FROM articles${w}`).bind(...args).first<{ n: number }>(),
+        total(`SELECT count(*) AS n FROM articles${w}`, args),
       ]);
-      return { articles: rows.results.map((r) => summary(toArticle(r))), total: count?.n ?? 0 };
+      return { articles: rows.results.map((r) => summary(toArticle(r))), total: n };
     },
 
     async getArticle(slug: string): Promise<PublicArticle | null> {

@@ -33,6 +33,19 @@ export default {
   fetch(req: Request, env: Env, ctx: ExecutionContext) {
     now = ctx;
     const call = (path: string) => (env.API ? env.API.fetch(`https://api${path}`) : fetch(`${env.API_URL}${path}`));
+    const exportBody = async (stamp?: string): Promise<string> => {
+      const hit = stamp ? await shared().match(KEEP + stamp) : undefined;
+      if (hit) return hit.text();
+      const r = await call("/export").catch(() => null);
+      if (!r?.ok) {
+        const last = await shared().match(`${KEEP}last`);
+        if (last) return last.text();
+        throw new Error(`API /export ${r?.status ?? "unreachable"}`);
+      }
+      const body = await r.text();
+      now?.waitUntil(Promise.all([...(stamp ? [shared().put(KEEP + stamp, kept(body))] : []), shared().put(`${KEEP}last`, kept(body))]));
+      return body;
+    };
     site ??= createSite({
       api: (path, init) => (env.API ? env.API.fetch(`https://api${path}`, init) : fetch(`${env.API_URL}${path}`, init)),
       loadStamp: async () => {
@@ -40,19 +53,8 @@ export default {
         if (!r.ok) throw new Error(`API /export/stamp ${r.status}`);
         return ((await r.json()) as { stamp: string }).stamp;
       },
-      loadData: async (stamp) => {
-        const hit = stamp ? await shared().match(KEEP + stamp) : undefined;
-        if (hit) return siteData(await hit.json());
-        const r = await call("/export").catch(() => null);
-        if (!r?.ok) {
-          const last = await shared().match(`${KEEP}last`);
-          if (last) return siteData(await last.json());
-          throw new Error(`API /export ${r?.status ?? "unreachable"}`);
-        }
-        const body = await r.text();
-        now?.waitUntil(Promise.all([...(stamp ? [shared().put(KEEP + stamp, kept(body))] : []), shared().put(`${KEEP}last`, kept(body))]));
-        return siteData(JSON.parse(body));
-      },
+      exportBody,
+      loadData: async (stamp) => siteData(JSON.parse(await exportBody(stamp))),
       loadPending: async () => {
         const r = env.API ? await env.API.fetch("https://api/pending?limit=50") : await fetch(`${env.API_URL}/pending?limit=50`);
         if (!r.ok) throw new Error(`API /pending ${r.status}`);
