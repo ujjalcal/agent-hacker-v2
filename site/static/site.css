@@ -241,9 +241,9 @@ option,optgroup {color:var(--ink); background:var(--bg)}
   .selectbars {row-gap:15px}
   .companybar select {font-size:16px}
   #showFilters {display:block; padding:10px 2px; font-size:14px}
-  .toolbar:has(#showFilters[aria-expanded=false]) .selectbars,
-  .toolbar:has(#showFilters[aria-expanded=false]) .chip:not([data-v="all"],[data-v="Research"],[data-v="Engineering"],[aria-pressed=true]) {display:none}
-  .toolbar:has(#showFilters[aria-expanded=false]) .filters {display:flex; justify-content:flex-start; gap:0 16px}
+  .toolbar:has(#showFilters[aria-expanded=false]) .selectbars {display:none}
+  /* Every type stays visible; Filters opens only sort, date and company. */
+  .toolbar:has(#showFilters[aria-expanded=false]) .filters {display:flex; flex-wrap:wrap; justify-content:flex-start; gap:0 16px}
   .toolbar:has(#showFilters[aria-expanded=false]) .n {display:none}
   .results {max-height:none; overflow:visible}
   .headline {padding:14px 10px; scroll-margin-top:6px}

@@ -575,3 +575,8 @@ test("a load that never settles does not hold up later requests (each request lo
   assert.match(await r.text(), /synthTitle">Later/);
   assert.equal(calls, 2);
 });
+
+test("no phone style hides a News type: every type chip stays visible", () => {
+  const css = readFileSync(new URL("../static/site.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\.chip:not\([^)]*\)\s*\{display:none\}/);
+});
