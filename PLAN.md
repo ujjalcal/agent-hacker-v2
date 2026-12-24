@@ -546,6 +546,11 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   write version. The hour after showed two more: /lab scanned every submission
   on each view (now kept 5 minutes), and the shared cache key used a made-up
   host, which Cloudflare's cache does not keep (now the site's own address).
+- The "briefly unavailable" 503s (23 and 24 Dec), found once Workers Logs
+  were on: the site shared one in-flight data load between requests (since
+  step 3). Workers drop a promise when the request that made it ends, so if
+  that request ended first, every request waiting on it failed, and the
+  stuck load was never cleared. Each request now loads for itself.
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),

@@ -56,26 +56,25 @@ export interface SiteOptions {
 export function createSite(o: SiteOptions) {
   const now = o.now ?? Date.now;
   let cache: { at: number; stamp?: string | undefined; files: SiteFiles } | null = null;
-  let pending: Promise<SiteFiles> | null = null;
 
+  // Each request loads for itself: Workers drop a promise when the request that
+  // made it ends, so one shared in-flight load could leave every later request
+  // waiting on a promise that never settles.
   async function files(): Promise<SiteFiles> {
     if (cache && now() - cache.at < FRESH_MS) return cache.files;
-    pending ??= (async () => {
+    try {
       const stamp = o.loadStamp ? await o.loadStamp().catch(() => undefined) : undefined;
       if (cache && stamp !== undefined && stamp === cache.stamp) return (cache = { ...cache, at: now() }).files;
       const f = renderSite(await o.loadData(stamp), o.templates, now());
       cache = { at: now(), stamp, files: f };
       return f;
-    })()
-      .catch((err) => {
-        if (!cache) throw err;
-        // API down: keep serving the last good render, and try again in a minute, not on every request.
-        console.error(`render failed: ${String(err)}`);
-        cache = { at: now(), files: cache.files };
-        return cache.files;
-      })
-      .finally(() => (pending = null));
-    return pending;
+    } catch (err) {
+      if (!cache) throw err;
+      // API down: keep serving the last good render, and try again in a minute, not on every request.
+      console.error(`render failed: ${String(err)}`);
+      cache = { ...cache, at: now() };
+      return cache.files;
+    }
   }
 
   // Pending work, cached like the pages. A failure shows nothing pending

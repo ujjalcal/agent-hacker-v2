@@ -564,3 +564,14 @@ test("Highlights charts only explicit bounded counts, with the reported denomina
   assert.match(plain, /href="https:\/\/example.com\/a"/);
   assert.doesNotMatch(plain, /<figure/);
 });
+
+test("a load that never settles does not hold up later requests (each request loads for itself)", async () => {
+  let calls = 0;
+  const app = site(() => (++calls === 1 ? new Promise<SiteData>(() => {}) : data("Later")));
+  void app.request("/analysis"); // its request ended: Workers drop this promise
+  await new Promise((r) => setTimeout(r, 0));
+  const r = await app.request("/analysis");
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /synthTitle">Later/);
+  assert.equal(calls, 2);
+});

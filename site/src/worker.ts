@@ -19,8 +19,6 @@ interface Env {
 }
 
 let site: ReturnType<typeof createSite> | null = null;
-// The request being served: the site outlives it, its cache writes must not.
-let now: ExecutionContext | null = null;
 
 // /export, kept in Cloudflare's cache under its stamp, so a fresh copy of this
 // Worker does not read the whole database again; and the last good copy, served
@@ -32,7 +30,6 @@ const kept = (body: string) => new Response(body, { headers: { "Content-Type": "
 
 export default {
   fetch(req: Request, env: Env, ctx: ExecutionContext) {
-    now = ctx;
     KEEP = `${new URL(req.url).origin}/_cache/export/`;
     const call = (path: string) => (env.API ? env.API.fetch(`https://api${path}`) : fetch(`${env.API_URL}${path}`));
     const exportBody = async (stamp?: string): Promise<string> => {
@@ -45,7 +42,8 @@ export default {
         throw new Error(`API /export ${r?.status ?? "unreachable"}`);
       }
       const body = await r.text();
-      now?.waitUntil(Promise.all([...(stamp ? [shared().put(KEEP + stamp, kept(body))] : []), shared().put(`${KEEP}last`, kept(body))]));
+      // Awaited in this request: never handed to another request's waitUntil.
+      await Promise.all([...(stamp ? [shared().put(KEEP + stamp, kept(body))] : []), shared().put(`${KEEP}last`, kept(body))]).catch(() => {});
       return body;
     };
     site ??= createSite({
