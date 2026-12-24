@@ -168,3 +168,7 @@ export async function runDesk(d: DeskDeps): Promise<string> {
   d.memory.save({ at: d.now.toISOString(), seen, output: JSON.stringify({ ...answer, model }), result });
   return `${result} (${model})`;
 }
+
+/** GET /desk: every run since ? (24 hours back: 96 at one every 15 minutes), and never fewer than the last 20. */
+export const RUNS_SQL =
+  "SELECT at, result, json_extract(output, '$.model') AS model FROM runs WHERE at >= ? OR at IN (SELECT at FROM runs ORDER BY at DESC LIMIT 20) ORDER BY at DESC";

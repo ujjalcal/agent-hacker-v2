@@ -174,3 +174,19 @@ test("GET /gaps carries breadth: every item type thinnest first, lanes with no s
   assert.deepEqual(g.lanes_without_sources, []);
   assert.equal(g.publishers_without_kind, 2, "Anthropic and OpenAI are not in an (empty) org list");
 });
+
+test("GET /desk lists every run of the last 24 hours (the lab counted at most 20), and never fewer than the last 20", async () => {
+  const { RUNS_SQL } = await import("../src/desk.ts");
+  const db = sqliteDb();
+  db.exec("CREATE TABLE runs (at TEXT PRIMARY KEY, seen TEXT, output TEXT, result TEXT)");
+  const now = Date.parse("2026-12-24T20:00:00Z");
+  const add = (minutesAgo: number) => db.prepare("INSERT INTO runs VALUES (?, '', '{}', 'published')").bind(new Date(now - minutesAgo * 60000).toISOString()).run();
+  for (let m = 0; m < 48 * 60; m += 15) await add(m); // two days, one run every 15 minutes
+  const since = new Date(now - 86400000).toISOString();
+  const day = (await db.prepare(RUNS_SQL).bind(since).all<{ at: string }>()).results;
+  assert.equal(day.length, 97, "every run in the last 24 hours, both ends included");
+  const quiet = sqliteDb();
+  quiet.exec("CREATE TABLE runs (at TEXT PRIMARY KEY, seen TEXT, output TEXT, result TEXT)");
+  for (let d = 2; d < 40; d++) await quiet.prepare("INSERT INTO runs VALUES (?, '', '{}', 'model: allowance')").bind(new Date(now - d * 86400000).toISOString()).run();
+  assert.equal((await quiet.prepare(RUNS_SQL).bind(since).all()).results.length, 20, "a quiet desk still shows its last 20");
+});

@@ -18,7 +18,7 @@ import { initSync, isAuthorized, policySetTextToParts, policyToJson, validate } 
 import dogwoodWasm from "@aws/dogwood-wasm/dogwood_wasm_bg.wasm";
 import * as dogwood from "./dogwood-web.js";
 import { policyAccess } from "./access.ts";
-import { runDesk, type DeskRun } from "./desk.ts";
+import { runDesk, RUNS_SQL, type DeskRun } from "./desk.ts";
 import orgs from "../orgs/default.json";
 import lessonsDefault from "../lessons/default.json";
 
@@ -98,7 +98,7 @@ export class Desk {
   async fetch(req: Request): Promise<Response> {
     const sql = this.state.storage.sql;
     if (new URL(req.url).pathname === "/runs")
-      return Response.json(sql.exec("SELECT at, result, json_extract(output, '$.model') AS model FROM runs ORDER BY at DESC LIMIT 20").toArray());
+      return Response.json(sql.exec(RUNS_SQL, new Date(Date.now() - 86400000).toISOString()).toArray());
     const result = await runDesk({
       // The API in-process, as the desk: DESK is set only here, never by a request.
       api: (path, init) => Promise.resolve(theApp().fetch(new Request(`https://api${path}`, init), { ...this.env, DESK: true })),
