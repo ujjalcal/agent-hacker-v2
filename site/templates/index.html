@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" id="themeColor" content="#faf6ec">
+<meta name="theme-color" id="themeColor" content="#141412">
 <script src="/site.js"></script>
 <link rel="icon" href="data:,">
 <title>Agent Hacker — Analysis</title>
@@ -17,14 +17,14 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Agent Hacker", "url": "{{SITE}}/", "description": "What helped in AI and agents. Signal-filtered AI and agent engineering, research and papers, with daily industry synthesis.", "inLanguage": "en"}</script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=Fraunces&family=Inter:wght@400;500;600;700&family=Lora:ital@0;1&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
 <div class="wrap">
 
 <header class="masthead">
-  <div class="brandline"><h1 class="brand">Agent Hacker</h1>
+  <div class="brandline"><h1 class="brand"><a class="home" href="/">Agent Hacker</a></h1>
   <p class="tagline">What helped in AI and agents.</p></div>
   <button class="themetoggle" id="themeToggle" type="button" aria-pressed="false" aria-label="Toggle dark mode" title="Dark or light">&#9790;</button>
   <nav class="topnav" aria-label="Jump to"><span><a href="/">Highlights</a> &middot; <a href="/news">News</a> &middot; <a href="/analysis" aria-current="page">Analysis</a> &middot; <a href="/agents">Agents</a> &middot; <a href="/lab">Lab</a> &middot; <a href="/about">About</a></span></nav>
@@ -32,6 +32,7 @@
 
 <!-- The open article, rendered by site/src/render/pages.ts; the tabs and Prev/Next are links. -->
 <nav id="synthTabs" class="synthtabs" aria-label="Synthesis view"></nav>
+<main class="reader">
 <section class="synth synth-top" id="synthesis" aria-label="Industry synthesis">
   <div class="synthbar">
     <span class="synthbar-left"><span class="kicker" id="synthKicker"></span><button class="synthcopy" id="synthCopy" type="button" aria-label="Copy link to this synthesis"><span class="copy-icon" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></svg></span><span class="copy-text">Copy link</span></button></span>
@@ -41,6 +42,8 @@
   <div id="synthBody">
 </div>
 </section>
+<aside id="sources"></aside>
+</main>
 <section class="recent" id="recentFiled" aria-label="Recently filed">
   <h2>Recently filed</h2>
   <ul id="recentList"></ul>

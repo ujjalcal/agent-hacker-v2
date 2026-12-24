@@ -476,6 +476,7 @@ test("Highlights is the home page, out of the Analysis lists; News is at /news; 
   const app = site(withHighlights, clock);
   const home = await (await app.request("/")).text();
   assert.match(home, /<title>Runs Survive Restarts · Agent Hacker<\/title>/);
+  assert.ok(home.includes('href="/s/2026-12-19-2105-durable-runs">Read analysis'));
   assert.match(home, /<a href="\/" aria-current="page">Highlights<\/a> &middot; <a href="\/news">News<\/a> &middot; <a href="\/analysis">Analysis<\/a>/);
   assert.match(home, /<a href="\/s\/2026-12-19-2105-durable-runs" class="synth-link">Durable Runs<\/a>/);
   assert.match(home, /<a href="\/news">All news &rarr;<\/a>/);
@@ -535,4 +536,31 @@ test("the lab page is kept for LAB_MS: repeated views do not read the API again"
   clock.t = LAB_MS + 1;
   await app.request("/lab");
   assert.equal(asks, 2);
+});
+
+test("Analysis lists cited items once, preserving author markings and escaping source titles", async () => {
+  const d = await data();
+  const a = d.articles[0]!;
+  a.markdown += "\n- ==Measured== twice [here](https://example.com/a).\n";
+  const html = await (await site(async () => d).request("/analysis")).text();
+  assert.match(html, /<mark>Measured<\/mark>/);
+  const rail = html.split('<aside id="sources">')[1]!.split("</aside>")[0]!;
+  assert.match(rail, /1 source</);
+  assert.match(rail, /Checkpoints &lt;ship&gt;/);
+  assert.equal(rail.split("https://example.com/a").length, 2);
+});
+
+test("Highlights charts only explicit bounded counts, with the reported denominator", async () => {
+  const { chartFor, briefing } = await import("../src/render/briefing.ts");
+  const chart = chartFor("In 12 trials, only 3 finished without an error.");
+  assert.equal(chart.match(/<i\b/g)?.length, 12);
+  assert.equal(chart.match(/class="lit"/g)?.length, 3);
+  assert.match(chart, /3 of 12 trials finished without an error/);
+  for (const text of ["In 2 trials, only 8 passed.", "In 999 cases, only 1 passed.", "Over 10% passed."]) {
+    assert.equal(chartFor(text), "");
+  }
+  const plain = briefing(["A <result>. [Paper](https://example.com/a)"], "A & B", "Today", "/analysis");
+  assert.match(plain, /A &lt;result&gt;/);
+  assert.match(plain, /href="https:\/\/example.com\/a"/);
+  assert.doesNotMatch(plain, /<figure/);
 });

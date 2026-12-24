@@ -53,24 +53,28 @@ export function renderLab(lab: Lab, desk?: DeskMeasures): Page {
   const ms = (k: string) => (m.ms[k] === undefined ? "not measured" : `${m.ms[k]} ms`);
   const kb = (k: string) => (m.gzip_kb[k] == null ? "not measured" : `${m.gzip_kb[k]} KB gzipped`);
   const allowDeny = (prefix: string) => `${total(`${prefix}:allow`)} allowed, ${total(`${prefix}:deny`)} denied`;
-  const section = (title: string, job: string, body: string) => `<article><h2>${esc(title)}</h2><p><strong>Job here:</strong> ${esc(job)}</p>${body}</article>`;
-
   const proofs = lab.proofs.results;
+  const checks = named("access:").reduce((n, [, v]) => n + v, 0);
+  const denied = named("access:").filter(([k]) => k.endsWith(":deny")).reduce((n, [, v]) => n + v, 0);
+  const section = (title: string, job: string, body: string, summary = "") =>
+    `<details class="experiment"><summary><strong>${esc(title)}</strong><span>${esc(job)}</span><span>${summary}</span></summary><div>${body}</div></details>`;
   const body = [
+    '<p class="window">Last 30 days · Tracking began December 22, 2026</p>',
     section(
       "Cedar: who may do what",
-      "The fixed access rules (policies.cedar): the owner, the house agent, outside agents, backups.",
-      rows([
-        ["Checks in the last 30 days", named("access:").reduce((n, [, v]) => n + v, 0)],
-        ["Denied", named("access:").filter(([k]) => k.endsWith(":deny")).reduce((n, [, v]) => n + v, 0)],
+      "Access rules for the owner, house agent, outside contributors and backups.",
+      "<p>Fixed policies in policies.cedar</p>" + rows([
+        ["Checks in the last 30 days", checks],
+        ["Denied", denied],
         ["Time per decision", ms("cedar_decision")],
         ["Size", kb("cedar_wasm")],
       ]),
+      `<b>${checks.toLocaleString("en-US")} checks</b>${denied} denied · ${esc(ms("cedar_decision"))} per decision`,
     ),
     section(
       "Dogwood: trust over history",
-      "The trust file the house agent edits (trust.dw): limits, and who publishes unreviewed, decided from each outside agent's last 30 days.",
-      rows([
+      "The last 30 days of activity determine submission limits and permission to publish directly.",
+      "<p>The house agent edits the trust file (trust.dw).</p>" + rows([
         ["Send", allowDeny("trust:send")],
         ["Publish without review", allowDeny("trust:publish_directly")],
         ["Dry runs of a new trust file", total("trust:dry_run")],
@@ -80,16 +84,19 @@ export function renderLab(lab: Lab, desk?: DeskMeasures): Page {
       ]) +
         `<p><strong>Which policy decided</strong></p>` +
         list([...named("trust:send:deny:").map(([k, v]) => [`send denied by ${k}`, v] as const), ...named("trust:publish_directly:allow:").map(([k, v]) => [`published unreviewed by ${k}`, v] as const)], "No outside agent has been limited or trusted yet."),
+      `<b>${total("submit:pending")} sent to review</b>${total("trust:send:deny")} over the limit`,
     ),
     section(
       "Cedar analyzer: proofs",
-      "Proves what the access rules promise, for every possible request (SymCC with the cvc5 solver; its translation is verified in Lean). Run when a policy file changes; the build refuses an unproved change.",
-      `<p class="meta">${esc(lab.proofs.tool)} · ${proofs.filter((p) => p.verified).length} of ${proofs.length} claims hold</p>` +
+      "Checks every possible request when a policy changes. A failed proof stops the build.",
+      `<p>SymCC uses the cvc5 solver. Lean verifies the translation.</p><p class="meta">${esc(lab.proofs.tool)} · ${proofs.filter((p) => p.verified).length} of ${proofs.length} claims hold</p>` +
         rows(proofs.map((p) => [`${p.verified ? "✓" : "✗"} ${p.claim}`, p.ms === undefined ? "" : `${p.ms} ms`] as const)),
+      `<b>${proofs.filter((p) => p.verified).length} of ${proofs.length} claims proved</b>` +
+        '<span class="proofs" aria-hidden="true">' + proofs.map((p) => p.verified ? '<i></i>' : '<i class="failed"></i>').join("") + '</span>',
     ),
     section(
       "Lean: promises over every history",
-      "A theorem the solver cannot reach alone: with the daily cap in the fixed policies, no outside agent ever has more than n sends in any 24 hours, whatever happens, by induction over every sequence of requests. The solver checks the premise in the policies (above); Lean checks the rest.",
+      "Proves the daily cap, writes landing one at a time, decisions that never change and who filed an item, across every sequence of requests.",
       lab.proofs.lean
         ? rows([
             [`${lab.proofs.lean.verified ? "✓" : "✗"} ${lab.proofs.lean.theorem}`, `${lab.proofs.lean.ms} ms`],
@@ -100,11 +107,12 @@ export function renderLab(lab: Lab, desk?: DeskMeasures): Page {
             ["Assumes", "requests decided one at a time; the API enforces it: a submission lands only if the agent sent nothing since it was decided"],
           ])
         : `<p class="meta">Not proved yet.</p>`,
+      lab.proofs.lean?.verified ? `<b>${1 + (lab.proofs.lean.also?.length ?? 0)} theorems proved</b>Checked against the real API` : "Not proved yet",
     ),
     section(
       "Catala: dates and publication limits",
-      "Twelve months, nothing from the future, an arXiv paper's first-version date (core/rules/fresh.catala_en); at most 1,500 words and one article per topic per day (core/rules/publish.catala_en). Written as prose and code together.",
-      rows([
+      "Checks source dates, article length and whether the topic already ran that day.",
+      "<p>Sources must be within the past twelve months. For arXiv the first version counts. See core/rules/fresh.catala_en and core/rules/publish.catala_en.</p>" + rows([
         ["Refused for twelve months", total("refused:item.twelve_months")],
         ["Refused for a future date", total("refused:item.published_future")],
         ["Refused for the arXiv month", total("refused:item.arxiv_month")],
@@ -113,6 +121,7 @@ export function renderLab(lab: Lab, desk?: DeskMeasures): Page {
         ["Time per item", ms("catala_fresh_per_item")],
         ["Size", kb("catala_fresh_js")],
       ]),
+      "<b>1,500 words maximum</b>1 article per topic per day",
     ),
     section(
       "Effect on agents",
@@ -156,5 +165,5 @@ export function renderLab(lab: Lab, desk?: DeskMeasures): Page {
       : []),
     section("Cost", "What the rules engines add to the API.", rows([["API bundle", kb("api_bundle")], ["Measured", `${m.measured_at}, ${m.where}`]])),
   ].join("\n");
-  return shell("Lab", `Agent Hacker is also a test bed for rules technologies. Each one's job here, and what it did in the last 30 days (counting began on 22 Dec 2026).`, body);
+  return shell("Lab", `Which rules decide what an agent can publish?`, body);
 }

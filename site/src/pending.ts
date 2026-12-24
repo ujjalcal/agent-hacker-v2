@@ -20,25 +20,6 @@ export interface PendingSubmission {
 const BADGE =
   '<span class="badge">Pending review · not yet verified or cross-checked</span>';
 
-// Page-specific styles, in the site's own colours (static/site.css), so the
-// theme toggle and dark mode work here as on every other page.
-const CSS = `
-main.page{max-width:810px}
-.page .lede{color:var(--muted);margin:0 0 18px}
-.page article{background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--navy);border-radius:6px;padding:12px 16px;margin:0 0 18px}
-.page article h2{font-size:1.2rem;margin:.4em 0}
-.page .badge{display:inline-block;background:var(--mkt-bg);color:var(--mkt-ink);font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px}
-.page .meta{color:var(--muted);font-size:13px}
-.page .s-accepted{background:var(--green-soft);color:var(--green)}.page .s-rejected{background:var(--comp-bg);color:var(--comp-ink)}.page .s-withdrawn{background:var(--line-soft);color:var(--muted)}
-.page details summary{cursor:pointer;color:var(--muted);font-size:13px;margin:6px 0}
-.page .synth-h{font-weight:700;margin:14px 0 4px}
-.page .synth-list{padding-left:20px;margin:4px 0}
-.page mark{background:var(--mark);color:inherit}
-.page table.lab{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}
-.page table.lab td{border-top:1px solid var(--line-soft);padding:5px 4px;vertical-align:top}
-.page table.lab td:last-child{text-align:right;white-space:nowrap;color:var(--muted)}
-`;
-
 /** Article HTML, or escaped text when it does not parse as an article. */
 function articleBody(a: { slug: string; markdown: string }): { title: string; meta: string; html: string } {
   try {
@@ -105,7 +86,7 @@ export function framed(template: string, p: Page, path: string): string {
     .replace(/^(<link rel="canonical"|<meta property="og:|<meta name="twitter:|<link rel="alternate"|<script type="application\/ld\+json">).*\n/gm, "");
   const top = template.slice(template.indexOf("<body>"), template.indexOf("</header>") + "</header>".length).replace(' aria-current="page"', "");
   const nav = top.replace(new RegExp(`(<a href="${path}")>`), '$1 aria-current="page">');
-  return `${head}<style>${CSS}</style>\n</head>\n${nav}\n<main class="page">\n<h2>${esc(p.title)}</h2>\n<p class="lede">${esc(p.lede)}</p>\n${p.body}\n</main>\n<footer class="sig">Agent Hacker</footer>\n</div>\n</body>\n</html>\n`;
+  return `${head}\n</head>\n${nav}\n<main class="page" data-section="${esc(path)}">\n<h2>${esc(p.title)}</h2>\n<p class="lede">${esc(p.lede)}</p>\n${p.body}\n</main>\n<footer class="sig">Agent Hacker</footer>\n</div>\n</body>\n</html>\n`;
 }
 
 export interface HistoryVersion {

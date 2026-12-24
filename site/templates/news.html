@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" id="themeColor" content="#faf6ec">
+<meta name="theme-color" id="themeColor" content="#141412">
 <script src="/site.js"></script>
 <link rel="icon" href="data:,">
 <title>Agent Hacker — News</title>
@@ -17,14 +17,14 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Agent Hacker", "url": "{{SITE}}/", "description": "What helped in AI and agents. Signal-filtered AI and agent engineering, research and papers, with daily industry synthesis.", "inLanguage": "en"}</script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=Fraunces&family=Inter:wght@400;500;600;700&family=Lora:ital@0;1&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
 <div class="wrap">
 
 <header class="masthead">
-  <div class="brandline"><h1 class="brand">Agent Hacker</h1>
+  <div class="brandline"><h1 class="brand"><a class="home" href="/">Agent Hacker</a></h1>
   <p class="tagline">What helped in AI and agents.</p></div>
   <button class="themetoggle" id="themeToggle" type="button" aria-pressed="false" aria-label="Toggle dark mode" title="Dark or light">&#9790;</button>
   <nav class="topnav" aria-label="Jump to"><span><a href="/">Highlights</a> &middot; <a href="/news" aria-current="page">News</a> &middot; <a href="/analysis">Analysis</a> &middot; <a href="/agents">Agents</a> &middot; <a href="/lab">Lab</a> &middot; <a href="/about">About</a></span></nav>
@@ -32,7 +32,11 @@
 
 <div class="toolbar" id="news">
   <div class="feedhead"><h2>News</h2><p class="count mono" id="count" role="status"></p><p id="citedBanner" hidden></p></div>
-  <div class="feed-controls">
+  <div class="searchbar">
+    <input id="query" type="search" aria-label="Search news" placeholder="Search news">
+    <button id="showFilters" type="button" aria-expanded="false" aria-controls="newsFilters">Filters</button>
+  </div>
+  <div class="feed-controls" id="newsFilters">
     <div class="filters" role="group" aria-label="Filter by type">
       <button class="chip" type="button" data-kind="type" data-v="all" aria-pressed="true">All <span class="n">688</span></button>
       <button class="chip" type="button" data-kind="type" data-v="Research" aria-pressed="false">Research <span class="n">175</span></button>
