@@ -50,7 +50,7 @@ function searchItems(value) {
     return terms.every(function (term) { return text.includes(term); });
   }));
 }
-var TYPES=["all","Research","Research Paper","Engineering","Marketing","GitHub","Opinion","Books","Competitions","Conferences"];
+var TYPES=["all","Research","Research Paper","Engineering","Marketing","GitHub","Opinion","Books","Competitions","Conferences","Industry Trends"];
 if(TYPES.indexOf(params.get("type"))>0)currentType=params.get("type");
 if(params.get("company"))currentCompany=params.get("company");
 if(KINDS.some(function(k){return k[0]===params.get("from")}))currentKind=params.get("from");
@@ -98,7 +98,7 @@ function syncURL(){
 function pageSize(){return currentSort==="added"?40:PAGE_SIZE;}
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
 function cardHTML(a){
-  var cls=a.t==="Research"?"tag res":a.t==="Research Paper"?"tag paper":a.t==="Marketing"?"tag mkt":a.t==="GitHub"?"tag gh":a.t==="Opinion"?"tag opinion":a.t==="Books"?"tag book":a.t==="Competitions"?"tag comp":a.t==="Conferences"?"tag conf":"tag eng";
+  var cls=a.t==="Research"?"tag res":a.t==="Research Paper"?"tag paper":a.t==="Marketing"?"tag mkt":a.t==="GitHub"?"tag gh":a.t==="Opinion"?"tag opinion":a.t==="Books"?"tag book":a.t==="Competitions"?"tag comp":a.t==="Conferences"?"tag conf":a.t==="Industry Trends"?"tag trend":"tag eng";
   var title=(a.u&&a.u.indexOf("https://")===0)?'<a href="'+esc(a.u)+'" target="_blank" rel="noopener"><span class="full-title">'+esc(a.title)+'</span><span class="source-label">Open source</span></a>':esc(a.title);
   var dom="";
   if(a.u){try{dom=new URL(a.u).hostname.replace(/^www\./,"");}catch(e){dom="";}}

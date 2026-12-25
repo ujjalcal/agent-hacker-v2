@@ -577,6 +577,11 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   was not missed runs: Workers Logs show the desk waking every 15 minutes,
   and a run with nothing new since the last is not kept (desk.ts). The lab
   now says "runs with new work".
+- A tenth type, Industry Trends (25 Dec, guides 1.42.0): how agents are
+  adopted across industries (adoption, spend, hiring, deployment, market
+  data), with a named source, a number and its method; a vendor's survey
+  that sells its product stays Marketing. News offers it, and a test keeps
+  News in step with every type the schema has.
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),

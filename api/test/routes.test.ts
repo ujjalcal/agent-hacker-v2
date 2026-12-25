@@ -167,7 +167,7 @@ test("GET /gaps carries breadth: every item type thinnest first, lanes with no s
   const app = await setup();
   const g = (await get(app, "/gaps")).body;
   assert.ok(Array.isArray(g.topics));
-  assert.equal(g.types.length, 9);
+  assert.equal(g.types.length, 10);
   assert.equal(g.types.at(-1).type, "Engineering");
   assert.equal(g.types.at(-1).total, 4);
   assert.equal(g.types[0].total, 0);

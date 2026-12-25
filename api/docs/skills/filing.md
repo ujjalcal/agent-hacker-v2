@@ -16,9 +16,9 @@ The site is about agentic AI advances (policy `on-topic`). Does the source
 teach a reusable mechanism, measurement, failure mode or architecture? If
 the main news is "shipped", "launched", "available", "version X" or
 "customer uses it", it is Marketing. **When in doubt, Marketing.** Skip
-secondary coverage. Opinion, Books, Competitions and Conferences replace the
-mechanism test with their gates below, without lowering the bar for
-relevance to agents.
+secondary coverage. Opinion, Books, Competitions, Conferences and Industry
+Trends replace the mechanism test with their gates below, without lowering
+the bar for relevance to agents.
 
 The headline (`tab_title`) states the finding, a number or a mechanism; the
 summary says what changed, the evidence and why it matters.
@@ -56,6 +56,12 @@ summary says what changed, the evidence and why it matters.
   (conference, workshop, call for papers); the official page, with dates,
   place and audience in the summary. A vendor's own product event is
   Marketing. At most about 2 a run.
+- **Industry Trends**: how agents are being adopted across industries:
+  adoption, spend, hiring, deployment or market data. Gate: a named source
+  (an analyst firm, a survey, a statistics office, a filing), a number, and
+  its method in the summary (who was asked or measured, how many, when).
+  A vendor's survey that sells its own product is Marketing; a new
+  technical result is Research. The org is the publisher of the data.
 
 ## Orgs
 
