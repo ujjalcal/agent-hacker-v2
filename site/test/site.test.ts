@@ -582,3 +582,13 @@ test("no phone style hides a News type: every type chip stays visible", () => {
   const css = readFileSync(new URL("../static/site.css", import.meta.url), "utf8");
   assert.doesNotMatch(css, /\.chip:not\([^)]*\)\s*\{display:none\}/);
 });
+
+test("News offers every type the schema has, Industry Trends included", async () => {
+  const { DOC_TYPES } = await import("@agent-hacker/core");
+  const html = readFileSync(new URL("../templates/news.html", import.meta.url), "utf8");
+  const js = readFileSync(new URL("../static/news.js", import.meta.url), "utf8");
+  for (const t of DOC_TYPES) {
+    assert.ok(html.includes(`data-v="${t}"`), `a ${t} button`);
+    assert.ok(js.includes(`"${t}"`), `news.js knows ${t}`);
+  }
+});

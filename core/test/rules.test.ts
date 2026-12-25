@@ -87,6 +87,7 @@ test("the JSON Schema checks a submission's shape", () => {
   assert.deepEqual(at({ items: [item({ article_url: "http://example.com/x" })] }), ["/items/0/article_url"]);
   assert.deepEqual(at({ items: [item({ summary: "x".repeat(601) })] }), ["/items/0/summary"]);
   assert.deepEqual(at({ items: [item({ doc_type: "Blog" as Item["doc_type"] })] }), ["/items/0/doc_type"]);
+  assert.deepEqual(checkSchema({ items: [item({ doc_type: "Industry Trends" })] }), [], "Industry Trends is a type");
   assert.deepEqual(at({ items: [item({ filed_by: "Lattu" })] }), ["/items/0/filed_by"]);
   assert.deepEqual(at({ items: [{ ...item(), extra: 1 }] }), ["/items/0/extra"]);
   assert.deepEqual(at({ nope: 1 }), ["/nope"]);

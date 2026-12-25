@@ -11,6 +11,7 @@ export const DOC_TYPES = [
   "Books",
   "Competitions",
   "Conferences",
+  "Industry Trends",
 ] as const;
 export type DocType = (typeof DOC_TYPES)[number];
 
