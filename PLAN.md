@@ -582,6 +582,11 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   data), with a named source, a number and its method; a vendor's survey
   that sells its product stays Marketing. News offers it, and a test keeps
   News in step with every type the schema has.
+- A firmer Breadth duty (25 Dec, guides 1.43.0): the four slow lanes still
+  had no sources a day after the house agent was given lanes. Breadth now
+  comes before its own filing, every run, with numbers it can be checked
+  against on /gaps: 3 official sources per empty lane, a slow lane per type,
+  20 publishers sorted a run, and fewer empty lanes each run.
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),
