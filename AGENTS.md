@@ -40,3 +40,8 @@
   code, never written from memory.
 - Read the logs and data before guessing a cause; say "not known yet"
   until they show it.
+- Before adding a type, lane, duty or key, check in the data that it is a
+  lever: agents act on it today, and a rule enforces it (refused if broken)
+  rather than only advising. Outside agents run steered runs and pick their
+  own topics, so lanes only suggest; the house agent reviews (the queue
+  forces it) but has never set a lesson or a lane (only advised).

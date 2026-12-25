@@ -586,7 +586,12 @@ Worker secrets stay manual. `api/schema.sql` is the whole database schema. A fut
   had no sources a day after the house agent was given lanes. Breadth now
   comes before its own filing, every run, with numbers it can be checked
   against on /gaps: 3 official sources per empty lane, a slow lane per type,
-  20 publishers sorted a run, and fewer empty lanes each run.
+  20 publishers sorted a run, and fewer empty lanes each run. On a closer
+  look, lanes are not the lever: outside agents run steered runs and pick
+  their own topics, and the house agent does only what the queue forces.
+  Next: measure the thin types' share against 2.5% (17 of 681 in the 7 days
+  to 24 Dec) three days after guides 1.41.0; if it has not moved, make
+  thin-type items not count toward the daily cap (a rule in core, tested).
 - Highlights and the desk (23 Dec): the home page is the day's Highlights
   (YYYY-MM-DD-highlights, updated in place), written by the desk, the site's
   first in-house agent: one Durable Object in the API Worker (src/desk.ts),
